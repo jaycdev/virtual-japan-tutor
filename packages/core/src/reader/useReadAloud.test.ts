@@ -14,6 +14,8 @@ import {
 } from "./useReadAloud.ts";
 
 const STORY = { id: "st-1", title: "がっこうの 一日", sentenceCount: 3 };
+/** The same Story with no title to read: whole-Story playback starts at the first sentence. */
+const UNTITLED = { ...STORY, title: "" };
 
 /** The clip a fake server returns: its own label, so the player can say what it was given. */
 const clipOf = (label: string) => new TextEncoder().encode(label).buffer as ArrayBuffer;
@@ -283,14 +285,15 @@ describe("useReadAloud: the whole Story", () => {
     expect(view().selected).toBe(2);
   });
 
-  it("starts from the selected sentence, with no title", async () => {
-    const { view, player } = await mountReadAloud({ initialSelected: 1 });
+  it("starts from the title, not from the selected sentence", async () => {
+    const { view, player, selections } = await mountReadAloud({ initialSelected: 1 });
     await act(async () => view().playStory());
     await settle();
-    expect(player.loaded).toEqual(["1"]);
+    expect(player.loaded).toEqual(["title"]);
+    expect(selections).toEqual([null]);
     await finishClip(player);
     await settle();
-    expect(player.loaded).toEqual(["1", "2"]);
+    expect(player.loaded).toEqual(["title", "0"]);
   });
 
   it("starts at the first sentence when the Story has no title", async () => {
@@ -303,7 +306,7 @@ describe("useReadAloud: the whole Story", () => {
   it("waits the gap between clips", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const { view, player } = await mountReadAloud({ gapMs: 300, initialSelected: 0 });
+      const { view, player } = await mountReadAloud({ gapMs: 300, story: UNTITLED });
       await act(async () => view().playStory());
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
@@ -325,7 +328,7 @@ describe("useReadAloud: the whole Story", () => {
   });
 
   it("fetches the next clip while the current one plays, and keeps no more than that", async () => {
-    const { view, player, requests } = await mountReadAloud({ initialSelected: 0 });
+    const { view, player, requests } = await mountReadAloud({ story: UNTITLED });
     await act(async () => view().playStory());
     await settle();
     // Sentence 0 is playing; sentence 1 is already on its way, 2 is not.
@@ -346,14 +349,14 @@ describe("useReadAloud: the whole Story", () => {
   });
 
   it("does not prefetch past the last sentence", async () => {
-    const { view, requests } = await mountReadAloud({ initialSelected: 2 });
-    await act(async () => view().playStory());
+    const { view, requests } = await mountReadAloud({ initialSelected: 1, story: UNTITLED });
+    await act(async () => view().next());
     await settle();
     expect(audioRequests(requests)).toEqual(["/stories/st-1/sentences/2/audio"]);
   });
 
   it("jumps to a sentence the Learner selects during playback", async () => {
-    const { view, player } = await mountReadAloud({ initialSelected: 0 });
+    const { view, player } = await mountReadAloud({ story: UNTITLED });
     await act(async () => view().playStory());
     await settle();
 
@@ -383,8 +386,8 @@ describe("useReadAloud: the whole Story", () => {
   });
 
   it("ignores a selection made after the Story finished", async () => {
-    const { view, player } = await mountReadAloud({ initialSelected: 2 });
-    await act(async () => view().playStory());
+    const { view, player } = await mountReadAloud({ initialSelected: 1, story: UNTITLED });
+    await act(async () => view().next());
     await settle();
     await finishClip(player);
     await settle();
@@ -396,7 +399,7 @@ describe("useReadAloud: the whole Story", () => {
 
 describe("useReadAloud: pause, resume, next and previous", () => {
   it("pauses and resumes the clip that was playing", async () => {
-    const { view, player } = await mountReadAloud({ initialSelected: 0 });
+    const { view, player } = await mountReadAloud({ story: UNTITLED });
     await act(async () => view().playStory());
     await settle();
 
@@ -415,7 +418,7 @@ describe("useReadAloud: pause, resume, next and previous", () => {
   it("pausing in the gap resumes with the next clip", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const { view, player } = await mountReadAloud({ gapMs: 300, initialSelected: 0 });
+      const { view, player } = await mountReadAloud({ gapMs: 300, story: UNTITLED });
       await act(async () => view().playStory());
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
@@ -442,7 +445,7 @@ describe("useReadAloud: pause, resume, next and previous", () => {
     const slow = new Promise<Response>((resolve) => (release = resolve));
     let asked = 0;
     const { view, player } = await mountReadAloud({
-      initialSelected: 0,
+      story: UNTITLED,
       clipResponses: { "0": () => (asked++ === 0 ? slow : new Response(clipOf("0"), { status: 200 })) },
     });
     await act(async () => view().playStory());
@@ -459,7 +462,7 @@ describe("useReadAloud: pause, resume, next and previous", () => {
   });
 
   it("next moves playback to the following sentence and selects it", async () => {
-    const { view, player } = await mountReadAloud({ initialSelected: 0 });
+    const { view, player } = await mountReadAloud({ story: UNTITLED });
     await act(async () => view().playStory());
     await settle();
     await act(async () => view().next());
@@ -469,21 +472,58 @@ describe("useReadAloud: pause, resume, next and previous", () => {
     expect(view().state).toEqual({ status: "playing", mode: "story", index: 1 });
   });
 
-  it("previous moves back, and restarts the first sentence instead of leaving the Story", async () => {
-    const { view, player } = await mountReadAloud({ initialSelected: 1 });
-    await act(async () => view().playStory());
+  it("previous moves back, and restarts the first sentence of a Story with no title", async () => {
+    const { view, player } = await mountReadAloud({ initialSelected: 0, story: UNTITLED });
+    await act(async () => view().next());
     await settle();
     await act(async () => view().prev());
     await settle();
     await act(async () => view().prev());
     await settle();
-    expect(player.loaded.filter((l) => l !== "title")).toEqual(["1", "0", "0"]);
+    expect(player.loaded).toEqual(["1", "0", "0"]);
     expect(view().selected).toBe(0);
   });
 
-  it("next at the last sentence changes nothing", async () => {
-    const { view, player } = await mountReadAloud({ initialSelected: 2 });
+  it("previous at the first sentence goes back to the title", async () => {
+    const { view, player } = await mountReadAloud();
     await act(async () => view().playStory());
+    await settle();
+    await finishClip(player);
+    await settle();
+    expect(view().state).toEqual({ status: "playing", mode: "story", index: 0 });
+
+    await act(async () => view().prev());
+    await settle();
+    expect(player.loaded).toEqual(["title", "0", "title"]);
+    expect(view().state).toEqual({ status: "playing", mode: "story", index: null });
+    // And from the title it stays on the title.
+    await act(async () => view().prev());
+    await settle();
+    expect(player.loaded).toEqual(["title", "0", "title", "title"]);
+  });
+
+  it("toggle plays from the top, pauses while busy, and resumes where it paused", async () => {
+    const { view, player } = await mountReadAloud();
+    expect(view().busy).toBe(false);
+    await act(async () => view().toggle());
+    await settle();
+    expect(player.loaded).toEqual(["title"]);
+    expect(view().busy).toBe(true);
+
+    await act(async () => view().toggle());
+    expect(view().state.status).toBe("paused");
+    expect(view().busy).toBe(false);
+
+    await act(async () => view().toggle());
+    await settle();
+    expect(view().state).toEqual({ status: "playing", mode: "story", index: null });
+    expect(player.loaded).toEqual(["title"]);
+    expect(view().busy).toBe(true);
+  });
+
+  it("next at the last sentence changes nothing", async () => {
+    const { view, player } = await mountReadAloud({ initialSelected: 1, story: UNTITLED });
+    await act(async () => view().next());
     await settle();
     await act(async () => view().next());
     await settle();
@@ -513,7 +553,7 @@ describe("useReadAloud: pause, resume, next and previous", () => {
   });
 
   it("stop silences the player and goes idle, dropping what was queued", async () => {
-    const { view, player } = await mountReadAloud({ initialSelected: 0 });
+    const { view, player } = await mountReadAloud({ story: UNTITLED });
     await act(async () => view().playStory());
     await settle();
     await act(async () => view().stop());
@@ -527,7 +567,7 @@ describe("useReadAloud: pause, resume, next and previous", () => {
   });
 
   it("stops and disposes the player on unmount", async () => {
-    const { view, player, hook } = await mountReadAloud({ initialSelected: 0 });
+    const { view, player, hook } = await mountReadAloud({ story: UNTITLED });
     await act(async () => view().playStory());
     await settle();
     hook.unmount();
@@ -538,7 +578,7 @@ describe("useReadAloud: pause, resume, next and previous", () => {
 
 describe("useReadAloud: speed", () => {
   it("starts at 1× and applies a change to the clip that is playing and to the next", async () => {
-    const { view, player } = await mountReadAloud({ initialSelected: 0 });
+    const { view, player } = await mountReadAloud({ story: UNTITLED });
     expect(view().speed).toBe(1);
     await act(async () => view().playStory());
     await settle();
@@ -588,7 +628,7 @@ describe("useReadAloud: speed", () => {
 describe("useReadAloud: errors", () => {
   it("stops the Story on a failed clip and shows the server's message with a Retry", async () => {
     const { view, player, selections } = await mountReadAloud({
-      initialSelected: 0,
+      story: UNTITLED,
       clipResponses: {
         "1": () => json(502, { code: "speech_rate_limited", message: "The speech provider is busy" }),
       },
@@ -662,13 +702,14 @@ describe("useReadAloud: errors", () => {
     player.failPlay = true;
     await act(async () => view().playSentence(0));
     await settle();
-    expect(view().state).toEqual({ status: "error", message: "The audio could not be played" });
+    expect(view().state).toEqual({ status: "error", message: "Read Aloud could not play this sentence" });
   });
 
   it("retry tries the failed clip again, once, and carries on with the Story", async () => {
     let failures = 1;
     const { view, player, requests } = await mountReadAloud({
-      initialSelected: 1,
+      initialSelected: 0,
+      story: UNTITLED,
       clipResponses: {
         "1": () =>
           failures-- > 0
@@ -676,7 +717,7 @@ describe("useReadAloud: errors", () => {
             : new Response(clipOf("1"), { status: 200 }),
       },
     });
-    await act(async () => view().playStory());
+    await act(async () => view().next());
     await settle();
     expect(view().state.status).toBe("error");
     // No automatic retries.
@@ -694,7 +735,7 @@ describe("useReadAloud: errors", () => {
 
   it("a failed prefetch shows its error only when that clip is reached", async () => {
     const { view, player, requests } = await mountReadAloud({
-      initialSelected: 0,
+      story: UNTITLED,
       clipResponses: { "1": () => json(502, { code: "speech_failed", message: "The speech provider failed" }) },
     });
     await act(async () => view().playStory());
@@ -710,7 +751,7 @@ describe("useReadAloud: errors", () => {
 
   it("selecting another sentence after an error does not restart playback", async () => {
     const { view, player } = await mountReadAloud({
-      initialSelected: 0,
+      story: UNTITLED,
       clipResponses: { "0": () => json(502, { code: "speech_failed", message: "The speech provider failed" }) },
     });
     await act(async () => view().playStory());
@@ -725,7 +766,7 @@ describe("useReadAloud: errors", () => {
 
 describe("useReadAloud: Weak Signals", () => {
   it("never asks the server for anything but audio and assignments", async () => {
-    const { view, player, requests } = await mountReadAloud({ initialSelected: 0 });
+    const { view, player, requests } = await mountReadAloud({ story: UNTITLED });
     await act(async () => view().playStory());
     await settle();
     await finishClip(player);

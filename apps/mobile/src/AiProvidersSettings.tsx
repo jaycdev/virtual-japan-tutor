@@ -1,5 +1,6 @@
 import type { AiProvider, AiProviderTestResult, ApiClient } from "@vjt/api-client";
 import {
+  AI_TASK_KEYS,
   EMPTY_PROVIDER_FORM,
   canSubmitProviderForm,
   isProviderFormTouched,
@@ -257,7 +258,7 @@ export function AiProvidersSettings({
       {state.tasks.map((t) => (
         <Card key={t.task}>
           <T
-            k={TASK_LABELS[t.task]}
+            k={AI_TASK_KEYS[t.task]}
             className="text-body text-foreground"
           />
           <ChipRow>
@@ -288,12 +289,6 @@ export function AiProvidersSettings({
     </View>
   );
 }
-
-const TASK_LABELS = {
-  story: "aiTask.story",
-  grammar_content: "aiTask.grammarContent",
-  speech: "aiTask.speech",
-} as const;
 
 /** The action rows under a provider card, with inline delete confirm. */
 function ProviderActions({

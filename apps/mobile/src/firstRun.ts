@@ -1,6 +1,6 @@
 // The first-run flag (#50) lives in @vjt/core, shared with the web app: the rule
 // (which key, what counts as seen, when the landing gate decides) is written once
-// there. This file only adapts the Android secure store to core's KeyValueStore,
+// there. This file only uses the Android secure store (keyValueStore.ts) as core's KeyValueStore,
 // so the flag keeps its key (vjt.setupSeen) and existing installs never see
 // setup again.
 
@@ -8,18 +8,10 @@ import {
   decideLandingSetup as decideWithStore,
   hasSetupSeen as hasSeenIn,
   markSetupSeen as markSeenIn,
-  type KeyValueStore,
 } from "@vjt/core";
 import type { ApiClient } from "@vjt/api-client";
 
-import { appSecureStore } from "./secureStore.ts";
-
-const setupStore: KeyValueStore = {
-  getItem: (key) => appSecureStore.getItemAsync(key),
-  setItem: async (key, value) => {
-    await appSecureStore.setItemAsync(key, value);
-  },
-};
+import { secureKeyValueStore as setupStore } from "./keyValueStore.ts";
 
 export function hasSetupSeen(): Promise<boolean> {
   return hasSeenIn(setupStore);

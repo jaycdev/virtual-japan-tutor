@@ -36,6 +36,9 @@ type provider struct {
 	fail    func(w http.ResponseWriter) bool // when set and true, it has answered
 }
 
+// linked is the EntSeq of a token that links to a dictionary entry.
+func linked(entSeq int64) *int64 { return &entSeq }
+
 func newProvider(t *testing.T) *provider {
 	t.Helper()
 	p := &provider{}
@@ -188,16 +191,16 @@ func newEnv(t *testing.T) *env {
 		ID: e.story, UserID: e.user, Title: "ひまな日",
 		Sentences: []story.Sentence{
 			{Pos: 0, JA: "今日は晴れです。", Tokens: []story.Token{
-				{Surface: "今日", Start: 0, End: 2, Reading: "きょう"},
+				{Surface: "今日", Start: 0, End: 2, Reading: "きょう", EntSeq: linked(1)},
 				{Surface: "は", Start: 2, End: 3, Reading: "は"},
 				{Surface: "晴れ", Start: 3, End: 5, Reading: "はれ"},
 				{Surface: "です", Start: 5, End: 7, Reading: "です"},
 				{Surface: "。", Start: 7, End: 8},
 			}},
 			{Pos: 1, JA: "公園へ行く。", Tokens: []story.Token{
-				{Surface: "公園", Start: 0, End: 2, Reading: "こうえん"},
+				{Surface: "公園", Start: 0, End: 2, Reading: "こうえん", EntSeq: linked(2)},
 				{Surface: "へ", Start: 2, End: 3, Reading: "へ"},
-				{Surface: "行く", Start: 3, End: 5, Reading: "いく"},
+				{Surface: "行く", Start: 3, End: 5, Reading: "いく", EntSeq: linked(5)},
 				{Surface: "。", Start: 5, End: 6},
 			}},
 		},

@@ -35,6 +35,7 @@ import {
   type NativeTouchEvent,
 } from "react-native";
 
+import { secureKeyValueStore } from "../keyValueStore.ts";
 import { useHardwareBack } from "../useHardwareBack.ts";
 import { T, TableText } from "../components/Text.tsx";
 import { Icon } from "../components/ui/icon";
@@ -43,7 +44,6 @@ import { useStoryTextSize } from "../storysize/index.tsx";
 import { createExpoAudioPlayer } from "./audioPlayer.ts";
 import { RatingButtons } from "./parts.tsx";
 import { ReadAloudBar } from "./ReadAloudBar.tsx";
-import { readAloudStorage } from "./readAloudStorage.ts";
 import { ReadingPanel, type LookedTarget } from "./ReadingPanel.tsx";
 import { StoryParagraph, type TokenHandlers } from "./StoryText.tsx";
 import { SaveToSheet } from "./SaveToSheet.tsx";
@@ -137,7 +137,7 @@ export function StoryReader({
     selected,
     setSelected,
     createPlayer,
-    storage: readAloudStorage,
+    storage: secureKeyValueStore,
   });
   const { stop: stopReadAloud } = readAloud;
   // Nothing plays while the reader is not in the foreground (no background

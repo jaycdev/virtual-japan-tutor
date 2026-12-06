@@ -14,7 +14,6 @@ import (
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/auth"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/llm"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/readaloud"
-	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/story"
 )
 
 // WithReadAloud enables the Read Aloud audio routes (issue #143: a sentence or a Story
@@ -174,38 +173,4 @@ func (s *server) GetStorySentenceAudio(ctx context.Context, request api.GetStory
 		return api.GetStorySentenceAudio502JSONResponse{SpeechFailedJSONResponse: api.SpeechFailedJSONResponse(apiErr(code, msg))}, nil
 	}
 	return nil, err
-}
-
-// TestAiProviderSpeech is the Speech Test: the provider speaks a sample sentence in the
-// Learner's voice. Without a story service there are no reading settings, so the default
-// voice is used.
-func (s *server) TestAiProviderSpeech(ctx context.Context, req api.TestAiProviderSpeechRequestObject) (api.TestAiProviderSpeechResponseObject, error) {
-	svc, err := s.providers()
-	if err != nil {
-		return nil, err
-	}
-	id, ok := parseID(req.Id)
-	if !ok {
-		return api.TestAiProviderSpeech404JSONResponse{NotFoundJSONResponse: notFound("AI provider not found")}, nil
-	}
-	voice := story.DefaultSpeechVoice
-	if s.story != nil {
-		ident, ok := auth.IdentityFrom(ctx)
-		if !ok {
-			return nil, auth.ErrUnauthenticated
-		}
-		rs, err := s.story.GetReadingSettings(ctx, ident.ID)
-		if err != nil {
-			return nil, err
-		}
-		voice = rs.SpeechVoice
-	}
-	res, err := svc.TestSpeech(ctx, id, voice)
-	switch {
-	case errors.Is(err, aiprovider.ErrNotFound):
-		return api.TestAiProviderSpeech404JSONResponse{NotFoundJSONResponse: notFound("AI provider not found")}, nil
-	case err != nil:
-		return nil, err
-	}
-	return api.TestAiProviderSpeech200JSONResponse{Ok: res.OK, LatencyMs: res.Latency.Milliseconds(), Message: res.Message}, nil
 }

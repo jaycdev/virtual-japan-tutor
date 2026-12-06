@@ -45,11 +45,6 @@ export interface ReadingSettingsView {
   reload(): void;
 }
 
-// The server's own default, used only if a setter runs before the first
-// successful load — in practice unreachable, since only a loaded settings
-// panel can call a setter.
-const DEFAULT_LOOKUP_HOLD_MS = 800;
-const DEFAULT_SPEECH_VOICE = "alloy";
 
 export function useReadingSettings(client: ApiClient): ReadingSettingsView {
   const { language } = useInterfaceLanguage();
@@ -95,31 +90,25 @@ export function useReadingSettings(client: ApiClient): ReadingSettingsView {
     [client, language],
   );
 
-  const current = useCallback(
-    (): ReadingSettings =>
-      last.current ?? {
-        blurTranslation: true,
-        lookupHoldMs: DEFAULT_LOOKUP_HOLD_MS,
-        speechVoice: DEFAULT_SPEECH_VOICE,
-      },
-    [],
-  );
-
+  // Only a loaded settings panel can call a setter, so nothing is stored
+  // before the first load; a field the client does not know is left out and
+  // the server keeps the stored value (the single source of defaults).
   const setBlurTranslation = useCallback(
     async (blurTranslation: boolean): Promise<ActionResult> =>
-      put({ blurTranslation, lookupHoldMs: current().lookupHoldMs }),
-    [put, current],
+      put({ blurTranslation, lookupHoldMs: last.current?.lookupHoldMs }),
+    [put],
   );
 
   const setLookupHoldMs = useCallback(
-    async (lookupHoldMs: number): Promise<ActionResult> => put({ blurTranslation: current().blurTranslation, lookupHoldMs }),
-    [put, current],
+    async (lookupHoldMs: number): Promise<ActionResult> =>
+      put({ blurTranslation: last.current?.blurTranslation ?? true, lookupHoldMs }),
+    [put],
   );
 
   const setSpeechVoice = useCallback(
     async (speechVoice: string): Promise<ActionResult> =>
-      put({ blurTranslation: current().blurTranslation, speechVoice }),
-    [put, current],
+      put({ blurTranslation: last.current?.blurTranslation ?? true, speechVoice }),
+    [put],
   );
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);

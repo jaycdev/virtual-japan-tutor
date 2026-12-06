@@ -11,13 +11,14 @@ import (
 // reading in kana, so the audio never contradicts the furigana (ADR 0017).
 
 // tok builds a stored token over ja the way the Story store hands it back:
-// rune offsets into the sentence, the surface's kana Reading.
+// rune offsets into the sentence, the surface's kana Reading, linked to an entry.
 func tok(ja, surface, reading string) Token {
 	r := []rune(ja)
 	s := []rune(surface)
 	for i := 0; i+len(s) <= len(r); i++ {
 		if string(r[i:i+len(s)]) == surface {
-			return Token{Surface: surface, Start: i, End: i + len(s), Reading: reading}
+			ent := int64(1)
+			return Token{Surface: surface, Start: i, End: i + len(s), Reading: reading, EntSeq: &ent}
 		}
 	}
 	panic("token not in sentence: " + surface)
@@ -91,6 +92,13 @@ func TestSpeechTextSubstitutesAmbiguousKanjiSpellingsOnly(t *testing.T) {
 			want:   "今日です。",
 		},
 		{
+			name:   "an unlinked token is kept as written even when its spelling is ambiguous",
+			ja:     "今日です。",
+			tokens: []Token{{Surface: "今日", Start: 0, End: 2, Reading: "きょう"}},
+			lookup: fakeLookup{"今日": ambiguous([]string{"きょう"}, []string{"こんにち"})},
+			want:   "今日です。",
+		},
+		{
 			name:   "a token with no stored reading is kept",
 			ja:     "今日です。",
 			tokens: []Token{tok("今日です。", "今日", "")},
@@ -130,8 +138,9 @@ func TestSpeechTextSubstitutesAmbiguousKanjiSpellingsOnly(t *testing.T) {
 
 func TestSpeechTextLooksUpEachSpellingOnce(t *testing.T) {
 	ja := "今日も今日だ。"
+	ent := int64(1)
 	counting := &countingLookup{inner: fakeLookup{"今日": ambiguous([]string{"きょう"}, []string{"こんにち"})}}
-	tokens := []Token{{Surface: "今日", Start: 0, End: 2, Reading: "きょう"}, {Surface: "今日", Start: 3, End: 5, Reading: "きょう"}}
+	tokens := []Token{{Surface: "今日", Start: 0, End: 2, Reading: "きょう", EntSeq: &ent}, {Surface: "今日", Start: 3, End: 5, Reading: "きょう", EntSeq: &ent}}
 	got, err := SpeechText(context.Background(), counting, ja, tokens)
 	if err != nil || got != "きょうもきょうだ。" {
 		t.Fatalf("SpeechText = %q, %v", got, err)
@@ -148,7 +157,8 @@ func (failingLookup) Lookup(context.Context, string, string) (VocabHit, bool, er
 }
 
 func TestSpeechTextReportsALookupFailure(t *testing.T) {
-	_, err := SpeechText(context.Background(), failingLookup{}, "今日", []Token{{Surface: "今日", Start: 0, End: 2, Reading: "きょう"}})
+	ent := int64(1)
+	_, err := SpeechText(context.Background(), failingLookup{}, "今日", []Token{{Surface: "今日", Start: 0, End: 2, Reading: "きょう", EntSeq: &ent}})
 	if err == nil {
 		t.Fatal("want the lookup error, got nil")
 	}

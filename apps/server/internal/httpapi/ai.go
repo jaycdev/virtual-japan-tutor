@@ -9,6 +9,7 @@ import (
 
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/aiprovider"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/api"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/auth"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/llm"
 )
 
@@ -194,6 +195,39 @@ func (s *server) TestAiProvider(ctx context.Context, req api.TestAiProviderReque
 		out.StructuredOutput = &mode
 	}
 	return out, nil
+}
+
+// TestAiProviderSpeech is the Speech Test: the provider speaks a sample sentence in the
+// Learner's voice.
+func (s *server) TestAiProviderSpeech(ctx context.Context, req api.TestAiProviderSpeechRequestObject) (api.TestAiProviderSpeechResponseObject, error) {
+	svc, err := s.providers()
+	if err != nil {
+		return nil, err
+	}
+	stories, err := s.storyService()
+	if err != nil {
+		return nil, err
+	}
+	id, ok := parseID(req.Id)
+	if !ok {
+		return api.TestAiProviderSpeech404JSONResponse{NotFoundJSONResponse: notFound("AI provider not found")}, nil
+	}
+	ident, ok := auth.IdentityFrom(ctx)
+	if !ok {
+		return nil, auth.ErrUnauthenticated
+	}
+	rs, err := stories.GetReadingSettings(ctx, ident.ID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := svc.TestSpeech(ctx, id, rs.SpeechVoice)
+	switch {
+	case errors.Is(err, aiprovider.ErrNotFound):
+		return api.TestAiProviderSpeech404JSONResponse{NotFoundJSONResponse: notFound("AI provider not found")}, nil
+	case err != nil:
+		return nil, err
+	}
+	return api.TestAiProviderSpeech200JSONResponse{Ok: res.OK, LatencyMs: res.Latency.Milliseconds(), Message: res.Message}, nil
 }
 
 func assignmentView(a aiprovider.Assignment) api.AiTaskAssignment {

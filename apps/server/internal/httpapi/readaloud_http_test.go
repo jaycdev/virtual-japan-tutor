@@ -49,6 +49,9 @@ func mp3Upstream(t *testing.T) *upstream {
 	})
 }
 
+// linked is the EntSeq of a token that links to a dictionary entry.
+func linked(entSeq int64) *int64 { return &entSeq }
+
 func newSpeechEnv(t *testing.T) *speechEnv {
 	t.Helper()
 	clock := authtest.NewFakeClock()
@@ -70,7 +73,7 @@ func newSpeechEnv(t *testing.T) *speechEnv {
 		Validated: true, Attempts: 1,
 		Sentences: []story.Sentence{
 			{Pos: 0, JA: "今日は晴れです。", EN: "It is sunny today.", Tokens: []story.Token{
-				{Pos: 0, Surface: "今日", Start: 0, End: 2, Reading: "きょう", Tag: story.TagKnown},
+				{Pos: 0, Surface: "今日", Start: 0, End: 2, Reading: "きょう", EntSeq: linked(1), Tag: story.TagKnown},
 				{Pos: 1, Surface: "は", Start: 2, End: 3, Reading: "は", Tag: story.TagKnown},
 				{Pos: 2, Surface: "晴れ", Start: 3, End: 5, Reading: "はれ", Tag: story.TagKnown},
 				{Pos: 3, Surface: "です。", Start: 5, End: 8, Tag: story.TagKnown},
@@ -330,23 +333,19 @@ func TestSpeechTestUnknownAndForeignProvidersAreNotFound(t *testing.T) {
 	}
 }
 
-func TestSpeechTestUsesTheDefaultVoiceWhenStoryIsNotConfigured(t *testing.T) {
-	// A server wired with AI Providers only (no story service) still tests speech, with the
-	// default voice.
+func TestSpeechTestNeedsTheStoryServiceForTheLearnersVoice(t *testing.T) {
+	// A server wired with AI Providers only (no story service) has no reading settings to
+	// take the voice from, like every other story-backed route.
 	e := newEnv(t, fakeDB{})
 	alice := newAIClient(t, e, "alice")
-	var voice string
 	up := newUpstream(t, func(w http.ResponseWriter, body map[string]any) {
-		voice, _ = body["voice"].(string)
 		w.Header().Set("Content-Type", "audio/mpeg")
 		_, _ = w.Write([]byte("ID3"))
 	})
 	p := alice.create("Speech", up.URL, nil)
 	rec := alice.do("POST", "/ai-providers/"+p.Id.String()+"/test-speech", nil)
-	var res api.AiProviderTestResult
-	mustJSON(t, rec, &res)
-	if rec.Code != http.StatusOK || !res.Ok || voice != story.DefaultSpeechVoice {
-		t.Fatalf("status %d, result %+v, voice %q", rec.Code, res, voice)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500 (%s)", rec.Code, rec.Body)
 	}
 }
 

@@ -892,23 +892,22 @@ describe("Story reader: Read Aloud", () => {
     await waitFor(() => expect(region.getByRole("button", { name: "Play" })).toBeTruthy());
   });
 
-  it("starts from the selected sentence, and jumps to one the Learner picks while it plays", async () => {
+  it("starts from the title whatever is selected, and jumps to one the Learner picks while it plays", async () => {
     const { container } = await renderReader({ speech: true });
     const region = within(await bar());
-    fireEvent.click(container.querySelector('[data-sentence="0"]') as HTMLElement);
-    fireEvent.click(region.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(played()).toEqual(["0"]));
-
     fireEvent.click(container.querySelector('[data-sentence="1"]') as HTMLElement);
-    await waitFor(() => expect(played()).toEqual(["0", "1"]));
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+
+    fireEvent.click(container.querySelector('[data-sentence="0"]') as HTMLElement);
+    await waitFor(() => expect(played()).toEqual(["title", "0"]));
   });
 
   it("pauses and resumes, and steps by sentence", async () => {
     const { container } = await renderReader({ speech: true });
     const region = within(await bar());
-    fireEvent.click(container.querySelector('[data-sentence="0"]') as HTMLElement);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(played()).toEqual(["0"]));
+    await waitFor(() => expect(played()).toEqual(["title"]));
 
     const clip = audio().src;
     fireEvent.click(region.getByRole("button", { name: "Pause" }));
@@ -918,6 +917,9 @@ describe("Story reader: Read Aloud", () => {
     // The same clip carries on; it was not fetched or loaded again.
     expect(audio().src).toBe(clip);
 
+    fireEvent.click(region.getByRole("button", { name: "Next sentence" }));
+    await waitFor(() => expect(played()).toContain("0"));
+    expect(selectedSentence(container)).toBe("0");
     fireEvent.click(region.getByRole("button", { name: "Next sentence" }));
     await waitFor(() => expect(played()).toContain("1"));
     expect(selectedSentence(container)).toBe("1");
@@ -951,17 +953,16 @@ describe("Story reader: Read Aloud", () => {
 
   it("stops the Story on a failed clip, shows the error in the bar, and Retry plays it again", async () => {
     let failures = 1;
-    const { container } = await renderReader({
+    await renderReader({
       speech: true,
       clip: {
-        "0": () =>
+        title: () =>
           failures-- > 0
             ? json(502, { code: "speech_rate_limited", message: "The speech provider is busy" })
-            : new Response(new TextEncoder().encode("0"), { status: 200 }),
+            : new Response(new TextEncoder().encode("title"), { status: 200 }),
       },
     });
     const region = within(await bar());
-    fireEvent.click(container.querySelector('[data-sentence="0"]') as HTMLElement);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
 
     const alert = await region.findByRole("alert");
@@ -969,28 +970,26 @@ describe("Story reader: Read Aloud", () => {
     expect(played()).toEqual([]);
 
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(played()).toEqual(["0"]));
+    await waitFor(() => expect(played()).toEqual(["title"]));
     expect(region.queryByRole("alert")).toBeNull();
   });
 
   it("hides the bar and the replay button when a clip says no provider is assigned", async () => {
-    const { container } = await renderReader({
+    await renderReader({
       speech: true,
-      clip: { "0": () => json(409, { code: "speech_not_assigned", message: "No speech provider" }) },
+      clip: { title: () => json(409, { code: "speech_not_assigned", message: "No speech provider" }) },
     });
     const region = within(await bar());
-    fireEvent.click(container.querySelector('[data-sentence="0"]') as HTMLElement);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
     await waitFor(() => expect(screen.queryByTestId("read-aloud-bar")).toBeNull());
     expect(screen.queryByRole("button", { name: "Replay this sentence" })).toBeNull();
   });
 
   it("stops playing when the page is hidden", async () => {
-    const { container } = await renderReader({ speech: true });
+    await renderReader({ speech: true });
     const region = within(await bar());
-    fireEvent.click(container.querySelector('[data-sentence="0"]') as HTMLElement);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(played()).toEqual(["0"]));
+    await waitFor(() => expect(played()).toEqual(["title"]));
 
     const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     try {
@@ -1005,11 +1004,10 @@ describe("Story reader: Read Aloud", () => {
   });
 
   it("stops playing when the reader goes away", async () => {
-    const { container, unmount } = await renderReader({ speech: true });
+    const { unmount } = await renderReader({ speech: true });
     const region = within(await bar());
-    fireEvent.click(container.querySelector('[data-sentence="0"]') as HTMLElement);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(played()).toEqual(["0"]));
+    await waitFor(() => expect(played()).toEqual(["title"]));
     const element = audio();
     unmount();
     expect(element.paused).toBe(true);
@@ -1018,14 +1016,13 @@ describe("Story reader: Read Aloud", () => {
   it("leaves the arrow keys moving sentences, and listening is not a Weak Signal", async () => {
     const { container, requests } = await renderReader({ speech: true });
     const region = within(await bar());
-    fireEvent.click(container.querySelector('[data-sentence="0"]') as HTMLElement);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(played()).toEqual(["0"]));
+    await waitFor(() => expect(played()).toEqual(["title"]));
 
     // From a control in the bar, as a keyboard Learner would press it.
     fireEvent.keyDown(region.getByRole("button", { name: "Pause" }), { key: "ArrowRight" });
-    await waitFor(() => expect(selectedSentence(container)).toBe("1"));
-    await waitFor(() => expect(played()).toEqual(["0", "1"]));
+    await waitFor(() => expect(selectedSentence(container)).toBe("0"));
+    await waitFor(() => expect(played()).toEqual(["title", "0"]));
 
     // Nothing was reported, and the translation is still blurred.
     expect(requestsTo(requests, "/weak-signals")).toHaveLength(0);

@@ -6,8 +6,8 @@ import { Icon } from "../components/ui/icon";
 
 /**
  * The Read Aloud bar (GLOSSARY.md, issue #143): a slim strip at the bottom of
- * the reader. Play/pause reads the whole Story (from the selected sentence, or
- * the title); ‹ › move playback a sentence; the speed toggle cycles 0.75× / 1×
+ * the reader. Play/pause reads the whole Story from the
+ * top (the title, then each sentence); ‹ › move playback a sentence; the speed toggle cycles 0.75× / 1×
  * / 1.25×. A failed clip stops playback and says so here, with a Retry. With no
  * speech provider assigned the bar is not drawn at all.
  */
@@ -17,12 +17,7 @@ export function ReadAloudBar({ readAloud }: { readAloud: ReadAloudView }) {
   const { state } = readAloud;
   if (state.status === "unavailable") return null;
 
-  const busy = state.status === "loading" || state.status === "playing";
-  const toggle = () => {
-    if (busy) readAloud.pause();
-    else if (state.status === "paused") readAloud.resume();
-    else readAloud.playStory();
-  };
+  const { busy, toggle } = readAloud;
 
   return (
     <View

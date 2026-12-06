@@ -1398,30 +1398,31 @@ describe("Story reader: Read Aloud (mobile)", () => {
     await waitFor(() => expect(region.getByRole("button", { name: "Play" })).toBeTruthy());
   });
 
-  it("starts from the selected sentence, and jumps to one the Learner taps while it plays", async () => {
+  it("starts from the title whatever is selected, and jumps to one the Learner taps while it plays", async () => {
     await open({ speech: true });
     const region = within(await bar());
-    tapSentence(0);
-    fireEvent.click(region.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(played()).toEqual(["0"]));
-
     tapSentence(1);
-    await waitFor(() => expect(played()).toEqual(["0", "1"]));
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+
+    tapSentence(0);
+    await waitFor(() => expect(played()).toEqual(["title", "0"]));
   });
 
   it("pauses and resumes, and steps by sentence", async () => {
     await open({ speech: true });
     const region = within(await bar());
-    tapSentence(0);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(played()).toEqual(["0"]));
+    await waitFor(() => expect(played()).toEqual(["title"]));
 
     fireEvent.click(region.getByRole("button", { name: "Pause" }));
     expect(player().playing).toBe(false);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
     await waitFor(() => expect(player().playing).toBe(true));
-    expect(player().loaded).toBe("0"); // the same clip carried on
+    expect(player().loaded).toBe("title"); // the same clip carried on
 
+    fireEvent.click(region.getByRole("button", { name: "Next sentence" }));
+    await waitFor(() => expect(played()).toContain("0"));
     fireEvent.click(region.getByRole("button", { name: "Next sentence" }));
     await waitFor(() => expect(played()).toContain("1"));
     await waitFor(() => expect(panelText()).toContain("I went to the shop."));
@@ -1457,14 +1458,13 @@ describe("Story reader: Read Aloud (mobile)", () => {
     await open({
       speech: true,
       clip: {
-        "0": () =>
+        title: () =>
           failures-- > 0
             ? json(502, { code: "speech_rate_limited", message: "The speech provider is busy" })
-            : new Response(new TextEncoder().encode("0"), { status: 200 }),
+            : new Response(new TextEncoder().encode("title"), { status: 200 }),
       },
     });
     const region = within(await bar());
-    tapSentence(0);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
 
     const alert = await region.findByRole("alert");
@@ -1472,17 +1472,16 @@ describe("Story reader: Read Aloud (mobile)", () => {
     expect(played()).toEqual([]);
 
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(played()).toEqual(["0"]));
+    await waitFor(() => expect(played()).toEqual(["title"]));
     expect(region.queryByRole("alert")).toBeNull();
   });
 
   it("hides the bar and the replay button when a clip says no provider is assigned", async () => {
     await open({
       speech: true,
-      clip: { "0": () => json(409, { code: "speech_not_assigned", message: "No speech provider" }) },
+      clip: { title: () => json(409, { code: "speech_not_assigned", message: "No speech provider" }) },
     });
     const region = within(await bar());
-    tapSentence(0);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
     await waitFor(() => expect(screen.queryByTestId("read-aloud-bar")).toBeNull());
     expect(screen.queryByRole("button", { name: "Replay this sentence" })).toBeNull();
@@ -1497,9 +1496,8 @@ describe("Story reader: Read Aloud (mobile)", () => {
     try {
       await open({ speech: true });
       const region = within(await bar());
-      tapSentence(0);
       fireEvent.click(region.getByRole("button", { name: "Play" }));
-      await waitFor(() => expect(played()).toEqual(["0"]));
+      await waitFor(() => expect(played()).toEqual(["title"]));
 
       act(() => onChange?.("background"));
       expect(player().playing).toBe(false);
@@ -1523,9 +1521,8 @@ describe("Story reader: Read Aloud (mobile)", () => {
     const { rerender } = render(ui());
     await screen.findByTestId("back-to-stories");
     const region = within(await bar());
-    tapSentence(0);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(played()).toEqual(["0"]));
+    await waitFor(() => expect(played()).toEqual(["title"]));
 
     readerExtras = { ...readerExtras, active: false };
     rerender(ui());
@@ -1538,9 +1535,8 @@ describe("Story reader: Read Aloud (mobile)", () => {
     const { unmount } = renderReader(api.client);
     await screen.findByTestId("back-to-stories");
     const region = within(await bar());
-    tapSentence(0);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(played()).toEqual(["0"]));
+    await waitFor(() => expect(played()).toEqual(["title"]));
     const element = player();
     unmount();
     expect(element.playing).toBe(false);
@@ -1550,11 +1546,10 @@ describe("Story reader: Read Aloud (mobile)", () => {
   it("listening is not a Weak Signal", async () => {
     const { requests } = await open({ speech: true });
     const region = within(await bar());
-    tapSentence(0);
     fireEvent.click(region.getByRole("button", { name: "Play" }));
-    await waitFor(() => expect(played()).toEqual(["0"]));
+    await waitFor(() => expect(played()).toEqual(["title"]));
     act(() => player().end());
-    await waitFor(() => expect(played()).toEqual(["0", "1"]));
+    await waitFor(() => expect(played()).toEqual(["title", "0"]));
     expect(weakSignals(requests)).toHaveLength(0);
   });
 

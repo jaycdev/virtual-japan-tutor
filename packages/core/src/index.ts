@@ -102,7 +102,7 @@ export type { SettingsSection, StepSaveFn, StepSaveOutcome, StepSaveRegistrar } 
 export { probeServerHealth, PROBE_TIMEOUT_MS } from "./serverHealth.ts";
 export type { FetchLike } from "./serverHealth.ts";
 export {
-  AI_TASK_LABELS,
+  AI_TASK_KEYS,
   aiTaskLabel,
   EMPTY_PROVIDER_FORM,
   canSubmitProviderForm,

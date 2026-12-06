@@ -9,13 +9,8 @@ import { DEFAULT_INTERFACE_LANGUAGE, type InterfaceLanguage } from "./i18n/langu
 import type { StringKey } from "./i18n/strings.ts";
 import { translatePlain } from "./i18n/translate.ts";
 
-export const AI_TASK_LABELS: Record<AiTask, string> = {
-  story: translatePlain("en", "aiTask.story"),
-  grammar_content: translatePlain("en", "aiTask.grammarContent"),
-  speech: translatePlain("en", "aiTask.speech"),
-};
-
-const AI_TASK_KEYS: Record<AiTask, StringKey> = {
+/** The string-table key of each AI task's name (for `<T k>` and `aiTaskLabel`). */
+export const AI_TASK_KEYS: Record<AiTask, StringKey> = {
   story: "aiTask.story",
   grammar_content: "aiTask.grammarContent",
   speech: "aiTask.speech",

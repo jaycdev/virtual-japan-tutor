@@ -12,10 +12,9 @@ import { apiFailure, renderFailure, UNREACHABLE_FAILURE, type Failure } from "..
  *
  * What it does:
  *   - `playSentence(i)` plays one sentence's clip once and moves nothing;
- *   - `playStory()` plays the Story Title, then every sentence, from the
- *     selected sentence on (from the start, title first, when none is selected).
- *     It selects each sentence as it plays, so the Reading Panel follows, and
- *     the title selects nothing. Clips are separated by `gapMs` (300 ms), and
+ *   - `playStory()` plays the Story Title (when it has one), then every sentence
+ *     from the first, whatever is selected. It selects each sentence as it
+ *     plays, so the Reading Panel follows, and the title selects nothing. Clips are separated by `gapMs` (300 ms), and
  *     the next clip is fetched while the current one plays — only that one;
  *   - the Learner selecting another sentence during Story playback makes
  *     playback jump there;
@@ -113,12 +112,19 @@ export interface ReadAloudView {
   state: ReadAloudState;
   /** Whether the reader should show Read Aloud controls at all. */
   available: boolean;
+  /** True while a clip is loading or playing: the play/pause button then pauses. */
+  busy: boolean;
+  /**
+   * The play/pause button: pause while `busy`, resume when paused, otherwise
+   * play the Story from the top.
+   */
+  toggle(): void;
   speed: ReadAloudSpeed;
   /** Applies at once to what is playing, and is saved on this device. */
   setSpeed(speed: ReadAloudSpeed): void;
   /** Play one sentence once (the Reading Panel's replay). Does not change the selection. */
   playSentence(index: number): void;
-  /** Play the Story from the selected sentence, or from the title when none is selected. */
+  /** Play the Story from the top: the title (when it has one), then every sentence. */
   playStory(): void;
   pause(): void;
   /** Continue after `pause`. */
@@ -130,9 +136,9 @@ export interface ReadAloudView {
    */
   next(): void;
   /**
-   * The same, backwards. Before the first sentence it restarts the first one
-   * (the title is only ever played first by `playStory`). Nothing playing:
-   * starts from the sentence before the selected one.
+   * The same, backwards. During Story playback, before the first sentence it
+   * goes back to the Story Title (the first sentence again when the Story has
+   * none). Nothing playing: starts from the sentence before the selected one.
    */
   prev(): void;
   /** Stop and go idle; platforms call this when the reader leaves the foreground. */
@@ -322,8 +328,7 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
   const playSentence = (index: number) => void startAt(index, "sentence");
 
   const playStory = () => {
-    const { selected: from, story: current } = latest.current;
-    if (from !== null) return void startAt(from, "story");
+    const { story: current } = latest.current;
     if (current.title) return void startAt(TITLE, "story");
     if (current.sentenceCount > 0) void startAt(0, "story");
   };
@@ -365,13 +370,21 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
     const active = ["loading", "playing", "paused"].includes(statusRef.current);
     const base = active ? positionRef.current : (from ?? (delta > 0 ? TITLE : 0));
     // From the title, "previous" stays on the title; elsewhere it stops at sentence 0.
-    const target = Math.max(base === TITLE ? TITLE : 0, base + delta);
+    const first = active && current.title ? TITLE : 0;
+    const target = Math.max(base === TITLE ? TITLE : first, base + delta);
     if (target >= current.sentenceCount) return;
     void startAt(target, "story");
   };
 
   const next = () => step(1);
   const prev = () => step(-1);
+
+  const busy = held.status === "loading" || held.status === "playing";
+  const toggle = () => {
+    if (statusRef.current === "loading" || statusRef.current === "playing") pause();
+    else if (statusRef.current === "paused") resume();
+    else playStory();
+  };
 
   const retry = () => {
     const failed = failedAt.current;
@@ -469,6 +482,8 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
   return {
     state,
     available: assignment === "assigned" || assignment === "unknown",
+    busy,
+    toggle,
     speed,
     setSpeed,
     playSentence,

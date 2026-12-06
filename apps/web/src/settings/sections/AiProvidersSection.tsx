@@ -5,7 +5,7 @@
 // the server's 409 message.
 import type { AiProvider, AiProviderTestResult, AiTask } from "@vjt/api-client";
 import {
-  AI_TASK_LABELS, // keys only: TASKS below; the labels come from the table via aiTaskLabel
+  AI_TASK_KEYS, // keys only: TASKS below; the labels come from the table via aiTaskLabel
   EMPTY_PROVIDER_FORM,
   aiTaskLabel,
   canSubmitProviderForm,
@@ -28,7 +28,7 @@ import { ErrorState, SkeletonLines } from "../../components/states.tsx";
 import { useSession } from "../../session/session.tsx";
 import { Note, SaveStatus, SectionBody, Subheading, SwitchField, TextField, type SaveState } from "../parts.tsx";
 
-const TASKS = Object.keys(AI_TASK_LABELS) as AiTask[];
+const TASKS = Object.keys(AI_TASK_KEYS) as AiTask[];
 
 export function AiProvidersSection({ registerSave }: { registerSave?: StepSaveRegistrar }) {
   const { client } = useSession();

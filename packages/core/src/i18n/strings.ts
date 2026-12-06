@@ -314,8 +314,8 @@ export const strings = {
   },
   "settings.voiceLabel": { en: "Read Aloud voice", ja: "読《よ》み上《あ》げの声《こえ》" },
   "settings.voiceHint": {
-    en: "The voice name your speech provider knows, such as alloy or jf_alpha. A new voice makes new audio the first time a sentence is played.",
-    ja: "音声《おんせい》プロバイダーが知《し》っている声《こえ》の名前《なまえ》です（alloyやjf_alphaなど）。声《こえ》を変《か》えると、最初《さいしょ》に再生《さいせい》するときに新《あたら》しい音声《おんせい》が作《つく》られます。",
+    en: "The voice name your speech provider knows, such as alloy or jf_alpha. A new voice is used the first time a sentence is read aloud.",
+    ja: "音声《おんせい》プロバイダーが知《し》っている声《こえ》の名前《なまえ》です（alloyやjf_alphaなど）。声《こえ》を変《か》えると、最初《さいしょ》に再生《さいせい》するときに新《あたら》しい声《こえ》で読《よ》み上《あ》げられます。",
   },
   "settings.saveVoice": { en: "Save voice", ja: "声《こえ》を保存《ほぞん》" },
   "settings.saveReading": { en: "Save reading settings", ja: "読解《どっかい》設定《せってい》を保存《ほぞん》" },
@@ -717,10 +717,10 @@ export const strings = {
   "readAloud.prevSentence": { en: "Previous sentence", ja: "前《まえ》の文《ぶん》" },
   "readAloud.nextSentence": { en: "Next sentence", ja: "次《つぎ》の文《ぶん》" },
   "readAloud.replaySentence": { en: "Replay this sentence", ja: "この文《ぶん》をもう一度《いちど》聞《き》く" },
-  "readAloud.loading": { en: "Loading audio…", ja: "音声《おんせい》を読《よ》み込《こ》み中《ちゅう》…" },
+  "readAloud.loading": { en: "Loading…", ja: "読《よ》み込《こ》み中《ちゅう》…" },
   "readAloud.speed": { en: "Playback speed {speed}×", ja: "再生《さいせい》速度《そくど》 {speed}×" },
   "readAloud.speedLabel": { en: "{speed}×", ja: "{speed}×" },
-  "readAloud.playFailed": { en: "The audio could not be played", ja: "音声《おんせい》を再生《さいせい》できませんでした" },
+  "readAloud.playFailed": { en: "Read Aloud could not play this sentence", ja: "この文《ぶん》を読《よ》み上《あ》げられませんでした" },
   "readAloud.noProviderHint": {
     en: "Assign a provider to Read Aloud speech below to hear Stories read aloud.",
     ja: "下《した》の「読《よ》み上《あ》げの音声《おんせい》」にAIプロバイダーを設定《せってい》すると、物語《ものがたり》を聞《き》けます。",

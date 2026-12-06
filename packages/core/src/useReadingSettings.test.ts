@@ -112,6 +112,26 @@ describe("useReadingSettings", () => {
     expect(bodies[0]).toEqual({ blurTranslation: false, lookupHoldMs: 800 });
   });
 
+  it("invents no stored value when a setter runs before the first load", async () => {
+    const { client, fetchImpl, json } = fakeClient();
+    const bodies: unknown[] = [];
+    fetchImpl
+      .mockImplementationOnce(async () => json(500, { code: "internal", message: "boom" }))
+      .mockImplementationOnce(async (req: Request) => {
+        const body = (await req.json()) as Record<string, unknown>;
+        bodies.push(body);
+        return json(200, { lookupHoldMs: 800, speechVoice: "af_server", ...body });
+      });
+    const { result } = renderHook(() => useReadingSettings(client));
+    await waitFor(() => expect(result.current.state.status).toBe("error"));
+
+    await act(async () => result.current.setBlurTranslation(false));
+    // The server keeps what it stored for every field left out; the client sends no voice of its own.
+    expect(bodies[0]).toEqual({ blurTranslation: false });
+    const st = result.current.state;
+    expect(st.status === "ready" && st.settings.speechVoice).toBe("af_server");
+  });
+
   it("reports a failed load as an error the screen can retry", async () => {
     const { client, fetchImpl, json } = fakeClient();
     fetchImpl
