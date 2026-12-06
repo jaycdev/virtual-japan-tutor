@@ -138,6 +138,11 @@ type Store interface {
 	// the user row.
 	LookupHoldMs(ctx context.Context, userID uuid.UUID) (int, error)
 	SetLookupHoldMs(ctx context.Context, userID uuid.UUID, holdMs int) error
+	// SpeechVoice reads and SetSpeechVoice write the voice Read Aloud asks
+	// the speech AI Provider for. Default DefaultSpeechVoice, stored on the
+	// user row.
+	SpeechVoice(ctx context.Context, userID uuid.UUID) (string, error)
+	SetSpeechVoice(ctx context.Context, userID uuid.UUID, voice string) error
 
 	// StoryPrefs reads and SetStoryPrefs write the Learner's preferred
 	// genre/theme for future stories ("" = "surprise me" / no theme) and the

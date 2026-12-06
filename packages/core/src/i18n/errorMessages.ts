@@ -58,6 +58,14 @@ export const ERROR_CODES = [
   "invalid_provider",
   "provider_in_use",
   "no_ai_provider",
+  "speech_not_assigned",
+  "speech_auth",
+  "speech_unsupported",
+  "speech_rate_limited",
+  "speech_timeout",
+  "speech_unreachable",
+  "speech_rejected",
+  "speech_failed",
 ] as const;
 
 export type ServerErrorCode = (typeof ERROR_CODES)[number];
@@ -94,6 +102,14 @@ const ERROR_STRINGS: Record<ServerErrorCode, StringKey> = {
   invalid_provider: "errors.invalid_provider",
   provider_in_use: "errors.provider_in_use",
   no_ai_provider: "errors.no_ai_provider",
+  speech_not_assigned: "errors.speech_not_assigned",
+  speech_auth: "errors.speech_auth",
+  speech_unsupported: "errors.speech_unsupported",
+  speech_rate_limited: "errors.speech_rate_limited",
+  speech_timeout: "errors.speech_timeout",
+  speech_unreachable: "errors.speech_unreachable",
+  speech_rejected: "errors.speech_rejected",
+  speech_failed: "errors.speech_failed",
 };
 
 /**

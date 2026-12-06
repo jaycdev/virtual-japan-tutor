@@ -24,6 +24,7 @@ type MemStore struct {
 	threshold map[uuid.UUID]int
 	blur      map[uuid.UUID]bool      // missing = default true, like the users column
 	lookupMs  map[uuid.UUID]int       // missing = default 800, like the users column
+	voice     map[uuid.UUID]string    // missing = default alloy, like the users column
 	prefs     map[uuid.UUID][3]string // genre, theme ("" = surprise-me / no theme), timezone ("" = unset)
 	durations map[uuid.UUID][]time.Duration
 	now       time.Time
@@ -36,6 +37,7 @@ func New() *MemStore {
 		threshold: map[uuid.UUID]int{},
 		blur:      map[uuid.UUID]bool{},
 		lookupMs:  map[uuid.UUID]int{},
+		voice:     map[uuid.UUID]string{},
 		prefs:     map[uuid.UUID][3]string{},
 		durations: map[uuid.UUID][]time.Duration{},
 		now:       time.Unix(1700000000, 0).UTC(),
@@ -291,6 +293,23 @@ func (s *MemStore) SetLookupHoldMs(_ context.Context, userID uuid.UUID, holdMs i
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lookupMs[userID] = holdMs
+	return nil
+}
+
+func (s *MemStore) SpeechVoice(_ context.Context, userID uuid.UUID) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.voice[userID]
+	if !ok {
+		return story.DefaultSpeechVoice, nil // the users column default
+	}
+	return v, nil
+}
+
+func (s *MemStore) SetSpeechVoice(_ context.Context, userID uuid.UUID, voice string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.voice[userID] = voice
 	return nil
 }
 

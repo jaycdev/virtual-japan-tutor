@@ -9,6 +9,7 @@ import {
   storyMetaEn,
   useEntryLookup,
   useItemLists,
+  useReadAloud,
   useReadingSettings,
   useT,
   type MenuOptionId,
@@ -24,7 +25,10 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { T, TableText } from "@/components/Text.tsx";
 import { ErrorState, SkeletonLines } from "@/components/states";
 import { cn } from "@/lib/utils";
+import { localKeyValueStore } from "../storage.ts";
 import { useStoryTextSize } from "../storysize/index.ts";
+import { createHtmlAudioPlayer } from "./audioPlayer.ts";
+import { ReadAloudBar } from "./ReadAloudBar.tsx";
 import { ReadingPanel, type LookTarget } from "./ReadingPanel.tsx";
 import { DictionaryBody, GrammarBody, ReaderDialog, SaveBody } from "./Overlays.tsx";
 import { StoryText, type StoryTextHandlers } from "./StoryText.tsx";
@@ -114,6 +118,32 @@ export function StoryReader({ client, view, story }: { client: ApiClient; view: 
     () => new Set((story.vocabItems ?? []).filter((v) => v.isFocus).map((v) => v.entSeq)),
     [story],
   );
+  // Read Aloud (issue #143). It moves the selection while the Story plays, and
+  // never touches Weak Signals or the blur.
+  const readAloud = useReadAloud({
+    client,
+    story: { id: story.id, title: story.title, sentenceCount: story.sentences.length },
+    selected,
+    setSelected,
+    createPlayer: createHtmlAudioPlayer,
+    storage: localKeyValueStore,
+  });
+  const { stop: stopReadAloud } = readAloud;
+  // Nothing plays while the page is not in the foreground (no background audio in v1).
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") stopReadAloud();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [stopReadAloud]);
+  // The sentence being read stays in view, as it does for the arrow keys.
+  const followingStory = readAloud.state.status === "playing" && readAloud.state.mode === "story";
+  useEffect(() => {
+    if (!followingStory || selected === null) return;
+    columnRef.current?.querySelector<HTMLElement>(`[data-sentence="${selected}"]`)?.scrollIntoView?.({ block: "nearest" });
+  }, [followingStory, selected]);
+
   const blur = reading.state.status === "ready" ? reading.state.settings.blurTranslation : true;
 
   const tokenAt = (ref: TokenRef) => story.sentences[ref.sentence]?.tokens[ref.index];
@@ -514,6 +544,7 @@ export function StoryReader({ client, view, story }: { client: ApiClient; view: 
         blurError={blurError}
         onToggleBlur={() => void toggleBlur()}
         onRetryBlur={() => void toggleBlur()}
+        onReplay={readAloud.available && selected !== null ? () => readAloud.playSentence(selected) : undefined}
       />
 
       <Popover open={menu !== null} onOpenChange={(open) => !open && closeMenu()}>
@@ -744,6 +775,8 @@ export function StoryReader({ client, view, story }: { client: ApiClient; view: 
           </Link>
         </Button>
       </footer>
+
+      <ReadAloudBar readAloud={readAloud} />
     </div>
   );
 }

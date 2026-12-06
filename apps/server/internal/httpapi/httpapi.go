@@ -22,6 +22,7 @@ import (
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/marumorisync"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mastery"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/practice"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/readaloud"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/story"
 )
 
@@ -55,6 +56,7 @@ type server struct {
 	mastery      *mastery.Service
 	practice     *practice.Service
 	story        *story.Service
+	readAloud    *readaloud.Service
 	dictionary   *dictionary.Service
 	itemLists    *itemlist.Service
 	maxBody      int64
@@ -105,7 +107,7 @@ func New(db Pinger, authn *auth.Service, opts ...Option) http.Handler {
 		},
 	})
 	inner := api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
-		Middlewares: []api.MiddlewareFunc{s.requireSession},
+		Middlewares: []api.MiddlewareFunc{extendSlowWriteDeadline, s.requireSession},
 		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			writeError(w, http.StatusBadRequest, "bad_request", "Malformed request")
 		},

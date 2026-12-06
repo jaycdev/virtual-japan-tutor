@@ -1,4 +1,4 @@
-import type { ApiClient, ReadingSettings } from "@vjt/api-client";
+import type { ApiClient, ReadingSettings, ReadingSettingsUpdate } from "@vjt/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ActionResult } from "./useAiSettings.ts";
 import { useInterfaceLanguage } from "./i18n/context.ts";
@@ -12,8 +12,10 @@ import { apiFailure, renderFailure, UNREACHABLE_FAILURE, type Failure } from "./
  * one the Learner configured. Separate from the Story settings on purpose:
  * those steer future generation; these steer how a story is read right now.
  *
- * The PUT body carries both fields (the spec requires the whole settings
- * object), so each setter merges with the last settings the server returned.
+ * The PUT body always carries the blur preference (the spec requires it); the
+ * other fields are optional there, so each setter sends the field it changes
+ * plus whatever the others need to stay as they were. An omitted voice keeps
+ * the stored one, which is also what a client that predates it relies on.
  * Like the other hooks this never rejects: failures land in `state`, held
  * untranslated and rendered in the current Interface Language.
  */
@@ -37,6 +39,8 @@ export interface ReadingSettingsView {
    * server default is 800); the server's answer becomes the new state.
    */
   setLookupHoldMs(ms: number): Promise<ActionResult>;
+  /** Persist the Read Aloud voice (free text, e.g. `alloy`); the server's answer becomes the new state. */
+  setSpeechVoice(voice: string): Promise<ActionResult>;
   /** Re-fetch after an error. */
   reload(): void;
 }
@@ -45,6 +49,7 @@ export interface ReadingSettingsView {
 // successful load — in practice unreachable, since only a loaded settings
 // panel can call a setter.
 const DEFAULT_LOOKUP_HOLD_MS = 800;
+const DEFAULT_SPEECH_VOICE = "alloy";
 
 export function useReadingSettings(client: ApiClient): ReadingSettingsView {
   const { language } = useInterfaceLanguage();
@@ -73,7 +78,7 @@ export function useReadingSettings(client: ApiClient): ReadingSettingsView {
   }, [client, attempt]);
 
   const put = useCallback(
-    async (body: ReadingSettings): Promise<ActionResult> => {
+    async (body: ReadingSettingsUpdate): Promise<ActionResult> => {
       try {
         const { data, error: err, response } = await client.PUT("/reading-settings", { body });
         if (data) {
@@ -92,18 +97,28 @@ export function useReadingSettings(client: ApiClient): ReadingSettingsView {
 
   const current = useCallback(
     (): ReadingSettings =>
-      last.current ?? { blurTranslation: true, lookupHoldMs: DEFAULT_LOOKUP_HOLD_MS },
+      last.current ?? {
+        blurTranslation: true,
+        lookupHoldMs: DEFAULT_LOOKUP_HOLD_MS,
+        speechVoice: DEFAULT_SPEECH_VOICE,
+      },
     [],
   );
 
   const setBlurTranslation = useCallback(
     async (blurTranslation: boolean): Promise<ActionResult> =>
-      put({ ...current(), blurTranslation }),
+      put({ blurTranslation, lookupHoldMs: current().lookupHoldMs }),
     [put, current],
   );
 
   const setLookupHoldMs = useCallback(
-    async (lookupHoldMs: number): Promise<ActionResult> => put({ ...current(), lookupHoldMs }),
+    async (lookupHoldMs: number): Promise<ActionResult> => put({ blurTranslation: current().blurTranslation, lookupHoldMs }),
+    [put, current],
+  );
+
+  const setSpeechVoice = useCallback(
+    async (speechVoice: string): Promise<ActionResult> =>
+      put({ blurTranslation: current().blurTranslation, speechVoice }),
     [put, current],
   );
 
@@ -114,5 +129,5 @@ export function useReadingSettings(client: ApiClient): ReadingSettingsView {
     return { status: "error", message: renderFailure(language, held.failure) };
   }, [held, language]);
 
-  return { state, setBlurTranslation, setLookupHoldMs, reload };
+  return { state, setBlurTranslation, setLookupHoldMs, setSpeechVoice, reload };
 }

@@ -242,7 +242,7 @@ func TestAITaskAssignmentAndDeleteRules(t *testing.T) {
 
 	var tasks []api.AiTaskAssignment
 	mustJSON(t, alice.do("GET", "/ai-tasks", nil), &tasks)
-	if len(tasks) != 2 || tasks[0].Task != api.AiTask("story") || tasks[1].Task != api.AiTask("grammar_content") || tasks[0].ProviderId != nil || tasks[1].ProviderId != nil {
+	if len(tasks) != 3 || tasks[0].Task != api.AiTask("story") || tasks[1].Task != api.AiTask("grammar_content") || tasks[2].Task != api.AiTask("speech") || tasks[0].ProviderId != nil || tasks[1].ProviderId != nil || tasks[2].ProviderId != nil {
 		t.Fatalf("initial tasks = %+v", tasks)
 	}
 

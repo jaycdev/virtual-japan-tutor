@@ -147,4 +147,29 @@ describe("Settings › AI Providers", () => {
     });
     expect(await screen.findByText("llama3 at http://localhost:11434 · No key")).toBeTruthy();
   });
+
+  it("lists Read Aloud speech among the tasks, with a hint while it has no provider", async () => {
+    const state = renderAi({ providers: [LLAMA] });
+    await screen.findByRole("button", { name: "Edit llama3" });
+    const label = await screen.findByText("Read Aloud speech");
+    const row = label.parentElement as HTMLElement;
+    expect(within(row).getByText(/Assign a provider to Read Aloud speech/)).toBeTruthy();
+
+    fireEvent.click(within(row).getByRole("button", { name: "llama3" }));
+    await waitFor(() => {
+      expect(state.writes.some((w) => w.method === "PUT" && w.path === "/ai-tasks/speech")).toBe(true);
+    });
+    expect(await screen.findByText("llama3 at http://localhost:11434 · No key · used for Read Aloud speech")).toBeTruthy();
+    expect(within(row).queryByText(/Assign a provider to Read Aloud speech/)).toBeNull();
+  });
+
+  it("tests speech separately from the connection, and shows the answer with its latency", async () => {
+    const state = renderAi({ providers: [LLAMA] });
+    await screen.findByRole("button", { name: "Test speech with llama3" });
+    fireEvent.click(screen.getByRole("button", { name: "Test speech with llama3" }));
+
+    expect(await screen.findByText("Spoke a sample sentence (640 ms)")).toBeTruthy();
+    expect(state.writes.some((w) => w.method === "POST" && w.path === "/ai-providers/p-1/test-speech")).toBe(true);
+    expect(state.writes.some((w) => w.path === "/ai-providers/p-1/test")).toBe(false);
+  });
 });

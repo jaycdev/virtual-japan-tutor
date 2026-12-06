@@ -191,6 +191,11 @@ _Avoid_: Priority list
 An implicit sign from reading behaviour that the Learner doesn't know a Known Item well, such as a deliberate Lookup, unblurring a Sentence Translation, or saving it to a Boosting List.
 _Avoid_: Penalty, miss
 
+**Read Aloud**:
+Hearing a Story spoken, one sentence at a time or the whole Story from the Story Title on, with the selected sentence following the voice. The speech comes from an AI Provider and never changes Mastery: listening is not a Weak Signal (see [ADR 0017](docs/adr/0017-read-aloud-through-an-ai-provider-cached-in-postgres.md)).
+_Japanese_: 読み上げ
+_Avoid_: TTS, narration, audio
+
 ## Integrations
 
 **Sync**:
@@ -199,6 +204,6 @@ _Japanese_: 同期
 _Avoid_: Import, refresh
 
 **AI Provider**:
-A saved OpenAI-compatible endpoint (base URL, key and model) the app can use to generate Stories.
+A saved OpenAI-compatible endpoint (base URL, key and model) the app can use to generate Stories or to Read Aloud.
 _Japanese_: AIプロバイダー
 _Avoid_: LLM, model, backend

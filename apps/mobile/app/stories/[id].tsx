@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { View } from "react-native";
-import { useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { useIsFocused, useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useStory } from "@vjt/core";
 
 import { StoryReader } from "../../src/reader/StoryReader.tsx";
@@ -20,6 +20,8 @@ export default function StoryRoute() {
   const router = useRouter();
   const { client } = useSession();
   const view = useStory(client);
+  // Read Aloud stops when another screen covers the reader (#143).
+  const focused = useIsFocused();
 
   useEffect(() => {
     void view.openStory(id);
@@ -46,6 +48,7 @@ export default function StoryRoute() {
       client={client}
       view={view}
       story={view.story}
+      active={focused}
       onBack={() => (router.canGoBack() ? router.back() : router.replace("/stories"))}
       // The footer's "Practice this Story" (#45) hands the Story to the
       // Practice destination; the Practice Session seeded from it lands with

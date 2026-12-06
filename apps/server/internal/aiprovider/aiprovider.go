@@ -20,10 +20,19 @@ type Task string
 const (
 	TaskStory          Task = "story"
 	TaskGrammarContent Task = "grammar_content"
+	// TaskSpeech is Read Aloud (GLOSSARY.md): the provider's OpenAI-compatible
+	// /audio/speech endpoint, with the provider's model as the voice engine. It is never
+	// assigned by default (see DefaultTasks).
+	TaskSpeech Task = "speech"
 )
 
 // Tasks lists every task in a stable order.
-var Tasks = []Task{TaskStory, TaskGrammarContent}
+var Tasks = []Task{TaskStory, TaskGrammarContent, TaskSpeech}
+
+// DefaultTasks are the tasks the env-seeded default provider is assigned to. Speech is
+// left out: the default is usually a chat-only endpoint, so Read Aloud stays off until
+// the Learner picks a speech provider (ADR 0017).
+var DefaultTasks = []Task{TaskStory, TaskGrammarContent}
 
 // Valid reports whether t is a known task.
 func (t Task) Valid() bool {

@@ -9,6 +9,8 @@ import {
   type EntryLookup,
 } from "@vjt/core";
 
+import { Volume2 } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { T, TableText } from "@/components/Text.tsx";
 import { cn } from "@/lib/utils";
@@ -50,6 +52,7 @@ export function ReadingPanel({
   blurError,
   onToggleBlur,
   onRetryBlur,
+  onReplay,
 }: {
   story: Story;
   selected: number | null;
@@ -62,6 +65,8 @@ export function ReadingPanel({
   blurError: string | null;
   onToggleBlur: () => void;
   onRetryBlur: () => void;
+  /** Read Aloud: play the selected sentence again. Absent when there is no speech provider. */
+  onReplay?: () => void;
 }) {
   const { tp } = useT();
   const sentence = selected !== null ? story.sentences[selected] : undefined;
@@ -102,15 +107,28 @@ export function ReadingPanel({
 
         {sentence ? (
           <div className="flex flex-col gap-1">
-            <button
-              type="button"
-              onClick={onToggleBlur}
-              aria-label={tp("reader.sentenceTranslationAria")}
-              aria-describedby={blur ? "translation-hidden-note" : undefined}
-              className="block w-full rounded-sm text-left text-small text-muted-foreground italic hover:text-foreground"
-            >
-              <span lang="en" className={cn(blur && "blur-xs select-none")}>{sentence.en}</span>
-            </button>
+            <div className="flex items-start gap-2">
+              <button
+                type="button"
+                onClick={onToggleBlur}
+                aria-label={tp("reader.sentenceTranslationAria")}
+                aria-describedby={blur ? "translation-hidden-note" : undefined}
+                className="block min-w-0 flex-1 rounded-sm text-left text-small text-muted-foreground italic hover:text-foreground"
+              >
+                <span lang="en" className={cn(blur && "blur-xs select-none")}>{sentence.en}</span>
+              </button>
+              {onReplay ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={tp("readAloud.replaySentence")}
+                  onClick={onReplay}
+                  className="-my-2 shrink-0"
+                >
+                  <Volume2 aria-hidden="true" />
+                </Button>
+              ) : null}
+            </div>
             {blur ? (
               <p id="translation-hidden-note" data-testid="translation-hidden-note" className="text-caption text-muted-foreground">
                 <T k="reader.translationHiddenNote" />

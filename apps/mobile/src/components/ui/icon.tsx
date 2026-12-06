@@ -1,5 +1,22 @@
 import type { ComponentProps } from "react";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, MoreHorizontal, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react-native";
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  CircleX,
+  MoreHorizontal,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
+  Volume2,
+  X,
+} from "lucide-react-native";
 import { useCSSVariable } from "uniwind";
 
 /**
@@ -24,6 +41,11 @@ const GLYPHS = {
   "circle-check": CircleCheck,
   "circle-x": CircleX,
   "menu": MoreHorizontal,
+  pause: Pause,
+  play: Play,
+  "skip-back": SkipBack,
+  "skip-forward": SkipForward,
+  "volume-2": Volume2,
   "trash": Trash2,
   "thumbs-down": ThumbsDown,
   "thumbs-up": ThumbsUp,

@@ -20,6 +20,8 @@ import { View } from "react-native";
 export function ReadingSettingsSection({ client }: { client: ApiClient }) {
   const reading = useReadingSettings(client);
   const [holdMs, setHoldMs] = useState<string | null>(null);
+  // The Read Aloud voice as typed (issue #143); null until the Learner edits it.
+  const [voice, setVoice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [saved, setSaved] = useState(false);
@@ -40,6 +42,24 @@ export function ReadingSettingsSection({ client }: { client: ApiClient }) {
       const res = await reading.setLookupHoldMs(parsed.ms);
       if (res.ok) {
         setHoldMs(null);
+        setSaved(true);
+      } else setError(res.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const voiceValue = voice ?? stored?.speechVoice ?? "";
+  const saveVoice = async () => {
+    const next = voiceValue.trim();
+    if (next === "") return;
+    setError(undefined);
+    setSaved(false);
+    setBusy(true);
+    try {
+      const res = await reading.setSpeechVoice(next);
+      if (res.ok) {
+        setVoice(null);
         setSaved(true);
       } else setError(res.message);
     } finally {
@@ -88,6 +108,20 @@ export function ReadingSettingsSection({ client }: { client: ApiClient }) {
         disabled={busy}
       />
       <ActionButton label={<T k="settings.saveReading" />} onPress={() => void saveHold()} filled disabled={busy} />
+      <Field
+        label={<T k="settings.voiceLabel" />}
+        value={voiceValue}
+        onChangeText={setVoice}
+        onSubmit={() => void saveVoice()}
+        disabled={busy}
+      />
+      <T k="settings.voiceHint" className="text-small text-muted-foreground" />
+      <ActionButton
+        label={<T k="settings.saveVoice" />}
+        onPress={() => void saveVoice()}
+        filled
+        disabled={busy || voiceValue.trim() === "" || voiceValue.trim() === stored?.speechVoice}
+      />
       {saved && (
         // The live-region wrapper is a View so a furigana line (a row of
         // columns) can sit inside it.

@@ -52,6 +52,7 @@ export type GenerateStoryRequest = components["schemas"]["GenerateStoryRequest"]
 export type StoryGenerationProgress = components["schemas"]["StoryGenerationProgress"];
 export type StorySuggestions = components["schemas"]["StorySuggestions"];
 export type ReadingSettings = components["schemas"]["ReadingSettings"];
+export type ReadingSettingsUpdate = components["schemas"]["ReadingSettingsUpdate"];
 export type DictionaryEntry = components["schemas"]["DictionaryEntry"];
 export type DictionarySense = components["schemas"]["DictionarySense"];
 export type DictionaryKanji = components["schemas"]["DictionaryKanji"];

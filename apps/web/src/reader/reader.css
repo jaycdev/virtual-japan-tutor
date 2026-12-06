@@ -38,3 +38,9 @@
 .story-text [data-token][tabindex] {
   cursor: pointer;
 }
+
+/* The Read Aloud bar sticks to the bottom of the viewport, so a sentence the
+   browser scrolls into view must stop above it. */
+.story-text [data-sentence] {
+  scroll-margin-bottom: 4.5rem;
+}

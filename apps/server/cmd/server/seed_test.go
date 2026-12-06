@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -42,11 +43,15 @@ func TestSeedAIDefaultOnlyForTheSoleUserAndOnlyOnce(t *testing.T) {
 		t.Fatalf("second boot: seeded=%v err=%v; must be idempotent", seeded, err)
 	}
 
-	for _, task := range aiprovider.Tasks {
+	for _, task := range aiprovider.DefaultTasks {
 		r, err := ai.ResolveProvider(ctx, alice.ID, task)
 		if err != nil || r.Config.APIKey != "sk-seeded-SECRET" || r.Provider.Name != "Default" {
 			t.Errorf("task %s: %+v, %v", task, r, err)
 		}
+	}
+	// Speech is never assigned by default: the seeded endpoint is usually chat-only.
+	if _, err := ai.ResolveProvider(ctx, alice.ID, aiprovider.TaskSpeech); !errors.Is(err, aiprovider.ErrNotAssigned) {
+		t.Errorf("speech task: err = %v, want ErrNotAssigned", err)
 	}
 	var stored string
 	if err := pool.QueryRow(ctx, `SELECT api_key_encrypted FROM ai_providers WHERE user_id = $1`, alice.ID).Scan(&stored); err != nil {

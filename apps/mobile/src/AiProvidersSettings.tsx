@@ -55,6 +55,7 @@ export function AiProvidersSettings({
   const [form, setForm] = useState<ProviderForm>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
+  // "<id>" while a connection test runs, "<id>:speech" while a speech test does.
   const [testing, setTesting] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, AiProviderTestResult>>({});
 
@@ -102,14 +103,14 @@ export function AiProvidersSettings({
     return () => registerSave(null);
   });
 
-  const test = async (p: AiProvider) => {
-    setTesting(p.id);
+  const test = async (p: AiProvider, kind: "connection" | "speech" = "connection") => {
+    setTesting(kind === "speech" ? `${p.id}:speech` : p.id);
     setResults((r) => {
       const next = { ...r };
       delete next[p.id]; // hide the previous result while a new test runs
       return next;
     });
-    const result = await settings.test(p.id);
+    const result = await (kind === "speech" ? settings.testSpeech(p.id) : settings.test(p.id));
     setResults((r) => ({ ...r, [p.id]: result }));
     setTesting(null);
   };
@@ -154,15 +155,18 @@ export function AiProvidersSettings({
               last
             />
             <ProviderActions
+              name={p.name}
               testing={testing === p.id}
+              testingSpeech={testing === `${p.id}:speech`}
               confirming={confirmingDelete === p.id}
               onEdit={() => startEdit(p)}
               onTest={() => void test(p)}
+              onTestSpeech={() => void test(p, "speech")}
               onDeleteAsk={() => setConfirmingDelete(p.id)}
               onDeleteConfirm={() => void remove(p)}
               onDeleteKeep={() => setConfirmingDelete(null)}
             />
-            {testing === p.id && (
+            {(testing === p.id || testing === `${p.id}:speech`) && (
               <T k="ai.testing" className="px-4 pb-3 text-body text-foreground" />
             )}
             {results[p.id] && (
@@ -253,7 +257,7 @@ export function AiProvidersSettings({
       {state.tasks.map((t) => (
         <Card key={t.task}>
           <T
-            k={t.task === "story" ? "aiTask.story" : "aiTask.grammarContent"}
+            k={TASK_LABELS[t.task]}
             className="text-body text-foreground"
           />
           <ChipRow>
@@ -276,26 +280,41 @@ export function AiProvidersSettings({
               />
             ))}
           </ChipRow>
+          {t.task === "speech" && t.providerId === null ? (
+            <T k="readAloud.noProviderHint" className="text-small text-muted-foreground" />
+          ) : null}
         </Card>
       ))}
     </View>
   );
 }
 
+const TASK_LABELS = {
+  story: "aiTask.story",
+  grammar_content: "aiTask.grammarContent",
+  speech: "aiTask.speech",
+} as const;
+
 /** The action rows under a provider card, with inline delete confirm. */
 function ProviderActions({
+  name,
   testing,
+  testingSpeech,
   confirming,
   onEdit,
   onTest,
+  onTestSpeech,
   onDeleteAsk,
   onDeleteConfirm,
   onDeleteKeep,
 }: {
+  name: string;
   testing: boolean;
+  testingSpeech: boolean;
   confirming: boolean;
   onEdit: () => void;
   onTest: () => void;
+  onTestSpeech: () => void;
   onDeleteAsk: () => void;
   onDeleteConfirm: () => void;
   onDeleteKeep: () => void;
@@ -312,6 +331,17 @@ function ProviderActions({
           )
         }
         onPress={onTest}
+        last={false}
+      />
+      <Row
+        label={
+          testingSpeech ? (
+            <T k="ai.testing" className="text-body text-foreground" />
+          ) : (
+            <T k="ai.testSpeechButton" params={{ name }} className="text-body text-foreground" />
+          )
+        }
+        onPress={onTestSpeech}
         last={false}
       />
       {confirming ? (

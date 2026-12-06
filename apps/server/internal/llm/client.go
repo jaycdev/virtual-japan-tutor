@@ -186,23 +186,36 @@ func (c *Client) send(ctx context.Context, req chatRequest, timeout time.Duratio
 	if err != nil {
 		return Result{}, err
 	}
+	return withRetries(ctx, c, func() (Result, error) {
+		raw, status, _, err := c.post(ctx, "/chat/completions", "application/json", body, timeout)
+		if err != nil {
+			return Result{}, err
+		}
+		return c.parse(raw, status)
+	})
+}
+
+// withRetries runs call until it succeeds, fails with an error that is not worth
+// retrying, or the attempts run out; it is the retry policy shared by every endpoint.
+func withRetries[T any](ctx context.Context, c *Client, call func() (T, error)) (T, error) {
+	var zero T
 	var lastErr error
 	for attempt := 1; attempt <= c.maxAttempts; attempt++ {
-		res, err := c.attempt(ctx, body, timeout)
+		res, err := call()
 		if err == nil {
 			return res, nil
 		}
 		if ctx.Err() != nil {
-			return Result{}, ctx.Err() // the caller gave up; not a provider failure
+			return zero, ctx.Err() // the caller gave up; not a provider failure
 		}
 		lastErr = err
 		var le *Error
 		if !errors.As(err, &le) || !le.retryable() || attempt == c.maxAttempts {
-			return Result{}, err
+			return zero, err
 		}
 		wait := le.RetryAfter
 		if wait > maxRetryAfter {
-			return Result{}, err
+			return zero, err
 		}
 		if wait <= 0 {
 			ceiling := c.backoffBase << min(attempt-1, 30)
@@ -213,22 +226,25 @@ func (c *Client) send(ctx context.Context, req chatRequest, timeout time.Duratio
 		}
 		slog.Debug("llm: retrying", "attempt", attempt, "status", le.Status, "kind", le.Kind.Error(), "wait", wait)
 		if err := c.sleep(ctx, wait); err != nil {
-			return Result{}, err
+			return zero, err
 		}
 	}
-	return Result{}, lastErr
+	return zero, lastErr
 }
 
-func (c *Client) attempt(ctx context.Context, body []byte, timeout time.Duration) (Result, error) {
+// post makes one attempt: POST body to path under the base URL, with the client's auth
+// header. A non-2xx answer is a typed *Error; on success it returns the body, the status
+// and the response's Content-Type.
+func (c *Client) post(ctx context.Context, path, accept string, body []byte, timeout time.Duration) (raw []byte, status int, contentType string, err error) {
 	actx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(actx, http.MethodPost, c.cfg.BaseURL+"/chat/completions", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(actx, http.MethodPost, c.cfg.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
-		return Result{}, err
+		return nil, 0, "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("User-Agent", "virtual-japan-tutor")
 	if c.cfg.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
@@ -236,17 +252,17 @@ func (c *Client) attempt(ctx context.Context, body []byte, timeout time.Duration
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return Result{}, c.transportError(ctx, actx, err)
+		return nil, 0, "", c.transportError(ctx, actx, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	raw, err = io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
 	if err != nil {
-		return Result{}, c.transportError(ctx, actx, err)
+		return nil, 0, "", c.transportError(ctx, actx, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return Result{}, c.statusError(resp, raw)
+		return nil, 0, "", c.statusError(resp, raw)
 	}
-	return c.parse(raw, resp.StatusCode)
+	return raw, resp.StatusCode, resp.Header.Get("Content-Type"), nil
 }
 
 // transportError classifies a failure to complete the HTTP exchange. Only the underlying

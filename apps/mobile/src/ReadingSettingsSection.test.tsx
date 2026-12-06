@@ -13,11 +13,11 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe('mobile ReadingSettingsSection', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
-  let settings: { blurTranslation: boolean; lookupHoldMs: number };
+  let settings: { blurTranslation: boolean; lookupHoldMs: number; speechVoice: string };
   let writes: { method: string; url: string; body?: unknown }[];
 
   beforeEach(() => {
-    settings = { blurTranslation: true, lookupHoldMs: 800 };
+    settings = { blurTranslation: true, lookupHoldMs: 800, speechVoice: 'alloy' };
     writes = [];
     fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const request = new Request(input);
@@ -123,5 +123,36 @@ describe('mobile ReadingSettingsSection', () => {
       const put = writes.find((w) => w.method === 'PUT');
       expect((put?.body as { lookupHoldMs: number }).lookupHoldMs).toBe(0);
     });
+  });
+
+  it('shows the stored Read Aloud voice and saves a new one', async () => {
+    renderApp();
+    await waitForLoaded();
+
+    const field = screen.getByLabelText('Read Aloud voice') as HTMLInputElement;
+    expect(field.value).toBe('alloy');
+    const save = screen.getByRole('button', { name: 'Save voice' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true); // nothing changed yet
+
+    fireEvent.change(field, { target: { value: ' jf_alpha ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save voice' }));
+
+    await waitFor(() => {
+      const put = writes.find((w) => w.method === 'PUT');
+      expect((put?.body as { speechVoice: string }).speechVoice).toBe('jf_alpha');
+    });
+    await waitFor(() => {
+      expect((screen.getByLabelText('Read Aloud voice') as HTMLInputElement).value).toBe('jf_alpha');
+    });
+  });
+
+  it('does not save an empty voice', async () => {
+    renderApp();
+    await waitForLoaded();
+
+    fireEvent.change(screen.getByLabelText('Read Aloud voice'), { target: { value: '   ' } });
+    const save = screen.getByRole('button', { name: 'Save voice' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(writes.some((w) => w.method === 'PUT')).toBe(false);
   });
 });

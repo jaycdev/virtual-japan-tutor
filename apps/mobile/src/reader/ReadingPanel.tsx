@@ -17,6 +17,7 @@ import { useStoryTextSize } from "../storysize/index.tsx";
 import { T, TableText } from "../components/Text.tsx";
 import { JlptBadge, SrsLevelText } from "./parts.tsx";
 import { PitchGraph } from "./PitchGraph.tsx";
+import { Icon } from "../components/ui/icon";
 import { TokenWords } from "./StoryText.tsx";
 
 /**
@@ -57,6 +58,7 @@ export function ReadingPanel({
   reading,
   lookup,
   onUnblur,
+  onReplay,
 }: {
   story: Story;
   selected: number | null;
@@ -65,6 +67,8 @@ export function ReadingPanel({
   lookup: EntryLookup;
   /** Reports Weak Signals when a blurred Sentence Translation is revealed. */
   onUnblur: (sentenceIdx: number) => void;
+  /** Read Aloud (#143): play the selected sentence again. Absent when there is no speech provider. */
+  onReplay?: () => void;
 }) {
   const { fontSizePx, lineHeightPx, columnWidthPx } = useStoryTextSize();
   const { tp } = useT();
@@ -152,19 +156,32 @@ export function ReadingPanel({
         {/* The Sentence Translation row keeps its slot in BOTH modes: the panel
             never rearranges while a Lookup is up. */}
         {sen ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={tp("reader.sentenceTranslationAria")}
-            accessibilityHint={blur ? tp("mobile.readerTapToShowTranslation") : tp("mobile.readerTapToHideTranslation")}
-            onPress={() => void toggleBlur()}
-            // The blur is the row's own inline style: Android has no filter
-            // support, so the hidden translation is made transparent.
-            style={blur ? [styles.translationRow, { opacity: 0 }] : styles.translationRow}
-          >
-            <Text className="text-small text-muted-foreground" style={styles.translation}>
-              {sen.en}
-            </Text>
-          </Pressable>
+          <View style={styles.translationLine}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={tp("reader.sentenceTranslationAria")}
+              accessibilityHint={blur ? tp("mobile.readerTapToShowTranslation") : tp("mobile.readerTapToHideTranslation")}
+              onPress={() => void toggleBlur()}
+              // The blur is the row's own inline style: Android has no filter
+              // support, so the hidden translation is made transparent.
+              style={blur ? [styles.translationRow, { opacity: 0 }] : styles.translationRow}
+            >
+              <Text className="text-small text-muted-foreground" style={styles.translation}>
+                {sen.en}
+              </Text>
+            </Pressable>
+            {onReplay ? (
+              // Read Aloud (#143): replays this sentence; never touches the blur.
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={tp("readAloud.replaySentence")}
+                onPress={onReplay}
+                style={styles.replay}
+              >
+                <Icon name="volume-2" size="md" className="text-muted-foreground" />
+              </Pressable>
+            ) : null}
+          </View>
         ) : null}
         {sen && blur ? (
           <T
@@ -310,7 +327,9 @@ const styles = StyleSheet.create({
   errorRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingBottom: 8 },
   errorText: { flex: 1, flexShrink: 1 },
   retry: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
-  translationRow: { paddingVertical: 6, paddingHorizontal: 12 },
+  translationLine: { flexDirection: "row", alignItems: "center" },
+  translationRow: { flex: 1, paddingVertical: 6, paddingHorizontal: 12 },
+  replay: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
   translation: { fontStyle: "italic" },
   blurNote: { paddingHorizontal: 12, paddingBottom: 8 },
   lookupLabel: { fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },

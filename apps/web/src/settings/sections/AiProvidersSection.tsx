@@ -39,6 +39,7 @@ export function AiProvidersSection({ registerSave }: { registerSave?: StepSaveRe
   const [replacingKey, setReplacingKey] = useState(false);
   const [save, setSave] = useState<SaveState>({ kind: "idle" });
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
+  // "<id>" while a connection test runs, "<id>:speech" while a speech test does.
   const [testing, setTesting] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, AiProviderTestResult>>({});
   // Deleting a provider unmounts its confirm buttons: focus goes here (issue #81 review).
@@ -104,14 +105,14 @@ export function AiProvidersSection({ registerSave }: { registerSave?: StepSaveRe
     void submit();
   };
 
-  const test = async (provider: AiProvider) => {
-    setTesting(provider.id);
+  const test = async (provider: AiProvider, kind: "connection" | "speech" = "connection") => {
+    setTesting(kind === "speech" ? `${provider.id}:speech` : provider.id);
     setResults((r) => {
       const next = { ...r };
       delete next[provider.id];
       return next;
     });
-    const result = await settings.test(provider.id);
+    const result = await (kind === "speech" ? settings.testSpeech(provider.id) : settings.test(provider.id));
     setResults((r) => ({ ...r, [provider.id]: result }));
     setTesting(null);
   };
@@ -165,6 +166,14 @@ export function AiProvidersSection({ registerSave }: { registerSave?: StepSaveRe
                     </Button>
                     <Button type="button" variant="outline" disabled={busy || testing === provider.id} onClick={() => void test(provider)}>
                       {testing === provider.id ? <T k="ai.testing" /> : <T k="ai.testButton" params={{ name: provider.name }} />}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy || testing === `${provider.id}:speech`}
+                      onClick={() => void test(provider, "speech")}
+                    >
+                      {testing === `${provider.id}:speech` ? <T k="ai.testing" /> : <T k="ai.testSpeechButton" params={{ name: provider.name }} />}
                     </Button>
                     {confirmingDelete === provider.id ? (
                       <>
@@ -310,6 +319,11 @@ export function AiProvidersSection({ registerSave }: { registerSave?: StepSaveRe
                   </Button>
                 ))}
               </div>
+              {task === "speech" && current === null ? (
+                <Note>
+                  <T k="readAloud.noProviderHint" />
+                </Note>
+              ) : null}
             </div>
           );
         })}

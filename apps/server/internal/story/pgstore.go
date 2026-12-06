@@ -635,6 +635,31 @@ func (st *PostgresStore) SetLookupHoldMs(ctx context.Context, userID uuid.UUID, 
 	return nil
 }
 
+// SpeechVoice reads the Read Aloud voice (ADR 0017). The column default is
+// DefaultSpeechVoice.
+func (st *PostgresStore) SpeechVoice(ctx context.Context, userID uuid.UUID) (string, error) {
+	var voice string
+	err := st.pool.QueryRow(ctx, `SELECT speech_voice FROM users WHERE id = $1`, userID).Scan(&voice)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("story speech voice: %w", err)
+	}
+	return voice, nil
+}
+
+func (st *PostgresStore) SetSpeechVoice(ctx context.Context, userID uuid.UUID, voice string) error {
+	tag, err := st.pool.Exec(ctx, `UPDATE users SET speech_voice = $2 WHERE id = $1`, userID, voice)
+	if err != nil {
+		return fmt.Errorf("story speech voice: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // StoryPrefs reads the user's preferred genre/theme and Learner's Timezone,
 // with empty ("surprise me" / no theme / unset) defaults when there is no
 // state row yet.

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -809,20 +810,51 @@ type ReadingSettings struct {
 	// the reader reports it as a Weak Signal (issue #12). 0 signals every
 	// lookup; the stored default is 800.
 	LookupHoldMs int
+	// SpeechVoice is the voice Read Aloud asks the speech AI Provider for,
+	// as that provider names it (ADR 0017). Stored default "alloy".
+	SpeechVoice string
 }
 
 // DefaultLookupHoldMs is the learner-configurable Weak Signal threshold
 // until they choose another (issue #12).
 const DefaultLookupHoldMs = 800
 
+// DefaultSpeechVoice is the Read Aloud voice until the Learner chooses
+// another: the alloy voice, which most OpenAI-compatible speech servers accept.
+const DefaultSpeechVoice = "alloy"
+
+// MaxSpeechVoiceRunes bounds a Read Aloud voice name.
+const MaxSpeechVoiceRunes = 64
+
+// ErrInvalidSpeechVoice means a voice name that is blank, too long or has
+// control characters.
+var ErrInvalidSpeechVoice = errors.New("speechVoice must be 1-64 characters without control characters")
+
+// ValidSpeechVoice trims a voice name and checks it is 1-64 characters
+// without control characters.
+func ValidSpeechVoice(v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if n := utf8.RuneCountInString(v); n == 0 || n > MaxSpeechVoiceRunes {
+		return "", ErrInvalidSpeechVoice
+	}
+	for _, r := range v {
+		if unicode.IsControl(r) {
+			return "", ErrInvalidSpeechVoice
+		}
+	}
+	return v, nil
+}
+
 // ReadingSettingsUpdate is the PUT body's shape on the service side: an
 // omitted lookupHoldMs (nil) keeps the stored threshold. 0 is a legitimate
 // stored value ("signal every lookup"), so the field cannot be a plain int
 // — an absent JSON field would decode to exactly the value it must not
-// imply.
+// imply. An omitted SpeechVoice (nil) likewise keeps the stored voice, so
+// clients that predate Read Aloud never reset it.
 type ReadingSettingsUpdate struct {
 	BlurTranslation bool
 	LookupHoldMs    *int
+	SpeechVoice     *string
 }
 
 // GetReadingSettings returns the user's reading settings.
@@ -835,12 +867,17 @@ func (s *Service) GetReadingSettings(ctx context.Context, userID uuid.UUID) (Rea
 	if err != nil {
 		return ReadingSettings{}, err
 	}
-	return ReadingSettings{BlurTranslation: blur, LookupHoldMs: hold}, nil
+	voice, err := s.store.SpeechVoice(ctx, userID)
+	if err != nil {
+		return ReadingSettings{}, err
+	}
+	return ReadingSettings{BlurTranslation: blur, LookupHoldMs: hold, SpeechVoice: voice}, nil
 }
 
 // PutReadingSettings applies the update over the stored settings: a nil
-// LookupHoldMs keeps what is stored. Range validation lives at the HTTP
-// edge; the store just keeps what it is given.
+// LookupHoldMs or SpeechVoice keeps what is stored. The hold's range
+// validation lives at the HTTP edge; the voice is checked here
+// (ErrInvalidSpeechVoice), before anything is written.
 func (s *Service) PutReadingSettings(ctx context.Context, userID uuid.UUID, u ReadingSettingsUpdate) (ReadingSettings, error) {
 	rs, err := s.GetReadingSettings(ctx, userID)
 	if err != nil {
@@ -850,10 +887,18 @@ func (s *Service) PutReadingSettings(ctx context.Context, userID uuid.UUID, u Re
 	if u.LookupHoldMs != nil {
 		rs.LookupHoldMs = *u.LookupHoldMs
 	}
+	if u.SpeechVoice != nil {
+		if rs.SpeechVoice, err = ValidSpeechVoice(*u.SpeechVoice); err != nil {
+			return ReadingSettings{}, err
+		}
+	}
 	if err := s.store.SetBlurTranslation(ctx, userID, rs.BlurTranslation); err != nil {
 		return ReadingSettings{}, err
 	}
 	if err := s.store.SetLookupHoldMs(ctx, userID, rs.LookupHoldMs); err != nil {
+		return ReadingSettings{}, err
+	}
+	if err := s.store.SetSpeechVoice(ctx, userID, rs.SpeechVoice); err != nil {
 		return ReadingSettings{}, err
 	}
 	return rs, nil

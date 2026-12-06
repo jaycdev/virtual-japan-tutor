@@ -6,16 +6,24 @@
 
 import type { AiProvider, AiProviderCreate, AiProviderUpdate, AiTask } from "@vjt/api-client";
 import { DEFAULT_INTERFACE_LANGUAGE, type InterfaceLanguage } from "./i18n/language.ts";
+import type { StringKey } from "./i18n/strings.ts";
 import { translatePlain } from "./i18n/translate.ts";
 
 export const AI_TASK_LABELS: Record<AiTask, string> = {
   story: translatePlain("en", "aiTask.story"),
   grammar_content: translatePlain("en", "aiTask.grammarContent"),
+  speech: translatePlain("en", "aiTask.speech"),
+};
+
+const AI_TASK_KEYS: Record<AiTask, StringKey> = {
+  story: "aiTask.story",
+  grammar_content: "aiTask.grammarContent",
+  speech: "aiTask.speech",
 };
 
 /** An AI task's name in the Learner's Interface Language. */
 export function aiTaskLabel(lang: InterfaceLanguage, task: AiTask): string {
-  return translatePlain(lang, task === "story" ? "aiTask.story" : "aiTask.grammarContent");
+  return translatePlain(lang, AI_TASK_KEYS[task]);
 }
 
 export interface ProviderForm {

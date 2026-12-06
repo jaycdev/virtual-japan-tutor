@@ -178,3 +178,21 @@ export {
   useFocusChipLabels,
 } from "./focusLabels.ts";
 export type { FocusChipLabel, FocusLabelResolver } from "./focusLabels.ts";
+export {
+  DEFAULT_READ_ALOUD_SPEED,
+  READ_ALOUD_GAP_MS,
+  READ_ALOUD_SPEEDS,
+  READ_ALOUD_SPEED_STORAGE_KEY,
+  nextReadAloudSpeed,
+  parseReadAloudSpeed,
+  useReadAloud,
+} from "./reader/useReadAloud.ts";
+export type {
+  ReadAloudMode,
+  ReadAloudOptions,
+  ReadAloudPlayer,
+  ReadAloudSpeed,
+  ReadAloudState,
+  ReadAloudStory,
+  ReadAloudView,
+} from "./reader/useReadAloud.ts";

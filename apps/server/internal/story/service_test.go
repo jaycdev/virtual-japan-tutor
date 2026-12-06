@@ -458,6 +458,12 @@ func (s *fakeStore) SetLookupHoldMs(_ context.Context, userID uuid.UUID, holdMs 
 	return nil
 }
 
+func (s *fakeStore) SpeechVoice(context.Context, uuid.UUID) (string, error) {
+	return DefaultSpeechVoice, nil
+}
+
+func (s *fakeStore) SetSpeechVoice(context.Context, uuid.UUID, string) error { return nil }
+
 func (s *fakeStore) StoryPrefs(_ context.Context, userID uuid.UUID) (string, string, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

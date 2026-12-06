@@ -387,6 +387,32 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+  /ai-providers/{id}/test-speech:
+    parameters:
+      - $ref: "#/components/parameters/ProviderId"
+    post:
+      operationId: testAiProviderSpeech
+      summary: Check that the provider can speak (Read Aloud)
+      description: >
+        The Speech Test for the `speech` task: asks the provider's `/audio/speech` endpoint to
+        speak a short Japanese sample sentence in the Learner's Read Aloud voice
+        (`speechVoice` in the reading settings), with the provider's model, and discards the
+        audio. A chat-only endpoint has no such route, so this is how it shows up at setup.
+        Answers 200 whenever the provider exists, in the same shape as the connection test: a
+        failed check is `ok: false` with a readable `message` (for a chat-only endpoint, that
+        the provider does not support speech), not an HTTP error. `structuredOutput` is never
+        set.
+      responses:
+        "200":
+          description: The outcome of the check
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiProviderTestResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /ai-tasks:
     get:
       operationId: listAiTasks
@@ -942,6 +968,57 @@ paths:
           $ref: "#/components/responses/NotFound"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /stories/{storyId}/title/audio:
+    parameters:
+      - $ref: "#/components/parameters/StoryId"
+    get:
+      operationId: getStoryTitleAudio
+      summary: Hear the Story Title (Read Aloud)
+      description: >
+        The Story Title spoken as written, as an MP3. See `getStorySentenceAudio` for how the
+        clip is made and kept, the errors and the caching. A Story with no title is
+        `not_found`.
+      responses:
+        "200":
+          $ref: "#/components/responses/Audio"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SpeechNotAssigned"
+        "502":
+          $ref: "#/components/responses/SpeechFailed"
+  /stories/{storyId}/sentences/{index}/audio:
+    parameters:
+      - $ref: "#/components/parameters/StoryId"
+      - $ref: "#/components/parameters/SentenceIndex"
+    get:
+      operationId: getStorySentenceAudio
+      summary: Hear one sentence of a Story (Read Aloud)
+      description: >
+        One sentence spoken by the AI Provider assigned to the `speech` task, as an MP3, in the
+        Learner's Read Aloud voice. The clip is made the first time it is asked for (this call
+        waits for it) and kept, so asking again, from any device, does not call the provider.
+        At most two clips are made at once per Learner; further requests wait their turn.
+        The text sent to the engine is the sentence as written, except that a token whose
+        kanji spelling has more than one reading in the dictionary is sent as its linked
+        reading in kana, so the audio never contradicts the furigana. Listening never changes
+        Mastery. `index` is the sentence's 0-based position (`Story.sentences`); a malformed or
+        out-of-range one is `not_found`. With no provider assigned to `speech` the answer is
+        409 `speech_not_assigned` (the reader hides its Read Aloud controls); a provider
+        failure is 502 with a code that says what went wrong.
+      responses:
+        "200":
+          $ref: "#/components/responses/Audio"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SpeechNotAssigned"
+        "502":
+          $ref: "#/components/responses/SpeechFailed"
   /stories/generate:
     post:
       operationId: generateStory
@@ -1088,8 +1165,8 @@ paths:
       summary: Update the reading settings
       description: >
         Saves the Blur Translation preference. It is stored per Learner, so the
-        reader looks the same on every session. lookupHoldMs is optional: an
-        omitted threshold keeps the stored one.
+        reader looks the same on every session. lookupHoldMs and speechVoice are
+        optional: an omitted one keeps the stored value.
       requestBody:
         required: true
         content:
@@ -1104,7 +1181,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ReadingSettings"
         "400":
-          description: Body missing blurTranslation (`invalid_settings`)
+          description: Body missing blurTranslation, or a lookupHoldMs or speechVoice out of range (`invalid_settings`)
           content:
             application/json:
               schema:
@@ -1436,6 +1513,16 @@ components:
         same reason as ProviderId: path parameters bind before auth runs.
       schema:
         type: string
+    SentenceIndex:
+      name: index
+      in: path
+      required: true
+      description: >
+        A sentence's 0-based position in its Story. Declared as a plain string for the same
+        reason as StoryId: the generated router binds typed path parameters before auth, so the
+        handler parses it itself (404 if malformed or out of range).
+      schema:
+        type: string
     ProviderId:
       name: id
       in: path
@@ -1477,6 +1564,42 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    Audio:
+      description: >
+        The speech as an MP3. Not cacheable by shared caches, and revalidated on each use
+        (`Cache-Control: private, no-cache`): the clip behind a sentence changes when the
+        Learner changes voice or provider, or relinks a word, so a long-lived copy could be
+        stale.
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+      content:
+        audio/mpeg:
+          schema:
+            type: string
+            format: binary
+    SpeechNotAssigned:
+      description: >
+        No AI Provider is assigned to the `speech` task (code `speech_not_assigned`). Clients
+        detect this code to hide the Read Aloud controls.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    SpeechFailed:
+      description: >
+        The speech provider failed. `code` says how, mapped from the AI Provider error kinds:
+        `speech_auth` (key rejected), `speech_unsupported` (no `/audio/speech` endpoint, or the
+        model is unknown to it), `speech_rate_limited`, `speech_timeout`, `speech_unreachable`,
+        `speech_rejected` (the request, often the voice, was refused) or `speech_failed`
+        (anything else). `message` is readable. Nothing is kept, and the request can simply be
+        repeated.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     NotFound:
       description: No such resource for the authenticated user (code `not_found`)
       content:
@@ -1486,8 +1609,11 @@ components:
   schemas:
     AiTask:
       type: string
-      description: A job the app delegates to an AI Provider. Fixed set.
-      enum: [story, grammar_content]
+      description: >
+        A job the app delegates to an AI Provider. Fixed set. `speech` is Read Aloud: the
+        provider's OpenAI-compatible `/audio/speech` endpoint. Unlike the others it is never
+        assigned automatically, so it stays unassigned until the Learner picks a provider.
+      enum: [story, grammar_content, speech]
     AiProvider:
       type: object
       description: A saved OpenAI-compatible endpoint. The API key is write-only and never returned.
@@ -2647,7 +2773,7 @@ components:
       description: >
         Per-Learner reader preferences (issue #11, extended by issue #12), stored so the
         reading experience is the same in every session and on every device.
-      required: [blurTranslation, lookupHoldMs]
+      required: [blurTranslation, lookupHoldMs, speechVoice]
       properties:
         blurTranslation:
           type: boolean
@@ -2663,12 +2789,21 @@ components:
             Signal (issue #12): the Lookup Menu stays open past this many milliseconds, or the
             menu is opened at all, and the item gets a signal. 0 signals every lookup; the
             default is 800. The timer runs in the reader; only a threshold hit is reported.
+        speechVoice:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: >
+            The voice Read Aloud asks the `speech` AI Provider for, as that provider names it
+            (free text: `alloy` on OpenAI, `jf_alpha` on Kokoro-FastAPI). Defaults to `alloy`.
+            A new voice makes new clips; the clips already kept for the old one are not reused.
     ReadingSettingsUpdate:
       type: object
       description: >
-        PUT body for the reading settings. blurTranslation is required; lookupHoldMs is
-        optional — omitting it keeps the stored threshold (0 is a meaningful value, so an
-        absent field must not decode to it).
+        PUT body for the reading settings. blurTranslation is required; lookupHoldMs and
+        speechVoice are optional — omitting one keeps the stored value (0 is a meaningful
+        threshold, so an absent field must not decode to it, and clients that predate the
+        voice must not reset it).
       required: [blurTranslation]
       properties:
         blurTranslation:
@@ -2683,6 +2818,11 @@ components:
           description: >
             The new lookup-hold threshold, or absent to keep the stored one. Bounded like the
             stored value: 0 signals every lookup.
+        speechVoice:
+          type: string
+          description: >
+            The new Read Aloud voice, or absent to keep the stored one. Trimmed, then 1 to 64
+            characters without control characters (`invalid_settings` otherwise).
     DictionaryEntry:
       type: object
       description: >

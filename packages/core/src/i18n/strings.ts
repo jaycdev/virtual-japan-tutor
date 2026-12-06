@@ -74,6 +74,39 @@ export const strings = {
   "errors.invalid_provider": { en: "Invalid provider", ja: "AIプロバイダーが無効《むこう》です" },
   "errors.provider_in_use": { en: "Provider is in use", ja: "このAIプロバイダーはまだ使《つか》われています" },
   "errors.no_ai_provider": { en: "No AI provider", ja: "AIプロバイダーがありません" },
+  // Read Aloud: the speech provider's failures, one line per code.
+  "errors.speech_not_assigned": {
+    en: "No speech provider is assigned",
+    ja: "音声《おんせい》のAIプロバイダーが設定《せってい》されていません",
+  },
+  "errors.speech_auth": {
+    en: "The speech provider rejected the API key",
+    ja: "音声《おんせい》のAIプロバイダーがAPIキーを受《う》け付《つ》けませんでした",
+  },
+  "errors.speech_unsupported": {
+    en: "The speech provider does not support speech",
+    ja: "音声《おんせい》のAIプロバイダーは読《よ》み上《あ》げに対応《たいおう》していません",
+  },
+  "errors.speech_rate_limited": {
+    en: "The speech provider is rate limited; try again shortly",
+    ja: "音声《おんせい》のAIプロバイダーが混《こ》み合《あ》っています。少《すこ》し待《ま》ってからもう一度《いちど》お試《ため》しください",
+  },
+  "errors.speech_timeout": {
+    en: "The speech provider took too long",
+    ja: "音声《おんせい》のAIプロバイダーの応答《おうとう》が遅《おそ》すぎます",
+  },
+  "errors.speech_unreachable": {
+    en: "Cannot reach the speech provider",
+    ja: "音声《おんせい》のAIプロバイダーに接続《せつぞく》できません",
+  },
+  "errors.speech_rejected": {
+    en: "The speech provider rejected the request; check the model and voice",
+    ja: "音声《おんせい》のAIプロバイダーが依頼《いらい》を受《う》け付《つ》けませんでした。モデルと声《こえ》を確《たし》かめてください",
+  },
+  "errors.speech_failed": {
+    en: "The speech provider failed",
+    ja: "音声《おんせい》のAIプロバイダーで問題《もんだい》が起《お》きました",
+  },
   "errors.emptyResponse": { en: "Empty response", ja: "空《から》の応答《おうとう》でした" },
 
   // — Sign-in (the app owns the form; these are core's failure lines) —
@@ -171,6 +204,7 @@ export const strings = {
   // — AI Provider rows —
   "aiTask.story": { en: "Story generation", ja: "物語《ものがたり》生成《せいせい》" },
   "aiTask.grammarContent": { en: "Grammar content", ja: "文法《ぶんぽう》コンテンツ" },
+  "aiTask.speech": { en: "Read Aloud speech", ja: "読《よ》み上《あ》げの音声《おんせい》" },
   "settings.ai.usedFor": { en: "used for {tasks}", ja: "{tasks}に使用《しよう》" },
   "settings.ai.keySaved": { en: "Key saved", ja: "キー保存済《ほぞんず》み" },
   "settings.ai.noKey": { en: "No key", ja: "キーなし" },
@@ -278,6 +312,12 @@ export const strings = {
     en: "Lookup hold before a Weak Signal (ms, 0–10000)",
     ja: "Weak Signalまでの検索《けんさく》長押《ながお》し（ms、0〜10000）",
   },
+  "settings.voiceLabel": { en: "Read Aloud voice", ja: "読《よ》み上《あ》げの声《こえ》" },
+  "settings.voiceHint": {
+    en: "The voice name your speech provider knows, such as alloy or jf_alpha. A new voice makes new audio the first time a sentence is played.",
+    ja: "音声《おんせい》プロバイダーが知《し》っている声《こえ》の名前《なまえ》です（alloyやjf_alphaなど）。声《こえ》を変《か》えると、最初《さいしょ》に再生《さいせい》するときに新《あたら》しい音声《おんせい》が作《つく》られます。",
+  },
+  "settings.saveVoice": { en: "Save voice", ja: "声《こえ》を保存《ほぞん》" },
   "settings.saveReading": { en: "Save reading settings", ja: "読解《どっかい》設定《せってい》を保存《ほぞん》" },
 
   // The Server section: a health read only (ui-plan 4.7).
@@ -670,6 +710,21 @@ export const strings = {
   },
 
   // — The web Story reader chrome (issue #125 Part 2) —
+  // Read Aloud (issue #143): the reader's bar and the Reading Panel's replay.
+  "readAloud.title": { en: "Read Aloud", ja: "読《よ》み上《あ》げ" },
+  "readAloud.play": { en: "Play", ja: "再生《さいせい》" },
+  "readAloud.pause": { en: "Pause", ja: "一時停止《いちじていし》" },
+  "readAloud.prevSentence": { en: "Previous sentence", ja: "前《まえ》の文《ぶん》" },
+  "readAloud.nextSentence": { en: "Next sentence", ja: "次《つぎ》の文《ぶん》" },
+  "readAloud.replaySentence": { en: "Replay this sentence", ja: "この文《ぶん》をもう一度《いちど》聞《き》く" },
+  "readAloud.loading": { en: "Loading audio…", ja: "音声《おんせい》を読《よ》み込《こ》み中《ちゅう》…" },
+  "readAloud.speed": { en: "Playback speed {speed}×", ja: "再生《さいせい》速度《そくど》 {speed}×" },
+  "readAloud.speedLabel": { en: "{speed}×", ja: "{speed}×" },
+  "readAloud.playFailed": { en: "The audio could not be played", ja: "音声《おんせい》を再生《さいせい》できませんでした" },
+  "readAloud.noProviderHint": {
+    en: "Assign a provider to Read Aloud speech below to hear Stories read aloud.",
+    ja: "下《した》の「読《よ》み上《あ》げの音声《おんせい》」にAIプロバイダーを設定《せってい》すると、物語《ものがたり》を聞《き》けます。",
+  },
   "reader.backToStories": { en: "Back to stories", ja: "物語《ものがたり》へ戻《もど》る" },
   "reader.hideTranslation": { en: "Hide translation", ja: "文《ぶん》の訳《やく》を隠《かく》す" },
   "reader.showTranslation": { en: "Show translation", ja: "文《ぶん》の訳《やく》を表示《ひょうじ》" },
@@ -950,6 +1005,7 @@ export const strings = {
   "ai.editButton": { en: "Edit {name}", ja: "{name}を編集《へんしゅう》" },
   "ai.testing": { en: "Testing…", ja: "テスト中《ちゅう》…" },
   "ai.testButton": { en: "Test connection to {name}", ja: "{name}との接続《せつぞく》をテスト" },
+  "ai.testSpeechButton": { en: "Test speech with {name}", ja: "{name}の音声《おんせい》をテスト" },
   "ai.deleteButton": { en: "Delete {name}", ja: "{name}を削除《さくじょ》" },
   "ai.testResult": { en: "{message} ({latency} ms)", ja: "{message}（{latency} ms）" },
   "ai.editHeading": { en: "Edit {name}", ja: "{name}を編集《へんしゅう》" },

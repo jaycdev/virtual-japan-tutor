@@ -43,7 +43,10 @@ describe('mobile AiProvidersSettings', () => {
 
   beforeEach(() => {
     providers = [provider('p-1', 'Local LLM', true)];
-    tasks = [{ task: 'story', providerId: 'p-1' }];
+    tasks = [
+      { task: 'story', providerId: 'p-1' },
+      { task: 'speech', providerId: null },
+    ];
     writes = [];
     fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const request = new Request(input);
@@ -97,7 +100,10 @@ describe('mobile AiProvidersSettings', () => {
       if (/^\/ai-providers\/p-\d+\/test$/.test(path) && method === 'POST') {
         return jsonResponse({ ok: true, latencyMs: 120, message: 'Connected' });
       }
-      const taskMatch = path.match(/^\/ai-tasks\/(story|grammar_content)$/);
+      if (/^\/ai-providers\/p-\d+\/test-speech$/.test(path) && method === 'POST') {
+        return jsonResponse({ ok: true, latencyMs: 640, message: 'Spoke a sample sentence' });
+      }
+      const taskMatch = path.match(/^\/ai-tasks\/(story|grammar_content|speech)$/);
       if (taskMatch && method === 'PUT') {
         const providerId = (body as { providerId: string }).providerId;
         tasks = tasks.map((t) => (t.task === taskMatch[1] ? { ...t, providerId } : t));
@@ -214,6 +220,40 @@ describe('mobile AiProvidersSettings', () => {
     expect(testPost?.method).toBe('POST');
   });
 
+  it('tests speech separately from the connection, and shows the answer with its latency', async () => {
+    renderApp();
+    await waitForLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test speech with Local LLM' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Spoke a sample sentence (640 ms)')).toBeTruthy();
+    });
+    expect(
+      writes.some((w) => w.method === 'POST' && w.url.endsWith('/ai-providers/p-1/test-speech')),
+    ).toBe(true);
+    expect(writes.some((w) => w.url.endsWith('/ai-providers/p-1/test'))).toBe(false);
+  });
+
+  it('lists Read Aloud speech among the tasks, with a hint while it has no provider', async () => {
+    renderApp();
+    await waitForLoaded();
+
+    expect(screen.getByText('Read Aloud speech')).toBeTruthy();
+    expect(screen.getByText(/Assign a provider to Read Aloud speech/)).toBeTruthy();
+
+    // The speech card's chips are the last set on screen.
+    const chips = screen.getAllByRole('button', { name: 'Local LLM' });
+    fireEvent.click(chips[chips.length - 1]);
+
+    await waitFor(() => {
+      expect(writes.some((w) => w.method === 'PUT' && w.url.endsWith('/ai-tasks/speech'))).toBe(true);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(/Assign a provider to Read Aloud speech/)).toBeNull();
+    });
+  });
+
   it('deletes a provider only after confirming', async () => {
     renderApp();
     await waitForLoaded();
@@ -237,7 +277,8 @@ describe('mobile AiProvidersSettings', () => {
     renderApp();
     await waitForLoaded();
 
-    fireEvent.click(screen.getByRole('button', { name: 'None' }));
+    // The first None belongs to the Story generation card.
+    fireEvent.click(screen.getAllByRole('button', { name: 'None' })[0]);
 
     await waitFor(() => {
       expect(
