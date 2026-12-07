@@ -90,8 +90,8 @@ function fakeServer(opts: ServerOptions = {}) {
           { task: "speech", providerId: opts.speechProvider === undefined ? "p1" : opts.speechProvider },
         ]);
       }
-      const title = path === "/stories/st-1/title/audio";
-      const m = path.match(/^\/stories\/st-1\/sentences\/(\d+)\/audio$/);
+      const title = /^\/stories\/st-\d+\/title\/audio$/.test(path);
+      const m = path.match(/^\/stories\/st-\d+\/sentences\/(\d+)\/audio$/);
       if (!title && !m) return json(404, { code: "not_found", message: "not found" });
       const key = title ? "title" : (m as RegExpMatchArray)[1]!;
       signals[path] = req.signal;
@@ -920,6 +920,66 @@ describe("useReadAloud: keeping clips and fetching around the selection", () => 
     await act(async () => view().learnerSelects(0));
     await settle();
     expect(signals[path(5)]?.aborted).toBe(false);
+  });
+
+  it("after stop, the position that was playing is aborted like any other non-neighbour", async () => {
+    const { view, signals } = await mountReadAloud({ story: LONG, clipResponses: { "1": never } });
+    await act(async () => view().playSentence(1));
+    await settle();
+    expect(signals[path(1)]?.aborted).toBe(false);
+    await act(async () => view().stop());
+    await act(async () => view().learnerSelects(5));
+    await settle();
+    expect(signals[path(1)]?.aborted).toBe(true);
+  });
+
+  it("keeps the paused position's request, as playback resumes there", async () => {
+    const { view, signals } = await mountReadAloud({ story: LONG, clipResponses: { "1": never } });
+    await act(async () => view().playSentence(1));
+    await settle();
+    await act(async () => view().pause());
+    await act(async () => view().learnerSelects(5));
+    await settle();
+    expect(signals[path(1)]?.aborted).toBe(false);
+  });
+
+  it("starts clean when the hook is given another Story, without unmounting", async () => {
+    const server = fakeServer({ clipResponses: { "1": never } });
+    const player = fakePlayer();
+    const storage = memoryStorage();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(InterfaceLanguageProvider, { language: "en", setLanguage: () => undefined }, children);
+    const hook = renderHook(
+      ({ story }) => {
+        const [selected, setSelected] = useState<number | null>(0);
+        return useReadAloud({
+          client: server.client,
+          story,
+          selected,
+          setSelected,
+          createPlayer: () => player,
+          storage,
+          gapMs: 0,
+        });
+      },
+      { wrapper, initialProps: { story: LONG } },
+    );
+    await act(async () => hook.result.current.playSentence(0));
+    await settle();
+    const inFlight = server.signals[path(1)];
+    expect(inFlight?.aborted).toBe(false);
+
+    hook.rerender({ story: { ...LONG, id: "st-2" } });
+    await settle();
+    expect(inFlight?.aborted).toBe(true);
+    // Nothing is prefetched on B before a first play there.
+    expect(server.requests.filter((r) => r.startsWith("/stories/st-2/") && r.endsWith("/audio"))).toEqual([]);
+
+    await act(async () => hook.result.current.playSentence(0));
+    await settle();
+    expect(server.requests).toContain("/stories/st-2/sentences/0/audio");
+    expect(count(server.requests, path(0))).toBe(1);
+    expect(player.loaded).toEqual(["0", "0"]);
   });
 
   it("aborts everything in flight when the reader leaves the Story", async () => {

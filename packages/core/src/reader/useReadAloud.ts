@@ -189,16 +189,52 @@ async function fetchClip(
   }
 }
 
-/** A request for one position's clip: shared by whoever wants it, abortable while it is outdated. */
-interface ClipRequest {
-  controller: AbortController;
-  clip: Promise<Clip>;
+/**
+ * What one Story has fetched, by position: every clip that came back and the
+ * requests still on their way (at most one per position, shared by whoever
+ * wants it). Failures are never kept. A request that outlives its Story writes
+ * into the store it started with, which nothing reads any more.
+ */
+function newClipStore() {
+  const clips = new Map<number, ArrayBuffer>();
+  const requests = new Map<number, { controller: AbortController; clip: Promise<Clip> }>();
+  return {
+    kept: (position: number) => clips.get(position),
+    /** Kept or on its way. */
+    has: (position: number) => clips.has(position) || requests.has(position),
+    /** The request for `position`: the one already on its way, or a new one that forgets itself when it settles. */
+    request(position: number, fetch: (signal: AbortSignal) => Promise<Clip>): Promise<Clip> {
+      const underway = requests.get(position);
+      if (underway) return underway.clip;
+      const controller = new AbortController();
+      const request = {
+        controller,
+        clip: fetch(controller.signal).then((clip) => {
+          if (requests.get(position) === request) requests.delete(position);
+          if (clip.ok) clips.set(position, clip.audio);
+          return clip;
+        }),
+      };
+      requests.set(position, request);
+      return request.clip;
+    },
+    /** Give up on every request except those for `keep`; an aborted one is not kept. */
+    abortExcept(keep: number[]) {
+      for (const [position, request] of requests) {
+        if (keep.includes(position)) continue;
+        request.controller.abort();
+        requests.delete(position);
+      }
+    },
+    abortAll() {
+      for (const request of requests.values()) request.controller.abort();
+      requests.clear();
+    },
+  };
 }
-interface ClipStore {
-  clips: Map<number, ArrayBuffer>;
-  requests: Map<number, ClipRequest>;
-}
-const newClipStore = (): ClipStore => ({ clips: new Map(), requests: new Map() });
+
+const isActive = (status: HeldReadAloudState["status"]) =>
+  status === "loading" || status === "playing" || status === "paused";
 
 type Assignment = "loading" | "assigned" | "unassigned" | "unknown";
 
@@ -234,13 +270,13 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
   // loading, or the one the gap was about to start.
   const restartAt = useRef<number | null>(null);
   const failedAt = useRef<{ position: number; mode: ReadAloudMode } | null>(null);
-  // What this Story has fetched, by position: every clip that came back, kept
-  // until the reader leaves the Story, and the requests still on their way.
-  // Failures are never kept. A request that outlives its Story writes into the
-  // store it started with, which nothing reads any more.
-  const store = useRef<ClipStore>(newClipStore());
+  // What this Story has fetched, kept until the reader leaves it.
+  const store = useRef(newClipStore());
   // Set by the first play in this Story: before it, selecting fetches nothing.
-  const heard = useRef(false);
+  const playedInStory = useRef(false);
+  // The position whose clip playback is awaiting or playing (or resumes at, when
+  // paused); prefetching never aborts it. Cleared by stop().
+  const awaitedAt = useRef<number | null>(null);
 
   const commit = useCallback((next: HeldReadAloudState) => {
     statusRef.current = next.status;
@@ -277,42 +313,35 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
 
   /** The clip for `position`: kept, already on its way, or a new request. Playback and prefetch share it. */
   const clipFor = (position: number): Promise<Clip> => {
-    const mine = store.current;
-    const kept = mine.clips.get(position);
+    const storyClips = store.current;
+    const kept = storyClips.kept(position);
     if (kept) return Promise.resolve({ ok: true, audio: kept });
-    const underway = mine.requests.get(position);
-    if (underway) return underway.clip;
-    const controller = new AbortController();
-    const request: ClipRequest = {
-      controller,
-      clip: fetchClip(client, latest.current.story.id, position, controller.signal).then((clip) => {
-        if (mine.requests.get(position) === request) mine.requests.delete(position);
-        if (clip.ok) mine.clips.set(position, clip.audio);
-        return clip;
-      }),
-    };
-    mine.requests.set(position, request);
-    return request.clip;
+    const storyId = latest.current.story.id;
+    return storyClips.request(position, (signal) => fetchClip(client, storyId, position, signal));
   };
 
   /**
    * Fetch what is next to `anchor` (the position the Learner is at) and give up
-   * on requests that no longer are, so they don't hold the server's slots ahead
-   * of a clip the Learner wants. The clip being played is never given up on.
+   * on requests that no longer are. Aborting only frees requests still queued
+   * for a server slot, so they don't wait ahead of a clip the Learner wants; the
+   * server finishes (and saves) one that already holds a slot. The clip being
+   * awaited or played is never given up on.
    * A prefetch's failure is silent: playing that position asks again.
    */
   const prefetchAround = (anchor: number | null) => {
-    if (!heard.current || anchor === null) return;
+    if (!playedInStory.current || anchor === null) return;
     const wanted = [before(anchor), after(anchor)].filter((p): p is number => p !== null);
-    const { requests, clips } = store.current;
-    for (const [position, request] of requests) {
-      if (position === positionRef.current || wanted.includes(position)) continue;
-      request.controller.abort();
-      requests.delete(position);
-    }
+    const storyClips = store.current;
+    storyClips.abortExcept(awaitedAt.current === null ? wanted : [...wanted, awaitedAt.current]);
     for (const position of wanted) {
-      if (!clips.has(position) && !requests.has(position)) void clipFor(position);
+      if (!storyClips.has(position)) void clipFor(position);
     }
+  };
+
+  /** Where prefetching centres: the selection, or the title while it plays (it selects nothing). */
+  const prefetchAnchor = (selection: number | null): number | null => {
+    const onTitle = isActive(statusRef.current) && modeRef.current === "story" && positionRef.current === TITLE;
+    return selection ?? (onTitle ? TITLE : null);
   };
 
   const fail = (position: number, mode: ReadAloudMode, clip: Extract<Clip, { ok: false }>) => {
@@ -335,6 +364,7 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
     clipPlaying.current = false;
     modeRef.current = mode;
     positionRef.current = position;
+    awaitedAt.current = position;
     // Whole-Story playback moves the selection so the Reading Panel follows;
     // the title selects nothing.
     if (mode === "story") latest.current.setSelected(indexOf(position));
@@ -342,7 +372,7 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
     const audio = player();
     audio.pause();
 
-    heard.current = true;
+    playedInStory.current = true;
     const pending = clipFor(position);
     // After the request for the clip being played, so it is first in the server's queue.
     // Whole-Story playback is at `position`; the selection of a replay stays where it is.
@@ -385,6 +415,7 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
     clipPlaying.current = false;
     restartAt.current = null;
     failedAt.current = null;
+    awaitedAt.current = null;
     playerRef.current?.pause();
     if (statusRef.current !== "unavailable") commit({ status: "idle" });
   }, [commit]);
@@ -431,7 +462,7 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
 
   const step = (delta: 1 | -1) => {
     const { selected: from, story: current } = latest.current;
-    const active = ["loading", "playing", "paused"].includes(statusRef.current);
+    const active = isActive(statusRef.current);
     const base = active ? positionRef.current : (from ?? (delta > 0 ? TITLE : 0));
     // From the title, "previous" stays on the title; elsewhere it stops at sentence 0.
     const first = active && current.title ? TITLE : 0;
@@ -473,12 +504,12 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
   // Either way the selection is where prefetching centres, once something was played.
   useEffect(() => {
     const status = statusRef.current;
-    const active = status === "loading" || status === "playing" || status === "paused";
-    if (selected !== null && modeRef.current === "story" && active && selected !== positionRef.current) {
+    if (selected !== null && modeRef.current === "story" && isActive(status) && selected !== positionRef.current) {
       if (status === "paused") {
         // Moves where it will resume, but does not start playing.
         run.current += 1;
         positionRef.current = selected;
+        awaitedAt.current = selected;
         restartAt.current = selected;
         commit({ status: "paused", mode: "story", index: selected });
         prefetchAround(selected);
@@ -488,9 +519,7 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
       void startAt(selected, "story");
       return;
     }
-    // The title selects nothing: while it plays, it is the anchor.
-    const onTitle = active && modeRef.current === "story" && positionRef.current === TITLE;
-    prefetchAround(selected ?? (onTitle ? TITLE : null));
+    prefetchAround(prefetchAnchor(selected));
     // startAt reads everything through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected]);
@@ -500,9 +529,9 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
   useEffect(() => {
     return () => {
       stop();
-      for (const request of store.current.requests.values()) request.controller.abort();
+      store.current.abortAll();
       store.current = newClipStore();
-      heard.current = false;
+      playedInStory.current = false;
       playerRef.current?.dispose();
       playerRef.current = null;
     };
