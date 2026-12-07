@@ -34,6 +34,7 @@ type provider struct {
 	active  atomic.Int32
 	maxSeen atomic.Int32
 	fail    func(w http.ResponseWriter) bool // when set and true, it has answered
+	ctxErrs []error                          // each request's context error once it was let through
 }
 
 // linked is the EntSeq of a token that links to a dictionary entry.
@@ -61,6 +62,9 @@ func newProvider(t *testing.T) *provider {
 		if gate != nil {
 			<-gate
 		}
+		p.mu.Lock()
+		p.ctxErrs = append(p.ctxErrs, r.Context().Err())
+		p.mu.Unlock()
 		if fail != nil && fail(w) {
 			return
 		}
@@ -436,6 +440,66 @@ func TestAWaitingRequestGivesUpWhenItsContextEnds(t *testing.T) {
 	}
 	if n := len(e.provider.calls()); n != 2 {
 		t.Fatalf("the cancelled request still reached the provider (%d calls)", n)
+	}
+}
+
+func TestARequestCancelledWhileItsClipIsBeingMadeStillSavesTheClip(t *testing.T) {
+	e := newEnv(t)
+	e.provider.setGate(make(chan struct{}))
+	gate := e.provider.gateChan()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.svc.SentenceClip(ctx, e.user, e.story, 1)
+		done <- err
+	}()
+	waitFor(t, func() bool { return len(e.provider.calls()) == 1 })
+	cancel() // the reader no longer needs it, but the provider is already working on it
+	close(gate)
+	<-done
+
+	waitFor(t, func() bool { return e.clips.Len() == 1 })
+	e.provider.mu.Lock()
+	ctxErrs := append([]error(nil), e.provider.ctxErrs...)
+	e.provider.mu.Unlock()
+	if len(ctxErrs) != 1 || ctxErrs[0] != nil {
+		t.Fatalf("the provider call's context errors = %v, want it not cancelled", ctxErrs)
+	}
+	if got := e.sentence(t, 1); !bytes.Equal(got, clipFor("alloy", "公園へ行く。")) {
+		t.Errorf("later clip = %q", got)
+	}
+	if n := len(e.provider.calls()); n != 1 {
+		t.Fatalf("provider calls = %d, want 1 (the later request is served from the store)", n)
+	}
+}
+
+func TestARequestCancelledWhileWaitingForASlotNeverCallsTheProvider(t *testing.T) {
+	e := newEnv(t)
+	st := e.stories.byID[e.story]
+	st.Sentences = append(st.Sentences, story.Sentence{Pos: 2, JA: "三つ目。"})
+	e.provider.setGate(make(chan struct{}))
+	gate := e.provider.gateChan()
+	defer close(gate)
+
+	for i := 0; i < 2; i++ {
+		go func() { _, _ = e.svc.SentenceClip(context.Background(), e.user, e.story, i) }()
+	}
+	waitFor(t, func() bool { return len(e.provider.calls()) == 2 })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.svc.SentenceClip(ctx, e.user, e.story, 2)
+		done <- err
+	}()
+	time.Sleep(50 * time.Millisecond) // it is queued behind the two
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if n := len(e.provider.calls()); n != 2 {
+		t.Fatalf("the cancelled request reached the provider (%d calls)", n)
 	}
 }
 
