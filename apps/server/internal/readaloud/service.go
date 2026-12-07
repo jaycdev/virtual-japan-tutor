@@ -108,6 +108,11 @@ func (s *Service) clip(ctx context.Context, userID, storyID uuid.UUID, textOf fu
 		return nil, err
 	}
 	defer release()
+	// From here the clip is being made for the Learner, not just for this request: if the
+	// reader aborts it (it no longer needs that sentence), finish and keep the clip anyway
+	// rather than throw away work the provider has started. llm's Speech bounds the call
+	// itself with its per-attempt timeout and a capped number of retries.
+	ctx = context.WithoutCancel(ctx)
 	// A request ahead of us in the queue may have made this very clip.
 	if audio, ok, err := s.clips.Get(ctx, userID, storyID, hash); err != nil || ok {
 		return audio, err

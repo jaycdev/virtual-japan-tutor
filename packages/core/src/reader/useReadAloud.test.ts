@@ -76,6 +76,8 @@ interface ServerOptions {
 function fakeServer(opts: ServerOptions = {}) {
   const requests: string[] = [];
   const pending: Record<string, (r: Response) => void> = {};
+  /** The abort signal of the latest request for each audio path. */
+  const signals: Record<string, AbortSignal> = {};
   const client = createApiClient({
     baseUrl: "http://api.test",
     fetch: async (req) => {
@@ -88,16 +90,25 @@ function fakeServer(opts: ServerOptions = {}) {
           { task: "speech", providerId: opts.speechProvider === undefined ? "p1" : opts.speechProvider },
         ]);
       }
-      const title = path === "/stories/st-1/title/audio";
-      const m = path.match(/^\/stories\/st-1\/sentences\/(\d+)\/audio$/);
+      const title = /^\/stories\/st-\d+\/title\/audio$/.test(path);
+      const m = path.match(/^\/stories\/st-\d+\/sentences\/(\d+)\/audio$/);
       if (!title && !m) return json(404, { code: "not_found", message: "not found" });
       const key = title ? "title" : (m as RegExpMatchArray)[1]!;
+      signals[path] = req.signal;
       const override = opts.clipResponses?.[key];
-      if (override) return override();
-      return new Response(clipOf(key), { status: 200, headers: { "Content-Type": "audio/mpeg" } });
+      const response = override
+        ? override()
+        : new Response(clipOf(key), { status: 200, headers: { "Content-Type": "audio/mpeg" } });
+      // Like a real fetch, an aborted request rejects.
+      return new Promise<Response>((resolve, reject) => {
+        const aborted = () => reject(new DOMException("aborted", "AbortError"));
+        if (req.signal.aborted) return aborted();
+        req.signal.addEventListener("abort", aborted);
+        Promise.resolve(response).then(resolve, reject);
+      });
     },
   });
-  return { client, requests, pending };
+  return { client, requests, pending, signals };
 }
 
 const audioRequests = (requests: string[]) => requests.filter((p) => p.endsWith("/audio"));
@@ -352,7 +363,11 @@ describe("useReadAloud: the whole Story", () => {
     const { view, requests } = await mountReadAloud({ initialSelected: 1, story: UNTITLED });
     await act(async () => view().next());
     await settle();
-    expect(audioRequests(requests)).toEqual(["/stories/st-1/sentences/2/audio"]);
+    // Sentence 2 plays; only its previous sentence is fetched around it.
+    expect(audioRequests(requests)).toEqual([
+      "/stories/st-1/sentences/2/audio",
+      "/stories/st-1/sentences/1/audio",
+    ]);
   });
 
   it("jumps to a sentence the Learner selects during playback", async () => {
@@ -745,8 +760,8 @@ describe("useReadAloud: errors", () => {
     await finishClip(player);
     await settle();
     expect(view().state).toEqual({ status: "error", message: "The speech provider failed" });
-    // The attempt that failed was the prefetch; reaching the clip did not repeat it.
-    expect(audioRequests(requests).filter((p) => p.endsWith("/1/audio"))).toHaveLength(1);
+    // The prefetch failed and was not kept, so reaching the clip asked again.
+    expect(audioRequests(requests).filter((p) => p.endsWith("/1/audio"))).toHaveLength(2);
   });
 
   it("selecting another sentence after an error does not restart playback", async () => {
@@ -761,6 +776,260 @@ describe("useReadAloud: errors", () => {
     await settle();
     expect(view().state.status).toBe("error");
     expect(player.loaded).toEqual([]);
+  });
+});
+
+describe("useReadAloud: keeping clips and fetching around the selection", () => {
+  const LONG = { ...STORY, sentenceCount: 6 };
+  const path = (position: number | "title") =>
+    position === "title" ? "/stories/st-1/title/audio" : `/stories/st-1/sentences/${position}/audio`;
+  const count = (requests: string[], p: string) => requests.filter((r) => r === p).length;
+  const never = () => new Promise<Response>(() => undefined);
+
+  it("replays a sentence heard before without asking the server again", async () => {
+    const { view, player, requests } = await mountReadAloud();
+    await act(async () => view().playSentence(1));
+    await settle();
+    await finishClip(player);
+    await act(async () => view().playSentence(1));
+    await settle();
+    expect(player.loaded).toEqual(["1", "1"]);
+    expect(count(requests, path(1))).toBe(1);
+  });
+
+  it("returns to the title without asking the server again", async () => {
+    const { view, player, requests } = await mountReadAloud();
+    await act(async () => view().playStory());
+    await settle();
+    await act(async () => view().next());
+    await settle();
+    await act(async () => view().prev());
+    await settle();
+    expect(player.loaded).toEqual(["title", "0", "title"]);
+    expect(count(requests, path("title"))).toBe(1);
+  });
+
+  it("does not keep a failed fetch: a replay asks again", async () => {
+    let failures = 1;
+    const { view, player, requests } = await mountReadAloud({
+      clipResponses: {
+        "0": () => (failures-- > 0 ? json(502, { code: "speech_failed", message: "failed" }) : new Response(clipOf("0"))),
+      },
+    });
+    await act(async () => view().playSentence(0));
+    await settle();
+    expect(view().state.status).toBe("error");
+    await act(async () => view().playSentence(0));
+    await settle();
+    expect(count(requests, path(0))).toBe(2);
+    expect(player.loaded).toEqual(["0"]);
+  });
+
+  it("fetches nothing around a selection before anything was played", async () => {
+    const { view, requests } = await mountReadAloud({ story: LONG });
+    await act(async () => view().learnerSelects(3));
+    await settle();
+    expect(audioRequests(requests)).toEqual([]);
+  });
+
+  it("after a first play, selecting a sentence fetches the one before and the one after", async () => {
+    const { view, requests } = await mountReadAloud({ story: LONG });
+    await act(async () => view().playSentence(0));
+    await settle();
+    await act(async () => view().learnerSelects(3));
+    await settle();
+    expect(audioRequests(requests)).toEqual([path(0), path(2), path(4)]);
+  });
+
+  it("selecting while idle after a first play fetches too, and skips what is kept", async () => {
+    const { view, player, requests } = await mountReadAloud({ story: LONG });
+    await act(async () => view().playSentence(2));
+    await settle();
+    await finishClip(player);
+    await act(async () => view().learnerSelects(3));
+    await settle();
+    expect(audioRequests(requests)).toEqual([path(2), path(4)]);
+  });
+
+  it("takes the title as the sentence before the first one, and stops at the ends", async () => {
+    const { view, requests } = await mountReadAloud();
+    await act(async () => view().playSentence(2));
+    await settle();
+    await act(async () => view().learnerSelects(0));
+    await settle();
+    expect(audioRequests(requests)).toEqual([path(2), path("title"), path(1)]);
+
+    const untitled = await mountReadAloud({ story: UNTITLED });
+    await act(async () => untitled.view().playSentence(2));
+    await settle();
+    await act(async () => untitled.view().learnerSelects(0));
+    await settle();
+    expect(audioRequests(untitled.requests)).toEqual([path(2), path(1)]);
+  });
+
+  it("fetches sentence 0 while the title plays", async () => {
+    const { view, requests } = await mountReadAloud();
+    await act(async () => view().playStory());
+    await settle();
+    expect(audioRequests(requests)).toEqual([path("title"), path(0)]);
+  });
+
+  it("asks for no position twice while the whole Story plays", async () => {
+    const { view, player, requests } = await mountReadAloud();
+    await act(async () => view().playStory());
+    await settle();
+    for (let i = 0; i < 4; i++) {
+      await finishClip(player);
+      await settle();
+    }
+    expect(player.loaded).toEqual(["title", "0", "1", "2"]);
+    const audio = audioRequests(requests);
+    expect(new Set(audio).size).toBe(audio.length);
+    expect(audio).toHaveLength(4);
+  });
+
+  it("plays a clip that is still being fetched from that request, not a second one", async () => {
+    const { view, requests } = await mountReadAloud({ story: LONG });
+    await act(async () => view().playSentence(0));
+    await settle();
+    await act(async () => view().learnerSelects(3));
+    await act(async () => view().playSentence(4));
+    await settle();
+    expect(count(requests, path(4))).toBe(1);
+  });
+
+  it("aborts a prefetch that is no longer next to the selection, never the clip being played", async () => {
+    const { view, signals } = await mountReadAloud({
+      story: LONG,
+      clipResponses: { "1": never, "2": never, "4": never, "5": never },
+    });
+    await act(async () => view().playSentence(0));
+    await settle();
+    await act(async () => view().learnerSelects(3));
+    await settle();
+    expect(signals[path(2)]?.aborted).toBe(false);
+    expect(signals[path(4)]?.aborted).toBe(false);
+
+    await act(async () => view().learnerSelects(5));
+    await settle();
+    expect(signals[path(2)]?.aborted).toBe(true);
+    expect(signals[path(4)]?.aborted).toBe(false);
+
+    // Sentence 5 is being awaited by the player; moving away must not abort it.
+    await act(async () => view().playSentence(5));
+    await act(async () => view().learnerSelects(0));
+    await settle();
+    expect(signals[path(5)]?.aborted).toBe(false);
+  });
+
+  it("after stop, the position that was playing is aborted like any other non-neighbour", async () => {
+    const { view, signals } = await mountReadAloud({ story: LONG, clipResponses: { "1": never } });
+    await act(async () => view().playSentence(1));
+    await settle();
+    expect(signals[path(1)]?.aborted).toBe(false);
+    await act(async () => view().stop());
+    await act(async () => view().learnerSelects(5));
+    await settle();
+    expect(signals[path(1)]?.aborted).toBe(true);
+  });
+
+  it("keeps the paused position's request, as playback resumes there", async () => {
+    const { view, signals } = await mountReadAloud({ story: LONG, clipResponses: { "1": never } });
+    await act(async () => view().playSentence(1));
+    await settle();
+    await act(async () => view().pause());
+    await act(async () => view().learnerSelects(5));
+    await settle();
+    expect(signals[path(1)]?.aborted).toBe(false);
+  });
+
+  it("starts clean when the hook is given another Story, without unmounting", async () => {
+    const server = fakeServer({ clipResponses: { "1": never } });
+    const player = fakePlayer();
+    const storage = memoryStorage();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(InterfaceLanguageProvider, { language: "en", setLanguage: () => undefined }, children);
+    const hook = renderHook(
+      ({ story }) => {
+        const [selected, setSelected] = useState<number | null>(0);
+        return useReadAloud({
+          client: server.client,
+          story,
+          selected,
+          setSelected,
+          createPlayer: () => player,
+          storage,
+          gapMs: 0,
+        });
+      },
+      { wrapper, initialProps: { story: LONG } },
+    );
+    await act(async () => hook.result.current.playSentence(0));
+    await settle();
+    const inFlight = server.signals[path(1)];
+    expect(inFlight?.aborted).toBe(false);
+
+    hook.rerender({ story: { ...LONG, id: "st-2" } });
+    await settle();
+    expect(inFlight?.aborted).toBe(true);
+    // Nothing is prefetched on B before a first play there.
+    expect(server.requests.filter((r) => r.startsWith("/stories/st-2/") && r.endsWith("/audio"))).toEqual([]);
+
+    await act(async () => hook.result.current.playSentence(0));
+    await settle();
+    expect(server.requests).toContain("/stories/st-2/sentences/0/audio");
+    expect(count(server.requests, path(0))).toBe(1);
+    expect(player.loaded).toEqual(["0", "0"]);
+  });
+
+  it("aborts everything in flight when the reader leaves the Story", async () => {
+    const { view, hook, signals } = await mountReadAloud({
+      story: LONG,
+      initialSelected: 0,
+      clipResponses: { "1": never },
+    });
+    await act(async () => view().playSentence(0));
+    await settle();
+    expect(signals[path(1)]?.aborted).toBe(false);
+    hook.unmount();
+    expect(signals[path(1)]?.aborted).toBe(true);
+  });
+
+  it("shows nothing for a prefetch that failed, and asks again when that sentence is played", async () => {
+    const { view, player, requests } = await mountReadAloud({
+      story: LONG,
+      clipResponses: { "3": () => json(502, { code: "speech_failed", message: "The speech provider failed" }) },
+    });
+    await act(async () => view().playSentence(0));
+    await settle();
+    await finishClip(player);
+    await act(async () => view().learnerSelects(2));
+    await settle();
+    expect(count(requests, path(3))).toBe(1);
+    expect(view().state).toEqual({ status: "idle" });
+
+    await act(async () => view().playSentence(3));
+    await settle();
+    expect(count(requests, path(3))).toBe(2);
+    expect(view().state).toEqual({ status: "error", message: "The speech provider failed" });
+  });
+
+  it("does not keep an aborted prefetch: playing it later asks again", async () => {
+    let held = true;
+    const { view, requests } = await mountReadAloud({
+      story: LONG,
+      clipResponses: { "2": () => (held ? never() : Promise.resolve(new Response(clipOf("2")))) },
+    });
+    await act(async () => view().playSentence(0));
+    await settle();
+    await act(async () => view().learnerSelects(3));
+    await act(async () => view().learnerSelects(5));
+    await settle();
+    held = false;
+    await act(async () => view().playSentence(2));
+    await settle();
+    expect(count(requests, path(2))).toBe(2);
+    expect(view().state.status).toBe("playing");
   });
 });
 
