@@ -367,6 +367,7 @@ func (s *server) GetReadingSettings(ctx context.Context, request api.GetReadingS
 	return api.GetReadingSettings200JSONResponse{
 		BlurTranslation: rs.BlurTranslation,
 		LookupHoldMs:    rs.LookupHoldMs,
+		SpeechVoice:     rs.SpeechVoice,
 	}, nil
 }
 
@@ -392,13 +393,18 @@ func (s *server) PutReadingSettings(ctx context.Context, request api.PutReadingS
 	rs, err := svc.PutReadingSettings(ctx, id.ID, story.ReadingSettingsUpdate{
 		BlurTranslation: request.Body.BlurTranslation,
 		LookupHoldMs:    request.Body.LookupHoldMs,
+		SpeechVoice:     request.Body.SpeechVoice,
 	})
+	if errors.Is(err, story.ErrInvalidSpeechVoice) {
+		return api.PutReadingSettings400JSONResponse{Code: "invalid_settings", Message: err.Error()}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	return api.PutReadingSettings200JSONResponse{
 		BlurTranslation: rs.BlurTranslation,
 		LookupHoldMs:    rs.LookupHoldMs,
+		SpeechVoice:     rs.SpeechVoice,
 	}, nil
 }
 

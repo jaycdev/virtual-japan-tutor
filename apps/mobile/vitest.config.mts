@@ -35,6 +35,9 @@ export default defineConfig({
       "expo-secure-store": fileURLToPath(new URL("./test/cjs-stubs/expo-secure-store.cjs", import.meta.url)),
       // expo-font needs the native module host too.
       "expo-font": fileURLToPath(new URL("./test/expo-font-stub.ts", import.meta.url)),
+      // expo-audio / expo-file-system need the native module host too (Read Aloud, #143).
+      "expo-audio": fileURLToPath(new URL("./test/expo-audio-stub.ts", import.meta.url)),
+      "expo-file-system": fileURLToPath(new URL("./test/expo-file-system-stub.ts", import.meta.url)),
       // react-native-svg binds to the native drawing host; jsdom gets inert views.
       "react-native-svg": fileURLToPath(new URL("./test/react-native-svg-stub.tsx", import.meta.url)),
       // --- #42 spike additions (Uniwind + React Native Reusables) ---

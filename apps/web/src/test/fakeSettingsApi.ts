@@ -35,7 +35,7 @@ export interface FakeWrite {
 }
 
 export interface FakeState {
-  reading: { blurTranslation: boolean; lookupHoldMs: number };
+  reading: { blurTranslation: boolean; lookupHoldMs: number; speechVoice: string };
   story: { furiganaThresholdSrsLevel: number; preferredGenre: string; preferredTheme: string; timezone: string };
   level: { configured: boolean; level: string };
   lists: FakeList[];
@@ -43,7 +43,7 @@ export interface FakeState {
   members: Record<string, FakeMember[]>;
   marumori: { connected: boolean; counts?: { kanji: number; vocabulary: number; vocabularyLinkRate: number; lastSyncAt: string } };
   providers: FakeProvider[];
-  tasks: { task: "story" | "grammar_content"; providerId: string | null }[];
+  tasks: { task: "story" | "grammar_content" | "speech"; providerId: string | null }[];
   health: { status: "ok" | "degraded"; database: "connected" | "unreachable" };
   focusSet: { items: { kind: "kanji" | "vocabulary" | "grammar"; itemRef: string; srsLevel: number | null }[]; size: number; fail?: boolean };
   /** Headwords for GET /dictionary/entries/{entSeq}, keyed by entSeq. */
@@ -59,7 +59,7 @@ export interface FakeState {
 
 export function freshState(overrides: Partial<FakeState> = {}): FakeState {
   return {
-    reading: { blurTranslation: true, lookupHoldMs: 800 },
+    reading: { blurTranslation: true, lookupHoldMs: 800, speechVoice: "alloy" },
     story: { furiganaThresholdSrsLevel: 3, preferredGenre: "", preferredTheme: "", timezone: "" },
     level: { configured: true, level: "N4" },
     lists: [
@@ -73,6 +73,7 @@ export function freshState(overrides: Partial<FakeState> = {}): FakeState {
     tasks: [
       { task: "story", providerId: null },
       { task: "grammar_content", providerId: null },
+      { task: "speech", providerId: null },
     ],
     health: { status: "ok", database: "connected" },
     focusSet: { items: [], size: 12 },
@@ -109,7 +110,8 @@ export function fakeSettingsApi(state: FakeState) {
 
     // Reading and Stories
     if (path === "/reading-settings") {
-      if (method === "PUT") state.reading = body as FakeState["reading"];
+      // An omitted field keeps the stored value, like the server's PUT.
+      if (method === "PUT") state.reading = { ...state.reading, ...(body as Partial<FakeState["reading"]>) };
       return json(state.reading);
     }
     if (path === "/story-settings") {
@@ -242,7 +244,10 @@ export function fakeSettingsApi(state: FakeState) {
     if (/^\/ai-providers\/[^/]+\/test$/.test(path) && method === "POST") {
       return json({ ok: true, latencyMs: 120, message: "Connected" });
     }
-    const taskMatch = path.match(/^\/ai-tasks\/(story|grammar_content)$/);
+    if (/^\/ai-providers\/[^/]+\/test-speech$/.test(path) && method === "POST") {
+      return json({ ok: true, latencyMs: 640, message: "Spoke a sample sentence" });
+    }
+    const taskMatch = path.match(/^\/ai-tasks\/(story|grammar_content|speech)$/);
     if (taskMatch) {
       const task = taskMatch[1] as FakeState["tasks"][number]["task"];
       if (method === "PUT") {

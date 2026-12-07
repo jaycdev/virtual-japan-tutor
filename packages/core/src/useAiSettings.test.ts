@@ -158,6 +158,27 @@ describe("useAiSettings", () => {
     expect(res).toEqual({ ok: false, latencyMs: 0, message: "Cannot reach the server" });
   });
 
+  it("tests the speech task and turns transport failures into a readable result", async () => {
+    let down = false;
+    const { hook, calls } = await ready({
+      ["POST /ai-providers/" + A + "/test-speech"]: () => {
+        if (down) throw new TypeError("network down");
+        return json(200, { ok: true, latencyMs: 640, message: "Spoke a sample sentence (3 KB)." });
+      },
+    });
+    let res: Awaited<ReturnType<typeof hook.result.current.testSpeech>> | undefined;
+    await act(async () => {
+      res = await hook.result.current.testSpeech(A);
+    });
+    expect(res).toEqual({ ok: true, latencyMs: 640, message: "Spoke a sample sentence (3 KB)." });
+    expect(calls.some((c) => c.path === "/ai-providers/" + A + "/test-speech")).toBe(true);
+    down = true;
+    await act(async () => {
+      res = await hook.result.current.testSpeech(A);
+    });
+    expect(res).toEqual({ ok: false, latencyMs: 0, message: "Cannot reach the server" });
+  });
+
   it("assigns a provider to a task, and clears it with null", async () => {
     const { hook, calls } = await ready({
       "PUT /ai-tasks/grammar_content": () => json(200, { task: "grammar_content", providerId: B }),

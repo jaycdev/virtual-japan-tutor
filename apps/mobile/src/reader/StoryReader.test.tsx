@@ -5,12 +5,12 @@ import { PortalHost } from "@rn-primitives/portal";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { AppState, Text, View } from "react-native";
 
 import { fakeBackHandler, type FakeBackHandler } from "../../test/back-handler-fake.ts";
 import { flushPressConfig } from "../../test/press-config.ts";
 import { setBackHandlerForTests } from "../useHardwareBack.ts";
-import { reduceHold, type Rect } from "@vjt/core";
+import { reduceHold, type ReadAloudPlayer, type Rect } from "@vjt/core";
 import { StoryReader } from "./StoryReader.tsx";
 import { StoryParagraph, type TokenHandlers } from "./StoryText.tsx";
 import { StoryTextSizeProvider, useStoryTextSize, type StoryTextSize } from "../storysize/index.tsx";
@@ -104,6 +104,10 @@ function fakeApi(
     genOutcome?: "ready" | "running" | "failed";
     /** GET /stories/generation answers 404 (no run has ever happened). */
     noGeneration?: boolean;
+    /** Whether the `speech` task has a provider (Read Aloud, #143); off by default. */
+    speech?: boolean;
+    /** Replaces the answer for a clip, keyed `title` or the sentence index. */
+    clip?: Record<string, () => Response>;
     /** Phrases of the first sentence (issue #97); none unless a test asks. */
     phrases?: { start: number; end: number; entSeq: number; ja: string; en: string }[];
     /** Tags the second token of the first sentence Known, so a Phrase over it is all Known (issue #97). */
@@ -292,6 +296,19 @@ function fakeApi(
       return new Response(null, { status: 204 });
     }
     if (pathname === "/weak-signals" && request.method === "POST") return new Response(null, { status: 204 });
+    if (pathname === "/ai-tasks" && request.method === "GET") {
+      return json(200, [
+        { task: "story", providerId: "p1" },
+        { task: "speech", providerId: opts.speech ? "p1" : null },
+      ]);
+    }
+    const clip = pathname.match(/^\/stories\/st-1\/(title|sentences\/(\d+))\/audio$/);
+    if (clip && request.method === "GET") {
+      const which = clip[2] ?? "title";
+      const override = opts.clip?.[which];
+      if (override) return override();
+      return new Response(new TextEncoder().encode(which), { status: 200, headers: { "Content-Type": "audio/mpeg" } });
+    }
 
     return json(404, { code: "not_found", message: "not found" });
   });
@@ -313,6 +330,9 @@ const RECTS: Record<string, Rect> = {
   "menu-option-save": { x: 220, y: 412, width: 160, height: 50 },
   "menu-option-saveTo": { x: 220, y: 462, width: 160, height: 50 },
 };
+
+/** What the next ReaderHarness passes the reader for Read Aloud (#143): a fake player, and focus. */
+let readerExtras: { createPlayer?: () => ReadAloudPlayer; active?: boolean } = {};
 
 let setSizeFn: ((size: StoryTextSize) => void) | null = null;
 const practiceCalls: string[] = [];
@@ -372,6 +392,7 @@ function ReaderHarness({ client }: { client: ApiClient }) {
       onBack={() => setBackToHost(true)}
       onPractice={(id) => practiceCalls.push(id)}
       measure={(testID) => RECTS[testID] ?? null}
+      {...readerExtras}
     />
   );
 }
@@ -473,6 +494,7 @@ afterEach(() => {
 // tests, and clear the Practice spy.
 beforeEach(() => {
   practiceCalls.length = 0;
+  readerExtras = {};
   if (setSizeFn) act(() => setSizeFn!("M"));
 });
 
@@ -1355,5 +1377,285 @@ describe("Reader text colour on the dark palette (Android paints a class-less Te
     await waitFor(() => expect(english().getAttribute("style") ?? "").not.toContain("opacity: 0"));
     expect(english().getAttribute("style") ?? "").not.toContain("transparent");
     expect(ownClassTokens(english(), isRow)).toContain("text-muted-foreground");
+  });
+});
+
+// Read Aloud (issue #143): the bar, the Reading Panel's replay, and what they
+// ask the server for. The device's audio is a stand-in that records which clip
+// it was given (each fake clip's bytes are its own name).
+class FakePlayer implements ReadAloudPlayer {
+  static all: FakePlayer[] = [];
+  static played: string[] = [];
+  loaded = "";
+  rate = 1;
+  playing = false;
+  disposed = false;
+  private ended: (() => void) | null = null;
+  constructor() {
+    FakePlayer.all.push(this);
+  }
+  async load(audio: ArrayBuffer) {
+    this.loaded = new TextDecoder().decode(audio);
+  }
+  play() {
+    this.playing = true;
+    FakePlayer.played.push(this.loaded);
+  }
+  pause() {
+    this.playing = false;
+  }
+  setRate(rate: number) {
+    this.rate = rate;
+  }
+  onEnded(callback: () => void) {
+    this.ended = callback;
+  }
+  dispose() {
+    this.disposed = true;
+    this.playing = false;
+  }
+  /** The clip plays to its end. */
+  end() {
+    this.playing = false;
+    this.ended?.();
+  }
+}
+
+describe("Story reader: Read Aloud (mobile)", () => {
+  beforeEach(() => {
+    FakePlayer.all = [];
+    FakePlayer.played = [];
+    readerExtras = { createPlayer: () => new FakePlayer() };
+    secure.clear();
+  });
+
+  const player = () => FakePlayer.all.at(-1) as FakePlayer;
+  const played = () => FakePlayer.played;
+  const bar = () => screen.findByTestId("read-aloud-bar");
+  const tapSentence = (sentence: number) => {
+    fireEvent.mouseDown(token(sentence, 0), { clientX: 300, clientY: 300 });
+    fireEvent.mouseUp(token(sentence, 0), { clientX: 300, clientY: 300 });
+  };
+  const panelText = () => screen.getByTestId("panel-scroll").textContent ?? "";
+  const open = async (opts: Parameters<typeof fakeApi>[0] = {}, language: InterfaceLanguage = "en") => {
+    const api = fakeApi(opts);
+    await openStory(api.client, language);
+    return api;
+  };
+
+  it("shows nothing when no speech provider is assigned", async () => {
+    await open();
+    tapSentence(0);
+    await screen.findByRole("button", { name: "Sentence Translation" });
+    expect(screen.queryByTestId("read-aloud-bar")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Replay this sentence" })).toBeNull();
+  });
+
+  it("draws the bar with its labelled controls once a speech provider is assigned", async () => {
+    await open({ speech: true });
+    const region = within(await bar());
+    expect(region.getByRole("button", { name: "Previous sentence" })).toBeTruthy();
+    expect(region.getByRole("button", { name: "Play" })).toBeTruthy();
+    expect(region.getByRole("button", { name: "Next sentence" })).toBeTruthy();
+    expect(region.getByRole("button", { name: "Playback speed 1×" })).toBeTruthy();
+    // The Story's own Previous/Next story buttons are a different pair.
+    expect(screen.getByRole("button", { name: "Previous story" })).toBeTruthy();
+  });
+
+  it("replays the selected sentence from the Reading Panel, without touching the blur", async () => {
+    const { requests } = await open({ speech: true });
+    await bar();
+    expect(screen.queryByRole("button", { name: "Replay this sentence" })).toBeNull();
+
+    tapSentence(1);
+    fireEvent.click(await screen.findByRole("button", { name: "Replay this sentence" }));
+
+    await waitFor(() => expect(played()).toEqual(["1"]));
+    expect(requests.filter((r) => r.path === "/stories/st-1/sentences/1/audio")).toHaveLength(1);
+    expect(requests.filter((r) => r.path === "/reading-settings" && r.method === "PUT")).toHaveLength(0);
+    expect(screen.getByTestId("translation-hidden-note")).toBeTruthy();
+  });
+
+  it("reads the whole Story from the title, selecting each sentence as it goes", async () => {
+    await open({ speech: true });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+
+    await waitFor(() => expect(played()).toEqual(["title"]));
+    expect(region.getByRole("button", { name: "Pause" })).toBeTruthy();
+
+    act(() => player().end());
+    await waitFor(() => expect(played()).toEqual(["title", "0"]));
+    // The Reading Panel follows the playing sentence.
+    await waitFor(() => expect(panelText()).toContain("I studied at school."));
+
+    act(() => player().end());
+    await waitFor(() => expect(played()).toEqual(["title", "0", "1"]));
+    await waitFor(() => expect(panelText()).toContain("I went to the shop."));
+
+    act(() => player().end());
+    await waitFor(() => expect(region.getByRole("button", { name: "Play" })).toBeTruthy());
+  });
+
+  it("starts from the title whatever is selected, and jumps to one the Learner taps while it plays", async () => {
+    await open({ speech: true });
+    const region = within(await bar());
+    tapSentence(1);
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+
+    tapSentence(0);
+    await waitFor(() => expect(played()).toEqual(["title", "0"]));
+  });
+
+  it("pauses and resumes, and steps by sentence", async () => {
+    await open({ speech: true });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+
+    fireEvent.click(region.getByRole("button", { name: "Pause" }));
+    expect(player().playing).toBe(false);
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(player().playing).toBe(true));
+    expect(player().loaded).toBe("title"); // the same clip carried on
+
+    fireEvent.click(region.getByRole("button", { name: "Next sentence" }));
+    await waitFor(() => expect(played()).toContain("0"));
+    fireEvent.click(region.getByRole("button", { name: "Next sentence" }));
+    await waitFor(() => expect(played()).toContain("1"));
+    await waitFor(() => expect(panelText()).toContain("I went to the shop."));
+
+    fireEvent.click(region.getByRole("button", { name: "Previous sentence" }));
+    await waitFor(() => expect(played().at(-1)).toBe("0"));
+  });
+
+  it("cycles the speed, applies it, and remembers it on this device", async () => {
+    await open({ speech: true });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Playback speed 1×" }));
+    expect(region.getByRole("button", { name: "Playback speed 1.25×" })).toBeTruthy();
+    await waitFor(() => expect(secure.get("vjt.readAloudSpeed")).toBe("1.25"));
+
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+    expect(player().rate).toBe(1.25);
+
+    fireEvent.click(region.getByRole("button", { name: "Playback speed 1.25×" }));
+    expect(region.getByRole("button", { name: "Playback speed 0.75×" })).toBeTruthy();
+    expect(player().rate).toBe(0.75);
+  });
+
+  it("starts at the saved speed", async () => {
+    secure.set("vjt.readAloudSpeed", "0.75");
+    await open({ speech: true });
+    expect(await within(await bar()).findByRole("button", { name: "Playback speed 0.75×" })).toBeTruthy();
+  });
+
+  it("stops the Story on a failed clip, shows the error in the bar, and Retry plays it again", async () => {
+    let failures = 1;
+    await open({
+      speech: true,
+      clip: {
+        title: () =>
+          failures-- > 0
+            ? json(502, { code: "speech_rate_limited", message: "The speech provider is busy" })
+            : new Response(new TextEncoder().encode("title"), { status: 200 }),
+      },
+    });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+
+    const alert = await region.findByRole("alert");
+    expect(alert.textContent).toContain("The speech provider is busy");
+    expect(played()).toEqual([]);
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+    expect(region.queryByRole("alert")).toBeNull();
+  });
+
+  it("hides the bar and the replay button when a clip says no provider is assigned", async () => {
+    await open({
+      speech: true,
+      clip: { title: () => json(409, { code: "speech_not_assigned", message: "No speech provider" }) },
+    });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(screen.queryByTestId("read-aloud-bar")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Replay this sentence" })).toBeNull();
+  });
+
+  it("stops playing when the app goes to the background", async () => {
+    let onChange: ((state: string) => void) | null = null;
+    const spy = vi.spyOn(AppState, "addEventListener").mockImplementation(((_type: string, listener: (s: string) => void) => {
+      onChange = listener;
+      return { remove: () => undefined };
+    }) as unknown as typeof AppState.addEventListener);
+    try {
+      await open({ speech: true });
+      const region = within(await bar());
+      fireEvent.click(region.getByRole("button", { name: "Play" }));
+      await waitFor(() => expect(played()).toEqual(["title"]));
+
+      act(() => onChange?.("background"));
+      expect(player().playing).toBe(false);
+      expect(region.getByRole("button", { name: "Play" })).toBeTruthy();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("stops playing when the reader's screen loses focus", async () => {
+    const api = fakeApi({ speech: true });
+    const ui = () => (
+      <InterfaceLanguageProvider language="en" setLanguage={() => undefined}>
+        <StoryTextSizeProvider>
+          <PortalHost />
+          <SizeProbe />
+          <ReaderHarness client={api.client} />
+        </StoryTextSizeProvider>
+      </InterfaceLanguageProvider>
+    );
+    const { rerender } = render(ui());
+    await screen.findByTestId("back-to-stories");
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+
+    readerExtras = { ...readerExtras, active: false };
+    rerender(ui());
+    await waitFor(() => expect(player().playing).toBe(false));
+    expect(region.getByRole("button", { name: "Play" })).toBeTruthy();
+  });
+
+  it("releases the player when the reader goes away", async () => {
+    const api = fakeApi({ speech: true });
+    const { unmount } = renderReader(api.client);
+    await screen.findByTestId("back-to-stories");
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+    const element = player();
+    unmount();
+    expect(element.playing).toBe(false);
+    expect(element.disposed).toBe(true);
+  });
+
+  it("listening is not a Weak Signal", async () => {
+    const { requests } = await open({ speech: true });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+    act(() => player().end());
+    await waitFor(() => expect(played()).toEqual(["title", "0"]));
+    expect(weakSignals(requests)).toHaveLength(0);
+  });
+
+  it("speaks its controls in Japanese", async () => {
+    await open({ speech: true }, "ja");
+    const region = within(await bar());
+    expect(region.getByRole("button", { name: "再生" })).toBeTruthy();
+    expect(region.getByRole("button", { name: "前の文" })).toBeTruthy();
   });
 });

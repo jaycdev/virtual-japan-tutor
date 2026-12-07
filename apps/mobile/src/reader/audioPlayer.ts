@@ -1,0 +1,91 @@
+import type { ReadAloudPlayer } from "@vjt/core";
+import { createAudioPlayer, type AudioPlayer } from "expo-audio";
+import { File, Paths } from "expo-file-system";
+
+/**
+ * The Android Read Aloud player (issue #143): one expo-audio player fed a clip
+ * at a time. expo-audio plays from a uri, so each clip's bytes are written to a
+ * file in the cache directory, the player's source is replaced with it, and the
+ * previous clip's file is deleted. `dispose` releases the player and deletes
+ * the last file, so no clip outlives its turn.
+ *
+ * - Each clip gets its own file name, so replacing the source never writes
+ *   over a file the player still has open.
+ * - The rate is kept here and re-applied after every source replace, since a
+ *   new source may reset it; pitch correction stays on (the library default).
+ * - `onEnded` comes from the player's status updates (`didJustFinish`), once
+ *   per clip. A clip that was replaced or paused never reports it.
+ */
+export function createExpoAudioPlayer(): ReadAloudPlayer {
+  let player: AudioPlayer | null = null;
+  let subscription: { remove(): void } | null = null;
+  let current: File | null = null;
+  let rate = 1;
+  let onEnded: (() => void) | null = null;
+  let finished = false;
+  let disposed = false;
+  let clips = 0;
+
+  const deleteQuietly = (file: File | null) => {
+    try {
+      if (file?.exists) file.delete();
+    } catch {
+      // A leftover cache file is harmless; the OS clears the cache.
+    }
+  };
+
+  return {
+    async load(audio) {
+      if (disposed) return;
+      const file = new File(Paths.cache, `read-aloud-${Date.now()}-${++clips}.mp3`);
+      file.create({ overwrite: true });
+      await file.write(new Uint8Array(audio));
+      if (disposed) {
+        deleteQuietly(file);
+        return;
+      }
+      finished = false;
+      if (player === null) {
+        player = createAudioPlayer({ uri: file.uri });
+        subscription = player.addListener("playbackStatusUpdate", (status) => {
+          if (disposed || !status.didJustFinish || finished) return;
+          finished = true;
+          onEnded?.();
+        });
+      } else {
+        player.pause();
+        player.replace({ uri: file.uri });
+      }
+      player.setPlaybackRate(rate);
+      deleteQuietly(current);
+      current = file;
+    },
+    play() {
+      player?.play();
+    },
+    pause() {
+      player?.pause();
+    },
+    setRate(next) {
+      rate = next;
+      player?.setPlaybackRate(next);
+    },
+    onEnded(callback) {
+      onEnded = callback;
+    },
+    dispose() {
+      disposed = true;
+      subscription?.remove();
+      subscription = null;
+      try {
+        player?.pause();
+        player?.remove();
+      } catch {
+        // Already released.
+      }
+      player = null;
+      deleteQuietly(current);
+      current = null;
+    },
+  };
+}

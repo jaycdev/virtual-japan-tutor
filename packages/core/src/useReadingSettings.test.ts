@@ -70,6 +70,68 @@ describe("useReadingSettings", () => {
     expect(st.status === "ready" && st.settings.lookupHoldMs).toBe(1500);
   });
 
+  it("saves the Read Aloud voice alone, leaving the lookup hold to the stored value", async () => {
+    const { client, fetchImpl, json } = fakeClient();
+    const bodies: unknown[] = [];
+    fetchImpl
+      .mockImplementationOnce(async () =>
+        json(200, { blurTranslation: false, lookupHoldMs: 800, speechVoice: "alloy" }),
+      )
+      .mockImplementationOnce(async (req: Request) => {
+        const body = (await req.json()) as Record<string, unknown>;
+        bodies.push(body);
+        return json(200, { lookupHoldMs: 800, ...body });
+      });
+    const { result } = renderHook(() => useReadingSettings(client));
+    await waitFor(() => expect(result.current.state.status).toBe("ready"));
+
+    const res = await act(async () => result.current.setSpeechVoice("jf_alpha"));
+    expect(res.ok).toBe(true);
+    // Only the changed field rides along with the required blur preference.
+    expect(bodies[0]).toEqual({ blurTranslation: false, speechVoice: "jf_alpha" });
+    const st = result.current.state;
+    expect(st.status === "ready" && st.settings.speechVoice).toBe("jf_alpha");
+  });
+
+  it("does not send the voice when saving another setting", async () => {
+    const { client, fetchImpl, json } = fakeClient();
+    const bodies: unknown[] = [];
+    fetchImpl
+      .mockImplementationOnce(async () =>
+        json(200, { blurTranslation: true, lookupHoldMs: 800, speechVoice: "jf_alpha" }),
+      )
+      .mockImplementationOnce(async (req: Request) => {
+        const body = (await req.json()) as Record<string, unknown>;
+        bodies.push(body);
+        return json(200, { speechVoice: "jf_alpha", ...body });
+      });
+    const { result } = renderHook(() => useReadingSettings(client));
+    await waitFor(() => expect(result.current.state.status).toBe("ready"));
+
+    await act(async () => result.current.setBlurTranslation(false));
+    expect(bodies[0]).toEqual({ blurTranslation: false, lookupHoldMs: 800 });
+  });
+
+  it("invents no stored value when a setter runs before the first load", async () => {
+    const { client, fetchImpl, json } = fakeClient();
+    const bodies: unknown[] = [];
+    fetchImpl
+      .mockImplementationOnce(async () => json(500, { code: "internal", message: "boom" }))
+      .mockImplementationOnce(async (req: Request) => {
+        const body = (await req.json()) as Record<string, unknown>;
+        bodies.push(body);
+        return json(200, { lookupHoldMs: 800, speechVoice: "af_server", ...body });
+      });
+    const { result } = renderHook(() => useReadingSettings(client));
+    await waitFor(() => expect(result.current.state.status).toBe("error"));
+
+    await act(async () => result.current.setBlurTranslation(false));
+    // The server keeps what it stored for every field left out; the client sends no voice of its own.
+    expect(bodies[0]).toEqual({ blurTranslation: false });
+    const st = result.current.state;
+    expect(st.status === "ready" && st.settings.speechVoice).toBe("af_server");
+  });
+
   it("reports a failed load as an error the screen can retry", async () => {
     const { client, fetchImpl, json } = fakeClient();
     fetchImpl

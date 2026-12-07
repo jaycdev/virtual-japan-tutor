@@ -31,6 +31,7 @@ import (
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/marumorisync"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mastery"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/practice"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/readaloud"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/refdata"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/secrets"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/story"
@@ -114,6 +115,10 @@ func run(args []string) error {
 	// ever reads stored stories. Gate bounds come from STORY_* env vars.
 	storySvc := story.NewPostgresService(pool, ai, focus, cfg.Story, nil)
 
+	// Read Aloud (issue #143): sentences and Story Titles spoken through the
+	// speech AI Provider, each clip made on first play and kept in Postgres.
+	readAloudSvc := readaloud.NewService(storySvc, ai, story.NewRefdataLookup(pool), readaloud.NewPostgresStore(pool))
+
 	// Item Lists and Weak Signals (issue #12): named lists feeding the
 	// boosting bonus and Stretch Items, plus the reader's held-lookup and
 	// unblur signals — validated against this Learner's Known Items.
@@ -141,7 +146,7 @@ func run(args []string) error {
 		slog.Info("story background generation enabled", "interval", cfg.StoryInterval)
 	}
 
-	api := httpapi.New(pool, svc, httpapi.WithAIProviders(ai), httpapi.WithMaruMori(maru), httpapi.WithGrammar(grammarStore, grammarGen), httpapi.WithKnownGrammar(knownGrammar), httpapi.WithFocusSet(focus), httpapi.WithPractice(practiceSvc), httpapi.WithStory(storySvc), httpapi.WithDictionary(dictionarySvc), httpapi.WithItemLists(itemListSvc), httpapi.WithMaxBodyBytes(cfg.MaxBodyBytes))
+	api := httpapi.New(pool, svc, httpapi.WithAIProviders(ai), httpapi.WithMaruMori(maru), httpapi.WithGrammar(grammarStore, grammarGen), httpapi.WithKnownGrammar(knownGrammar), httpapi.WithFocusSet(focus), httpapi.WithPractice(practiceSvc), httpapi.WithStory(storySvc), httpapi.WithReadAloud(readAloudSvc), httpapi.WithDictionary(dictionarySvc), httpapi.WithItemLists(itemListSvc), httpapi.WithMaxBodyBytes(cfg.MaxBodyBytes))
 	handler := api
 	if cfg.WebDir != "" {
 		if handler, err = webui.Handler(cfg.WebDir, api); err != nil {

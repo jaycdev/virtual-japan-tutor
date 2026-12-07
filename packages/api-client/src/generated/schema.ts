@@ -228,6 +228,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai-providers/{id}/test-speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An AI Provider's UUID. Declared as a plain string on purpose: the generated router binds `format: uuid` parameters before the auth middleware runs, so a malformed id would be answered 400 to an unauthenticated caller. The handler parses it (404 if malformed). */
+                id: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check that the provider can speak (Read Aloud)
+         * @description The Speech Test for the `speech` task: asks the provider's `/audio/speech` endpoint to speak a short Japanese sample sentence in the Learner's Read Aloud voice (`speechVoice` in the reading settings), with the provider's model, and discards the audio. A chat-only endpoint has no such route, so this is how it shows up at setup. Answers 200 whenever the provider exists, in the same shape as the connection test: a failed check is `ok: false` with a readable `message` (for a chat-only endpoint, that the provider does not support speech), not an HTTP error. `structuredOutput` is never set.
+         */
+        post: operations["testAiProviderSpeech"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ai-tasks": {
         parameters: {
             query?: never;
@@ -608,6 +631,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stories/{storyId}/title/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Story's UUID. Declared as a plain string for the same reason as ProviderId: the generated router binds path parameters before auth, so the handler parses it itself (404 if malformed). */
+                storyId: components["parameters"]["StoryId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Hear the Story Title (Read Aloud)
+         * @description The Story Title spoken as written, as an MP3. See `getStorySentenceAudio` for how the clip is made and kept, the errors and the caching. A Story with no title is `not_found`.
+         */
+        get: operations["getStoryTitleAudio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stories/{storyId}/sentences/{index}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Story's UUID. Declared as a plain string for the same reason as ProviderId: the generated router binds path parameters before auth, so the handler parses it itself (404 if malformed). */
+                storyId: components["parameters"]["StoryId"];
+                /** @description A sentence's 0-based position in its Story. Declared as a plain string for the same reason as StoryId: the generated router binds typed path parameters before auth, so the handler parses it itself (404 if malformed or out of range). */
+                index: components["parameters"]["SentenceIndex"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Hear one sentence of a Story (Read Aloud)
+         * @description One sentence spoken by the AI Provider assigned to the `speech` task, as an MP3, in the Learner's Read Aloud voice. The clip is made the first time it is asked for (this call waits for it) and kept, so asking again, from any device, does not call the provider. At most two clips are made at once per Learner; further requests wait their turn. The text sent to the engine is the sentence as written, except that a token whose kanji spelling has more than one reading in the dictionary is sent as its linked reading in kana, so the audio never contradicts the furigana. Listening never changes Mastery. `index` is the sentence's 0-based position (`Story.sentences`); a malformed or out-of-range one is `not_found`. With no provider assigned to `speech` the answer is 409 `speech_not_assigned` (the reader hides its Read Aloud controls); a provider failure is 502 with a code that says what went wrong.
+         */
+        get: operations["getStorySentenceAudio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stories/generate": {
         parameters: {
             query?: never;
@@ -706,7 +777,7 @@ export interface paths {
         get: operations["getReadingSettings"];
         /**
          * Update the reading settings
-         * @description Saves the Blur Translation preference. It is stored per Learner, so the reader looks the same on every session. lookupHoldMs is optional: an omitted threshold keeps the stored one.
+         * @description Saves the Blur Translation preference. It is stored per Learner, so the reader looks the same on every session. lookupHoldMs and speechVoice are optional: an omitted one keeps the stored value.
          */
         put: operations["putReadingSettings"];
         post?: never;
@@ -857,10 +928,10 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * @description A job the app delegates to an AI Provider. Fixed set.
+         * @description A job the app delegates to an AI Provider. Fixed set. `speech` is Read Aloud: the provider's OpenAI-compatible `/audio/speech` endpoint. Unlike the others it is never assigned automatically, so it stays unassigned until the Learner picks a provider.
          * @enum {string}
          */
-        AiTask: "story" | "grammar_content";
+        AiTask: "story" | "grammar_content" | "speech";
         /** @description A saved OpenAI-compatible endpoint. The API key is write-only and never returned. */
         AiProvider: {
             /** Format: uuid */
@@ -1509,13 +1580,17 @@ export interface components {
             blurTranslation: boolean;
             /** @description How long the Learner must hold a dictionary lookup open before it counts as a Weak Signal (issue #12): the Lookup Menu stays open past this many milliseconds, or the menu is opened at all, and the item gets a signal. 0 signals every lookup; the default is 800. The timer runs in the reader; only a threshold hit is reported. */
             lookupHoldMs: number;
+            /** @description The voice Read Aloud asks the `speech` AI Provider for, as that provider names it (free text: `alloy` on OpenAI, `jf_alpha` on Kokoro-FastAPI). Defaults to `alloy`. A new voice makes new clips; the clips already kept for the old one are not reused. */
+            speechVoice: string;
         };
-        /** @description PUT body for the reading settings. blurTranslation is required; lookupHoldMs is optional — omitting it keeps the stored threshold (0 is a meaningful value, so an absent field must not decode to it). */
+        /** @description PUT body for the reading settings. blurTranslation is required; lookupHoldMs and speechVoice are optional — omitting one keeps the stored value (0 is a meaningful threshold, so an absent field must not decode to it, and clients that predate the voice must not reset it). */
         ReadingSettingsUpdate: {
             /** @description Blur sentence translations in the Reading Panel until the Learner clicks to reveal them. Defaults to true. */
             blurTranslation: boolean;
             /** @description The new lookup-hold threshold, or absent to keep the stored one. Bounded like the stored value: 0 signals every lookup. */
             lookupHoldMs?: number;
+            /** @description The new Read Aloud voice, or absent to keep the stored one. Trimmed, then 1 to 64 characters without control characters (`invalid_settings` otherwise). */
+            speechVoice?: string;
         };
         /** @description Everything the Dictionary Entry window shows for a looked-up word (issue #11): all JMdict senses with their parts of speech, every kanji form and reading, the JLPT Level, the pitch pattern for the tapped reading, and the Learner's Known Item state for the word and each of its constituent kanji. */
         DictionaryEntry: {
@@ -1590,6 +1665,34 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description The speech as an MP3. Not cacheable by shared caches, and revalidated on each use (`Cache-Control: private, no-cache`): the clip behind a sentence changes when the Learner changes voice or provider, or relinks a word, so a long-lived copy could be stale. */
+        Audio: {
+            headers: {
+                "Cache-Control": string;
+                [name: string]: unknown;
+            };
+            content: {
+                "audio/mpeg": string;
+            };
+        };
+        /** @description No AI Provider is assigned to the `speech` task (code `speech_not_assigned`). Clients detect this code to hide the Read Aloud controls. */
+        SpeechNotAssigned: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The speech provider failed. `code` says how, mapped from the AI Provider error kinds: `speech_auth` (key rejected), `speech_unsupported` (no `/audio/speech` endpoint, or the model is unknown to it), `speech_rate_limited`, `speech_timeout`, `speech_unreachable`, `speech_rejected` (the request, often the voice, was refused) or `speech_failed` (anything else). `message` is readable. Nothing is kept, and the request can simply be repeated. */
+        SpeechFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description No such resource for the authenticated user (code `not_found`) */
         NotFound: {
             headers: {
@@ -1605,6 +1708,8 @@ export interface components {
         StoryId: string;
         /** @description A Practice Session's id, as returned by POST /practice/sessions. Plain string for the same reason as ProviderId: path parameters bind before auth runs. */
         SessionId: string;
+        /** @description A sentence's 0-based position in its Story. Declared as a plain string for the same reason as StoryId: the generated router binds typed path parameters before auth, so the handler parses it itself (404 if malformed or out of range). */
+        SentenceIndex: string;
         /** @description An AI Provider's UUID. Declared as a plain string on purpose: the generated router binds `format: uuid` parameters before the auth middleware runs, so a malformed id would be answered 400 to an unauthenticated caller. The handler parses it (404 if malformed). */
         ProviderId: string;
         /** @description A grammar point's catalogue id. Declared as a plain string for the same reason as ProviderId: the generated router binds path parameters before auth, so the handler parses it itself (404 if malformed). */
@@ -2087,6 +2192,31 @@ export interface operations {
         };
     };
     testAiProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An AI Provider's UUID. Declared as a plain string on purpose: the generated router binds `format: uuid` parameters before the auth middleware runs, so a malformed id would be answered 400 to an unauthenticated caller. The handler parses it (404 if malformed). */
+                id: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The outcome of the check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProviderTestResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    testAiProviderSpeech: {
         parameters: {
             query?: never;
             header?: never;
@@ -2774,6 +2904,46 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getStoryTitleAudio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Story's UUID. Declared as a plain string for the same reason as ProviderId: the generated router binds path parameters before auth, so the handler parses it itself (404 if malformed). */
+                storyId: components["parameters"]["StoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Audio"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SpeechNotAssigned"];
+            502: components["responses"]["SpeechFailed"];
+        };
+    };
+    getStorySentenceAudio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Story's UUID. Declared as a plain string for the same reason as ProviderId: the generated router binds path parameters before auth, so the handler parses it itself (404 if malformed). */
+                storyId: components["parameters"]["StoryId"];
+                /** @description A sentence's 0-based position in its Story. Declared as a plain string for the same reason as StoryId: the generated router binds typed path parameters before auth, so the handler parses it itself (404 if malformed or out of range). */
+                index: components["parameters"]["SentenceIndex"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Audio"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SpeechNotAssigned"];
+            502: components["responses"]["SpeechFailed"];
+        };
+    };
     generateStory: {
         parameters: {
             query?: never;
@@ -2957,7 +3127,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReadingSettings"];
                 };
             };
-            /** @description Body missing blurTranslation (`invalid_settings`) */
+            /** @description Body missing blurTranslation, or a lookupHoldMs or speechVoice out of range (`invalid_settings`) */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -37,6 +37,8 @@ export interface AiSettings {
   remove(id: string): Promise<ActionResult>;
   /** Never rejects: an unreachable server is `{ ok: false, message }` like a failing provider. */
   test(id: string): Promise<AiProviderTestResult>;
+  /** Speaks a sample sentence through the provider (Read Aloud); never rejects, like `test`. */
+  testSpeech(id: string): Promise<AiProviderTestResult>;
   /** `providerId: null` leaves the task without a provider. */
   assign(task: AiTask, providerId: string | null): Promise<ActionResult>;
 }
@@ -124,12 +126,13 @@ export function useAiSettings(client: ApiClient): AiSettings {
     [client, language, refreshAfter],
   );
 
-  const test = useCallback(
-    async (id: string): Promise<AiProviderTestResult> => {
+  const runTest = useCallback(
+    async (
+      id: string,
+      path: "/ai-providers/{id}/test" | "/ai-providers/{id}/test-speech",
+    ): Promise<AiProviderTestResult> => {
       try {
-        const { data, error, response } = await client.POST("/ai-providers/{id}/test", {
-          params: { path: { id } },
-        });
+        const { data, error, response } = await client.POST(path, { params: { path: { id } } });
         if (data) return data;
         return { ok: false, latencyMs: 0, message: renderFailure(language, apiFailure(error, response.status)) };
       } catch {
@@ -138,6 +141,8 @@ export function useAiSettings(client: ApiClient): AiSettings {
     },
     [client, language],
   );
+  const test = useCallback((id: string) => runTest(id, "/ai-providers/{id}/test"), [runTest]);
+  const testSpeech = useCallback((id: string) => runTest(id, "/ai-providers/{id}/test-speech"), [runTest]);
 
   const assign = useCallback(
     (task: AiTask, providerId: string | null) =>
@@ -156,5 +161,5 @@ export function useAiSettings(client: ApiClient): AiSettings {
     return { status: "error", message: renderFailure(language, held.failure) };
   }, [held, language]);
 
-  return { state, reload, create, update, remove, test, assign };
+  return { state, reload, create, update, remove, test, testSpeech, assign };
 }

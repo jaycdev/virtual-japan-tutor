@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -189,6 +190,61 @@ func TestReadingSettingsPutKeepsHoldWhenFieldAbsent(t *testing.T) {
 	// Out-of-range is still refused, now only when the field is present.
 	wantError(t, o.e.do(t, "PUT", "/reading-settings", alice, `{"blurTranslation": false, "lookupHoldMs": 20000}`),
 		http.StatusBadRequest, "invalid_settings")
+}
+
+// Read Aloud (ADR 0017): speechVoice is free text with the provider-neutral default
+// "alloy", optional on PUT like lookupHoldMs so existing clients that send only
+// blurTranslation never reset it.
+func TestReadingSettingsSpeechVoice(t *testing.T) {
+	o := newReaderEnv(t)
+	alice := "Bearer " + o.e.login(t, "alice")
+
+	var got api.ReadingSettings
+	mustJSON(t, o.e.do(t, "GET", "/reading-settings", alice, nil), &got)
+	if got.SpeechVoice != "alloy" {
+		t.Fatalf("default speechVoice = %q, want alloy", got.SpeechVoice)
+	}
+
+	rec := o.e.do(t, "PUT", "/reading-settings", alice, `{"blurTranslation": true, "speechVoice": "  jf_alpha "}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT status = %d (%s)", rec.Code, rec.Body)
+	}
+	mustJSON(t, rec, &got)
+	if got.SpeechVoice != "jf_alpha" {
+		t.Fatalf("PUT returned speechVoice = %q, want the trimmed jf_alpha", got.SpeechVoice)
+	}
+
+	// A PUT that leaves the field out keeps the voice.
+	mustJSON(t, o.e.do(t, "PUT", "/reading-settings", alice, `{"blurTranslation": false}`), &got)
+	if got.SpeechVoice != "jf_alpha" {
+		t.Errorf("PUT without speechVoice returned %q, want the stored jf_alpha kept", got.SpeechVoice)
+	}
+	mustJSON(t, o.e.do(t, "GET", "/reading-settings", alice, nil), &got)
+	if got.SpeechVoice != "jf_alpha" {
+		t.Errorf("GET after omitted-field PUT = %q, want jf_alpha persisted", got.SpeechVoice)
+	}
+
+	// Per user.
+	mustJSON(t, o.e.do(t, "GET", "/reading-settings", "Bearer "+o.e.login(t, "bob"), nil), &got)
+	if got.SpeechVoice != "alloy" {
+		t.Errorf("bob's speechVoice = %q, want his own default", got.SpeechVoice)
+	}
+
+	// Blank, over-long and control-character voices are refused, and nothing is saved.
+	for _, bad := range []string{"", "   ", strings.Repeat("v", 65), "a\nb"} {
+		wantError(t, o.e.do(t, "PUT", "/reading-settings", alice, map[string]any{"blurTranslation": true, "speechVoice": bad}),
+			http.StatusBadRequest, "invalid_settings")
+	}
+	mustJSON(t, o.e.do(t, "GET", "/reading-settings", alice, nil), &got)
+	if got.SpeechVoice != "jf_alpha" {
+		t.Errorf("a refused PUT changed the voice to %q", got.SpeechVoice)
+	}
+	// 64 characters is the longest allowed, counted in characters not bytes.
+	long := strings.Repeat("あ", 64)
+	mustJSON(t, o.e.do(t, "PUT", "/reading-settings", alice, map[string]any{"blurTranslation": true, "speechVoice": long}), &got)
+	if got.SpeechVoice != long {
+		t.Errorf("64-character voice was not accepted: %q", got.SpeechVoice)
+	}
 }
 
 func TestReadingSettingsPutRejectsBadBodies(t *testing.T) {

@@ -529,6 +529,14 @@ func TestSeedDefaultCreatesAndAssignsOnceOnly(t *testing.T) {
 	}
 	for _, task := range aiprovider.Tasks {
 		r, err := e.svc.ResolveProvider(context.Background(), uid, task)
+		if task == aiprovider.TaskSpeech {
+			// The default is usually a chat-only endpoint (ADR 0017): Read Aloud stays
+			// off until the Learner assigns a speech provider.
+			if !errors.Is(err, aiprovider.ErrNotAssigned) {
+				t.Errorf("speech task: %+v, %v; want ErrNotAssigned", r, err)
+			}
+			continue
+		}
 		if err != nil || r.Config.APIKey != secretKey {
 			t.Errorf("task %s: %+v, %v", task, r, err)
 		}

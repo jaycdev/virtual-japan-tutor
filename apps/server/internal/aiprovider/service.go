@@ -270,7 +270,7 @@ func (s *Service) resolve(rec Record, defaults ...llm.Option) (Resolved, error) 
 	return Resolved{Provider: view(rec), Config: cfg, Client: client}, nil
 }
 
-// SeedDefault creates the "Default" provider from cfg and assigns it to every task, but
+// SeedDefault creates the "Default" provider from cfg and assigns it to DefaultTasks, but
 // only if the user has no providers yet, so it is safe to call on every boot. A zero cfg is
 // a no-op.
 func (s *Service) SeedDefault(ctx context.Context, userID uuid.UUID, cfg DefaultConfig) (bool, error) {
@@ -285,7 +285,7 @@ func (s *Service) SeedDefault(ctx context.Context, userID uuid.UUID, cfg Default
 	if err != nil {
 		return false, err
 	}
-	return s.store.CreateDefaultIfNone(ctx, userID, rec, Tasks)
+	return s.store.CreateDefaultIfNone(ctx, userID, rec, DefaultTasks)
 }
 
 // --- connection test ---
@@ -329,6 +329,69 @@ func (s *Service) Test(ctx context.Context, id uuid.UUID) (TestResult, error) {
 		mode = j.Mode
 	}
 	return TestResult{OK: true, Latency: latency, Structured: mode, Message: successMessage(latency, mode)}, nil
+}
+
+// SpeechSample is the sentence the Speech Test speaks: short, Japanese, and with 今日, a
+// spelling that has two readings, so a voice that cannot read Japanese shows up at once.
+const SpeechSample = "こんにちは。今日はいい天気ですね。"
+
+// TestSpeech asks the provider to speak SpeechSample in voice through /audio/speech and
+// reports the outcome in plain language, like Test: a failing provider is a result with
+// OK=false, a chat-only endpoint (no speech route) included. Only a missing provider or a
+// storage failure is an error. The audio is discarded.
+func (s *Service) TestSpeech(ctx context.Context, id uuid.UUID, voice string) (TestResult, error) {
+	uid, err := auth.UserID(ctx)
+	if err != nil {
+		return TestResult{}, err
+	}
+	rec, err := s.store.Get(ctx, uid, id)
+	if err != nil {
+		return TestResult{}, err
+	}
+	res, err := s.resolve(rec, llm.WithTimeout(30*time.Second), llm.WithMaxAttempts(3))
+	if errors.Is(err, ErrKeyUnreadable) {
+		return TestResult{Message: ErrKeyUnreadable.Error()}, nil
+	}
+	if err != nil {
+		return TestResult{Message: "The saved configuration is invalid: " + err.Error()}, nil
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, testOverall)
+	defer cancel()
+
+	start := time.Now()
+	_, err = res.Client.Speech(ctx, llm.SpeechRequest{Input: SpeechSample, Voice: voice})
+	latency := time.Since(start)
+	if err != nil {
+		return TestResult{Latency: latency, Message: describeSpeechFailure(err, rec, voice)}, nil
+	}
+	return TestResult{OK: true, Latency: latency,
+		Message: fmt.Sprintf("Speech works: the model spoke the sample sentence in %d ms with the voice %q.", latency.Milliseconds(), voice)}, nil
+}
+
+// describeSpeechFailure is describeFailure with the speech-specific causes first: an
+// endpoint with no /audio/speech route, a voice it rejects, an answer that is not audio.
+func describeSpeechFailure(err error, rec Record, voice string) string {
+	var le *llm.Error
+	detail, status := "", ""
+	if errors.As(err, &le) {
+		if le.Detail != "" {
+			detail = " (" + le.Detail + ")"
+		}
+		if le.Status != 0 {
+			status = fmt.Sprintf(" (HTTP %d)", le.Status)
+		}
+	}
+	switch {
+	case errors.Is(err, llm.ErrEndpointNotFound):
+		return "This provider does not support speech" + status + ": it has no /audio/speech endpoint. " +
+			"Choose a provider that does (OpenAI, or a self-hosted server such as Kokoro-FastAPI), or check the base URL (it should end in /v1)."
+	case errors.Is(err, llm.ErrBadRequest):
+		return fmt.Sprintf("The endpoint rejected the speech request%s%s: check that the voice %q exists on this provider.", status, detail, voice)
+	case errors.Is(err, llm.ErrBadResponse):
+		return "The endpoint answered, but not with audio" + detail + ": check the base URL and that the model is a speech model."
+	}
+	return describeFailure(err, rec)
 }
 
 // probeMaxTokens leaves room for a reasoning model to think before it answers; the tiny

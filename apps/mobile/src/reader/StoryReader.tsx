@@ -16,18 +16,21 @@ import {
   storyMetaEn,
   useEntryLookup,
   useItemLists,
+  useReadAloud,
   useReadingSettings,
   useT,
   type DictionaryRow,
   type EntryRef,
   type MeasurableNode,
   type MenuOptionId,
+  type ReadAloudPlayer,
   type Rect,
   type StoryView,
   type TokenRef,
 } from "@vjt/core";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
+  AppState,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -37,12 +40,15 @@ import {
   type NativeTouchEvent,
 } from "react-native";
 
+import { secureKeyValueStore } from "../keyValueStore.ts";
 import { useHardwareBack } from "../useHardwareBack.ts";
 import { T, TableText } from "../components/Text.tsx";
 import { Icon } from "../components/ui/icon";
 import { useJapaneseFont } from "../japaneseFont/index.tsx";
 import { useStoryTextSize } from "../storysize/index.tsx";
+import { createExpoAudioPlayer } from "./audioPlayer.ts";
 import { RatingButtons } from "./parts.tsx";
+import { ReadAloudBar } from "./ReadAloudBar.tsx";
 import { ReadingPanel, type LookedTarget } from "./ReadingPanel.tsx";
 import { StoryParagraph, type TokenHandlers } from "./StoryText.tsx";
 import { SaveToSheet } from "./SaveToSheet.tsx";
@@ -94,6 +100,8 @@ export function StoryReader({
   onBack,
   onPractice,
   measure: measureProp,
+  active = true,
+  createPlayer = createExpoAudioPlayer,
 }: {
   client: ApiClient;
   view: StoryView;
@@ -103,6 +111,10 @@ export function StoryReader({
   onPractice?: (storyId: string) => void;
   /** Overrides the menu measuring (jsdom reports no geometry — tests inject rects). */
   measure?: (testID: string, node: MeasurableNode | null) => Rect | null;
+  /** False while the reader's screen is not focused (the route passes `useIsFocused()`): Read Aloud stops. */
+  active?: boolean;
+  /** Overrides the Read Aloud audio player (tests inject a fake; the app plays through expo-audio). */
+  createPlayer?: () => ReadAloudPlayer;
 }) {
   const jp = useJapaneseFont();
   const reading = useReadingSettings(client);
@@ -122,6 +134,29 @@ export function StoryReader({
   // Story is a local override until the route/view opens one for real.
   const [navStory, setNavStory] = useState<Story | null>(null);
   const story = navStory ?? openStory;
+  // Read Aloud (issue #143): it moves the selection while the Story plays, and
+  // never touches Weak Signals or the blur.
+  const readAloud = useReadAloud({
+    client,
+    story: { id: story.id, title: story.title, sentenceCount: story.sentences.length },
+    selected,
+    setSelected,
+    createPlayer,
+    storage: secureKeyValueStore,
+  });
+  const { stop: stopReadAloud } = readAloud;
+  // Nothing plays while the reader is not in the foreground (no background
+  // audio in v1): the app going to the background, or another screen on top.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next !== "active") stopReadAloud();
+    });
+    return () => sub.remove();
+  }, [stopReadAloud]);
+  useEffect(() => {
+    if (!active) stopReadAloud();
+  }, [active, stopReadAloud]);
+
   // The whole press → hold → menu gesture is one reducer (holdMenu.reduceHold):
   // phase, token, finger point and press anchor. menu / looked (panel
   // word-mode) / the scroll freeze all DERIVE from it, and the timer's
@@ -613,6 +648,7 @@ export function StoryReader({
         reading={reading}
         lookup={lookup}
         onUnblur={onUnblur}
+        onReplay={readAloud.available && selected !== null ? () => readAloud.playSentence(selected) : undefined}
       />
 
       <ScrollView
@@ -735,6 +771,8 @@ export function StoryReader({
           <T k="nav.practice" className="text-small text-primary-foreground" />
         </Pressable>
       </View>
+
+      <ReadAloudBar readAloud={readAloud} />
 
       {menuOpen && gesture.token ? (
         <TokenMenu
