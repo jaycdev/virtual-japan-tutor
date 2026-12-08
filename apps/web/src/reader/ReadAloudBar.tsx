@@ -1,5 +1,5 @@
 import { nextReadAloudSpeed, useT, type ReadAloudView } from "@vjt/core";
-import { Loader2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { Loader2, Pause, Play, RotateCcw, SkipBack, SkipForward } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { T } from "@/components/Text.tsx";
@@ -8,9 +8,9 @@ import { T } from "@/components/Text.tsx";
  * The Read Aloud bar (GLOSSARY.md, issue #143): a slim strip that sticks to the
  * bottom of the viewport while the Story is on screen. Play/pause reads the
  * whole Story from the top (the title, then each sentence); ‹ › move playback a
- * sentence; the speed toggle cycles 0.75× / 1× / 1.25×. A failed clip stops
- * playback and says so here, with a Retry. With no speech provider assigned the
- * bar is not drawn at all.
+ * sentence; ↺ repeats the current one; the speed toggle cycles 0.75× / 1× /
+ * 1.25×. A failed clip stops playback and says so here, with a Retry. With no
+ * speech provider assigned the bar is not drawn at all.
  */
 export function ReadAloudBar({ readAloud }: { readAloud: ReadAloudView }) {
   const { tp } = useT();
@@ -31,6 +31,15 @@ export function ReadAloudBar({ readAloud }: { readAloud: ReadAloudView }) {
       <div className="flex items-center gap-1">
         <Button variant="ghost" size="icon" aria-label={tp("readAloud.prevSentence")} onClick={readAloud.prev}>
           <SkipBack aria-hidden="true" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={tp("readAloud.replaySentence")}
+          onClick={readAloud.repeat}
+          disabled={!readAloud.canRepeat}
+        >
+          <RotateCcw aria-hidden="true" />
         </Button>
         <Button
           variant="default"

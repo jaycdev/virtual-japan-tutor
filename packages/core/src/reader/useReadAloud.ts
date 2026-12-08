@@ -127,8 +127,23 @@ export interface ReadAloudView {
   speed: ReadAloudSpeed;
   /** Applies at once to what is playing, and is saved on this device. */
   setSpeed(speed: ReadAloudSpeed): void;
-  /** Play one sentence once (the Reading Panel's replay). Does not change the selection. */
+  /**
+   * Play one sentence once (the Reading Panel's replay). When nothing is playing
+   * it plays just that sentence and does not change the selection. While
+   * whole-Story playback is active (loading, playing or paused) it restarts that
+   * sentence and the Story carries on from it, selecting it as playback does
+   * (the sentence already selected, when it comes from the Reading Panel).
+   */
   playSentence(index: number): void;
+  /**
+   * The bar's Repeat: restart the current sentence (or the Story Title) from the
+   * beginning and keep the mode, so the Story carries on afterwards. Between two
+   * sentences it repeats the one that just finished. Does nothing while loading,
+   * idle, in error or unavailable.
+   */
+  repeat(): void;
+  /** Whether `repeat` does anything now: playing (including the gap) or paused. */
+  canRepeat: boolean;
   /** Play the Story from the top: the title (when it has one), then every sentence. */
   playStory(): void;
   pause(): void;
@@ -235,6 +250,9 @@ function newClipStore() {
 
 const isActive = (status: HeldReadAloudState["status"]) =>
   status === "loading" || status === "playing" || status === "paused";
+
+/** Repeat restarts a clip that is playing (including the gap) or paused. */
+const canRepeatIn = (status: HeldReadAloudState["status"]) => status === "playing" || status === "paused";
 
 type Assignment = "loading" | "assigned" | "unassigned" | "unknown";
 
@@ -420,7 +438,16 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
     if (statusRef.current !== "unavailable") commit({ status: "idle" });
   }, [commit]);
 
-  const playSentence = (index: number) => void startAt(index, "sentence");
+  const playSentence = (index: number) => {
+    const storyActive = isActive(statusRef.current) && modeRef.current === "story";
+    void startAt(index, storyActive ? "story" : "sentence");
+  };
+
+  const repeat = () => {
+    if (!canRepeatIn(statusRef.current)) return;
+    // positionRef is the clip that is playing, paused, or just finished (the gap).
+    void startAt(positionRef.current, modeRef.current);
+  };
 
   const playStory = () => {
     const { story: current } = latest.current;
@@ -474,6 +501,7 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
   const next = () => step(1);
   const prev = () => step(-1);
 
+  const canRepeat = canRepeatIn(held.status);
   const busy = held.status === "loading" || held.status === "playing";
   const toggle = () => {
     if (statusRef.current === "loading" || statusRef.current === "playing") pause();
@@ -590,6 +618,8 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
     speed,
     setSpeed,
     playSentence,
+    repeat,
+    canRepeat,
     playStory,
     pause,
     resume,

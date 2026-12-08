@@ -6,10 +6,11 @@ import { Icon } from "../components/ui/icon";
 
 /**
  * The Read Aloud bar (GLOSSARY.md, issue #143): a slim strip at the bottom of
- * the reader. Play/pause reads the whole Story from the
- * top (the title, then each sentence); ‹ › move playback a sentence; the speed toggle cycles 0.75× / 1×
- * / 1.25×. A failed clip stops playback and says so here, with a Retry. With no
- * speech provider assigned the bar is not drawn at all.
+ * the reader. Play/pause reads the whole Story from the top (the title, then
+ * each sentence); ‹ › move playback a sentence; ↺ repeats the current one; the
+ * speed toggle cycles 0.75× / 1× / 1.25×. A failed clip stops playback and says
+ * so here, with a Retry. With no speech provider assigned the bar is not drawn
+ * at all.
  */
 export function ReadAloudBar({ readAloud }: { readAloud: ReadAloudView }) {
   const { tp } = useT();
@@ -34,6 +35,16 @@ export function ReadAloudBar({ readAloud }: { readAloud: ReadAloudView }) {
           style={styles.button}
         >
           <Icon name="skip-back" size="md" className="text-foreground" />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={tp("readAloud.replaySentence")}
+          accessibilityState={{ disabled: !readAloud.canRepeat }}
+          disabled={!readAloud.canRepeat}
+          onPress={readAloud.repeat}
+          style={[styles.button, !readAloud.canRepeat && styles.disabled]}
+        >
+          <Icon name="rotate-ccw" size="md" className="text-foreground" />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -100,6 +111,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  disabled: { opacity: 0.4 },
   status: { flex: 1, paddingHorizontal: 8 },
   error: { flexDirection: "row", alignItems: "center", gap: 10, paddingBottom: 6 },
   errorText: { flex: 1, flexShrink: 1 },

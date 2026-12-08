@@ -1110,6 +1110,11 @@ describe("Story reader: Read Aloud", () => {
   const played = () => FakeAudio.played.map((url) => blobText.get(url));
   const audio = () => FakeAudio.all.at(-1) as FakeAudio;
   const bar = () => screen.findByTestId("read-aloud-bar");
+  /** The Reading Panel's own replay button (the bar has a Repeat button with the same label). */
+  const panelReplay = () => {
+    const panel = screen.queryByTestId("reading-panel");
+    return panel ? within(panel).queryByRole("button", { name: "Replay this sentence" }) : null;
+  };
   const selectedSentence = (container: HTMLElement) =>
     container.querySelector('[data-sentence].bg-selected-sentence')?.getAttribute("data-sentence") ?? null;
 
@@ -1142,14 +1147,49 @@ describe("Story reader: Read Aloud", () => {
   it("replays the selected sentence from the Reading Panel, without moving the selection", async () => {
     const { container, requests } = await renderReader({ speech: true });
     await bar();
-    expect(screen.queryByRole("button", { name: "Replay this sentence" })).toBeNull();
+    expect(panelReplay()).toBeNull();
 
     fireEvent.click(container.querySelector('[data-sentence="1"]') as HTMLElement);
-    fireEvent.click(screen.getByRole("button", { name: "Replay this sentence" }));
+    fireEvent.click(panelReplay() as HTMLElement);
 
     await waitFor(() => expect(played()).toEqual(["1"]));
     expect(requestsTo(requests, "/stories/st-1/sentences/1/audio", "GET")).toHaveLength(1);
     expect(selectedSentence(container)).toBe("1");
+  });
+
+  it("has a Repeat button between previous and play, disabled until something plays", async () => {
+    await renderReader({ speech: true });
+    const region = within(await bar());
+    const names = region.getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+    expect(names.slice(0, 4)).toEqual(["Previous sentence", "Replay this sentence", "Play", "Next sentence"]);
+    expect((region.getByRole("button", { name: "Replay this sentence" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("Repeat restarts the playing clip and the Story carries on", async () => {
+    await renderReader({ speech: true });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+
+    const repeat = region.getByRole("button", { name: "Replay this sentence" }) as HTMLButtonElement;
+    await waitFor(() => expect(repeat.disabled).toBe(false));
+    fireEvent.click(repeat);
+    await waitFor(() => expect(played()).toEqual(["title", "title"]));
+
+    act(() => audio().end());
+    await waitFor(() => expect(played()).toEqual(["title", "title", "0"]));
+  });
+
+  it("disables Repeat when a clip fails and the bar shows the error", async () => {
+    await renderReader({
+      speech: true,
+      clip: { title: () => json(502, { code: "speech_rate_limited", message: "The speech provider is busy" }) },
+    });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    const alert = await region.findByRole("alert");
+    expect(within(alert).getByRole("button", { name: "Retry" })).toBeTruthy();
+    expect((region.getByRole("button", { name: "Replay this sentence" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("reads the whole Story from the title, selecting each sentence as it goes", async () => {
