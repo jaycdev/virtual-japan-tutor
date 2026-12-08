@@ -128,9 +128,11 @@ export interface ReadAloudView {
   /** Applies at once to what is playing, and is saved on this device. */
   setSpeed(speed: ReadAloudSpeed): void;
   /**
-   * Play one sentence once (the Reading Panel's replay). Does not change the
-   * selection. While whole-Story playback is active (playing, paused or loading)
-   * it restarts that sentence and the Story carries on from it, like `repeat`.
+   * Play one sentence once (the Reading Panel's replay). When nothing is playing
+   * it plays just that sentence and does not change the selection. While
+   * whole-Story playback is active (loading, playing or paused) it restarts that
+   * sentence and the Story carries on from it, selecting it as playback does
+   * (the sentence already selected, when it comes from the Reading Panel).
    */
   playSentence(index: number): void;
   /**
@@ -140,7 +142,7 @@ export interface ReadAloudView {
    * idle, in error or unavailable.
    */
   repeat(): void;
-  /** Whether `repeat` does anything now: while playing (including the gap) or paused. */
+  /** Whether `repeat` does anything now: playing (including the gap) or paused. */
   canRepeat: boolean;
   /** Play the Story from the top: the title (when it has one), then every sentence. */
   playStory(): void;
@@ -248,6 +250,9 @@ function newClipStore() {
 
 const isActive = (status: HeldReadAloudState["status"]) =>
   status === "loading" || status === "playing" || status === "paused";
+
+/** Repeat restarts a clip that is playing (including the gap) or paused. */
+const canRepeatIn = (status: HeldReadAloudState["status"]) => status === "playing" || status === "paused";
 
 type Assignment = "loading" | "assigned" | "unassigned" | "unknown";
 
@@ -439,7 +444,7 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
   };
 
   const repeat = () => {
-    if (statusRef.current !== "playing" && statusRef.current !== "paused") return;
+    if (!canRepeatIn(statusRef.current)) return;
     // positionRef is the clip that is playing, paused, or just finished (the gap).
     void startAt(positionRef.current, modeRef.current);
   };
@@ -496,7 +501,7 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
   const next = () => step(1);
   const prev = () => step(-1);
 
-  const canRepeat = held.status === "playing" || held.status === "paused";
+  const canRepeat = canRepeatIn(held.status);
   const busy = held.status === "loading" || held.status === "playing";
   const toggle = () => {
     if (statusRef.current === "loading" || statusRef.current === "playing") pause();

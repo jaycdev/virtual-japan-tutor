@@ -612,17 +612,34 @@ describe("useReadAloud: repeat", () => {
     expect(view().canRepeat).toBe(false);
   });
 
-  it("is not available after an error or when unavailable", async () => {
-    const failing = await mountReadAloud({ clipResponses: { "0": () => json(500, { code: "x", message: "boom" }) }, story: UNTITLED });
-    await act(async () => failing.view().playStory());
+  it("is not available after an error", async () => {
+    const { view, player } = await mountReadAloud({
+      clipResponses: { "0": () => json(500, { code: "x", message: "boom" }) },
+      story: UNTITLED,
+    });
+    await act(async () => view().playStory());
     await settle();
-    expect(failing.view().state.status).toBe("error");
-    expect(failing.view().canRepeat).toBe(false);
-    const before = failing.player.loaded.length;
-    await act(async () => failing.view().repeat());
+    expect(view().state.status).toBe("error");
+    expect(view().canRepeat).toBe(false);
+    await act(async () => view().repeat());
     await settle();
-    expect(failing.player.loaded.length).toBe(before);
-    expect(failing.view().state.status).toBe("error");
+    expect(player.loaded).toEqual([]);
+    expect(view().state.status).toBe("error");
+  });
+
+  it("is not available when no speech provider is assigned", async () => {
+    const { view, player } = await mountReadAloud({
+      clipResponses: { "0": () => json(409, { code: "speech_not_assigned", message: "no speech provider" }) },
+      story: UNTITLED,
+    });
+    await act(async () => view().playStory());
+    await settle();
+    expect(view().state).toEqual({ status: "unavailable" });
+    expect(view().canRepeat).toBe(false);
+    await act(async () => view().repeat());
+    await settle();
+    expect(player.loaded).toEqual([]);
+    expect(view().state).toEqual({ status: "unavailable" });
   });
 
   it("does nothing while idle", async () => {
@@ -739,13 +756,13 @@ describe("useReadAloud: replaying a sentence during Story playback", () => {
     const { view, player } = await mountReadAloud({ story: UNTITLED });
     await act(async () => view().playStory());
     await settle();
-    await act(async () => view().playSentence(2));
+    await act(async () => view().playSentence(1));
     await settle();
-    expect(view().state).toEqual({ status: "playing", mode: "story", index: 2 });
-    expect(player.loaded).toEqual(["0", "2"]);
+    expect(view().state).toEqual({ status: "playing", mode: "story", index: 1 });
+    expect(player.loaded).toEqual(["0", "1"]);
     await finishClip(player);
     await settle();
-    expect(view().state).toEqual({ status: "idle" });
+    expect(player.loaded).toEqual(["0", "1", "2"]);
   });
 
   it("keeps whole-Story mode while paused and plays the sentence", async () => {

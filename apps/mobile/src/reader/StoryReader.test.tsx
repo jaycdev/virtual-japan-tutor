@@ -1506,6 +1506,18 @@ describe("Story reader: Read Aloud (mobile)", () => {
     await waitFor(() => expect(played()).toEqual(["title", "title", "0"]));
   });
 
+  it("disables Repeat when a clip fails and the bar shows the error", async () => {
+    await open({
+      speech: true,
+      clip: { title: () => json(502, { code: "speech_rate_limited", message: "The speech provider is busy" }) },
+    });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    const alert = await region.findByRole("alert");
+    expect(within(alert).getByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(region.getByRole("button", { name: "Replay this sentence" }).getAttribute("aria-disabled")).toBe("true");
+  });
+
   it("reads the whole Story from the title, selecting each sentence as it goes", async () => {
     await open({ speech: true });
     const region = within(await bar());
