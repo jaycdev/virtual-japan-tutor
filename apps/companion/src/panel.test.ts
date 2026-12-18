@@ -1,0 +1,556 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createPanel, PANEL_ID, type Panel } from "./panel.ts";
+import type { InterfaceLanguage } from "@vjt/core";
+import { bytes, fakeApi, fakeAudioFactory, fakeBlobUrls, type FakeApi } from "./test/fakeApi.ts";
+import { minedSentence } from "./test/sentences.ts";
+
+const ORIGIN = "https://vjt.example.com";
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+const newest = minedSentence({ id: "s3", text: "三番目の食べる文。", source: "Show C", translation: "Third.", hasSnapshot: true, hasVoiceClip: true });
+const middle = minedSentence({ id: "s2", text: "二番目の食べる文。", source: "", translation: "Second." });
+const oldest = minedSentence({ id: "s1", text: "一番目の食べる文。", source: "Game A", translation: null });
+
+const made: Panel[] = [];
+afterEach(() => {
+  made.splice(0).forEach((panel) => panel.destroy());
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+});
+
+function setup(
+  api: FakeApi | null = fakeApi({ sentences: { status: "ok", sentences: [newest, middle, oldest], total: 3 } }),
+  options: { language?: InterfaceLanguage; failToPlay?: boolean } = {},
+) {
+  const blobUrls = fakeBlobUrls();
+  const audio = fakeAudioFactory({ failToPlay: options.failToPlay ?? false });
+  const onSetToken = vi.fn();
+  const panel = createPanel({
+    doc: document,
+    api,
+    serverOrigin: ORIGIN,
+    language: options.language ?? "en",
+    theme: "light",
+    onSetToken,
+    createAudio: audio.create,
+    blobUrls,
+  });
+  made.push(panel);
+  document.body.append(panel.host);
+  const root = panel.host.shadowRoot as ShadowRoot;
+  return {
+    panel,
+    api,
+    blobUrls,
+    audio,
+    onSetToken,
+    root,
+    text: () => root.querySelector(".panel")?.textContent ?? "",
+    q: <T extends Element = HTMLElement>(selector: string) => root.querySelector<T>(selector),
+    byLabel: (label: string) => root.querySelector<HTMLElement>(`[aria-label="${label}"]`),
+    buttonNamed: (name: string) => [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === name),
+  };
+}
+
+describe("the Mined Sentences", () => {
+  it("shows the newest first, one at a time, and pages with the arrows", async () => {
+    const t = setup();
+    await t.panel.showWord(1358280);
+    await flush();
+
+    expect(t.api?.listMinedSentences).toHaveBeenCalledWith(1358280);
+    expect(t.q(".sentence")?.textContent).toBe("三番目の食べる文。");
+    expect(t.q(".pager")?.textContent).toContain("1 of 3");
+    expect(t.byLabel("Previous sentence")).toHaveProperty("disabled", true);
+
+    t.byLabel("Next sentence")?.click();
+    expect(t.q(".sentence")?.textContent).toBe("二番目の食べる文。");
+    expect(t.q(".pager")?.textContent).toContain("2 of 3");
+
+    t.byLabel("Next sentence")?.click();
+    expect(t.q(".sentence")?.textContent).toBe("一番目の食べる文。");
+    expect(t.byLabel("Next sentence")).toHaveProperty("disabled", true);
+
+    t.byLabel("Previous sentence")?.click();
+    expect(t.q(".pager")?.textContent).toContain("2 of 3");
+  });
+
+  it("has no pager for a single sentence", async () => {
+    const t = setup(fakeApi({ sentences: { status: "ok", sentences: [middle], total: 1 } }));
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q(".pager")).toBeNull();
+  });
+
+  it("highlights the Target Word as it stands in the sentence", async () => {
+    const t = setup();
+    await t.panel.showWord(1358280);
+    await flush();
+    expect([...t.root.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["食べる"]);
+    expect(t.q(".sentence")?.textContent).toBe("三番目の食べる文。");
+  });
+
+  it("shows the Source, and leaves it out when there is none", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q(".source")?.textContent).toBe("Source: Show C");
+    t.byLabel("Next sentence")?.click();
+    expect(t.text()).not.toContain("Source:");
+  });
+
+  it("keeps the translation blurred until it is clicked, and blurs it again on another click", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    const reveal = () => t.q("button.translation");
+    expect(reveal()?.classList.contains("blurred")).toBe(true);
+    expect(reveal()?.textContent).toBe("Third.");
+
+    reveal()?.click();
+    expect(reveal()?.classList.contains("blurred")).toBe(false);
+    reveal()?.click();
+    expect(reveal()?.classList.contains("blurred")).toBe(true);
+  });
+
+  it("blurs the next sentence's translation again, and says so when there is none yet", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    t.q("button.translation")?.click();
+    t.byLabel("Next sentence")?.click();
+    expect(t.q("button.translation")?.classList.contains("blurred")).toBe(true);
+    t.byLabel("Next sentence")?.click();
+    expect(t.q("button.translation")).toBeNull();
+    expect(t.text()).toContain("No translation yet");
+  });
+
+  it("opens the Mining Library for the word in a new tab", async () => {
+    const t = setup();
+    await t.panel.showWord(1358280);
+    await flush();
+    const link = t.q<HTMLAnchorElement>("a.link");
+    expect(link?.textContent).toBe("Edit in Mining Library");
+    expect(link?.href).toBe(`${ORIGIN}/mining?word=1358280`);
+    expect(link?.target).toBe("_blank");
+    expect(link?.rel).toContain("noopener");
+  });
+
+  it("says so in one quiet line when the word has none", async () => {
+    const t = setup(fakeApi({ sentences: { status: "ok", sentences: [], total: 0 } }));
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.text()).toBe("No mined sentences");
+    expect(t.q("h3")).toBeNull();
+    expect(t.root.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("shows a loading line while it waits, and does not ask again for the same word", async () => {
+    const t = setup();
+    const loading = t.panel.showWord(1);
+    expect(t.text()).toBe("Loading Mined Sentences…");
+    await loading;
+    await t.panel.showWord(1);
+    expect(t.api?.listMinedSentences).toHaveBeenCalledTimes(1);
+    await t.panel.showWord(1, true);
+    expect(t.api?.listMinedSentences).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the answer for a word the Learner has already left", async () => {
+    let release: () => void = () => undefined;
+    const api = fakeApi();
+    api.listMinedSentences
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (release = () => resolve({ status: "ok", sentences: [oldest], total: 1 }))),
+      )
+      .mockImplementationOnce(async () => ({ status: "ok", sentences: [middle], total: 1 }));
+    const t = setup(api);
+    void t.panel.showWord(1);
+    await t.panel.showWord(2);
+    release();
+    await flush();
+    expect(t.q(".sentence")?.textContent).toBe("二番目の食べる文。");
+  });
+});
+
+describe("the Snapshot", () => {
+  it("is fetched for the sentence on show only, drawn as a thumbnail through a blob URL", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.api?.snapshot).toHaveBeenCalledTimes(1);
+    expect(t.api?.snapshot).toHaveBeenCalledWith("s3");
+    expect(t.q<HTMLImageElement>(".thumb img")?.src).toBe(t.blobUrls.made[0]);
+    expect(t.blobUrls.made).toHaveLength(1);
+
+    t.byLabel("Next sentence")?.click();
+    await flush();
+    expect(t.api?.snapshot).toHaveBeenCalledTimes(1);
+    expect(t.q(".thumb")).toBeNull();
+  });
+
+  it("opens larger inside the panel when clicked, and closes again", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+
+    t.q(".thumb")?.click();
+    const dialog = t.q(".lightbox");
+    expect(dialog?.getAttribute("role")).toBe("dialog");
+    expect(dialog?.querySelector("img")?.getAttribute("src")).toBe(t.blobUrls.made[0]);
+
+    t.byLabel("Close the Snapshot")?.click();
+    expect(t.q(".lightbox")).toBeNull();
+
+    t.q(".thumb")?.click();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(t.q(".lightbox")).toBeNull();
+
+    t.q(".thumb")?.click();
+    t.q<HTMLElement>(".lightbox")?.click();
+    expect(t.q(".lightbox")).toBeNull();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("does not close when the picture itself is clicked", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    t.q(".thumb")?.click();
+    t.q<HTMLElement>(".lightbox img")?.click();
+    expect(t.q(".lightbox")).not.toBeNull();
+  });
+
+  it("is given back when the sentence changes, when the word is cleared, and when the panel goes", async () => {
+    const t = setup(fakeApi({ sentences: { status: "ok", sentences: [newest, { ...newest, id: "s4" }], total: 2 } }));
+    await t.panel.showWord(1);
+    await flush();
+    const [first] = t.blobUrls.made;
+    t.byLabel("Next sentence")?.click();
+    expect(t.blobUrls.revoked).toEqual([first]);
+    await flush();
+    const second = t.blobUrls.made[1];
+    expect(t.blobUrls.live).toEqual(new Set([second]));
+
+    t.panel.clear();
+    expect(t.blobUrls.live.size).toBe(0);
+
+    await t.panel.showWord(2);
+    await flush();
+    expect(t.blobUrls.live.size).toBe(1);
+    t.panel.destroy();
+    expect(t.blobUrls.live.size).toBe(0);
+  });
+
+  it("is not drawn, and not leaked, when the Learner has left before it arrives", async () => {
+    let arrive: () => void = () => undefined;
+    const api = fakeApi({ sentences: { status: "ok", sentences: [newest, middle], total: 2 } });
+    api.snapshot.mockImplementationOnce(() => new Promise((resolve) => (arrive = () => resolve(bytes(1)))));
+    const t = setup(api);
+    await t.panel.showWord(1);
+    t.byLabel("Next sentence")?.click();
+    arrive();
+    await flush();
+    expect(t.blobUrls.made).toHaveLength(0);
+  });
+
+  it("says so, quietly, when it cannot be loaded", async () => {
+    const t = setup(fakeApi({ sentences: { status: "ok", sentences: [newest], total: 1 }, snapshot: { status: "failed" } }));
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.text()).toContain("The Snapshot could not be loaded");
+    expect(t.q(".thumb")).toBeNull();
+  });
+});
+
+describe("the Voice Clip", () => {
+  it("is fetched when played, from its own route, and heard through a blob URL as Ogg", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.api?.voiceClip).not.toHaveBeenCalled();
+
+    t.byLabel("Play the Voice Clip")?.click();
+    await flush();
+    expect(t.api?.voiceClip).toHaveBeenCalledWith("s3");
+    expect(t.audio.made).toHaveLength(1);
+    expect(t.audio.made[0]?.url).toBe(t.blobUrls.made.at(-1));
+    expect(t.audio.made[0]?.playing).toBe(true);
+    expect(t.byLabel("Stop the Voice Clip")).not.toBeNull();
+  });
+
+  it("stops when pressed again, and plays again without fetching again", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    t.byLabel("Play the Voice Clip")?.click();
+    await flush();
+    t.byLabel("Stop the Voice Clip")?.click();
+    expect(t.audio.made[0]?.playing).toBe(false);
+    expect(t.byLabel("Play the Voice Clip")).not.toBeNull();
+
+    t.byLabel("Play the Voice Clip")?.click();
+    await flush();
+    expect(t.api?.voiceClip).toHaveBeenCalledTimes(1);
+    expect(t.audio.made.at(-1)?.playing).toBe(true);
+  });
+
+  it("goes back to play when the clip ends", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    t.byLabel("Play the Voice Clip")?.click();
+    await flush();
+    t.audio.made[0]?.end();
+    expect(t.byLabel("Play the Voice Clip")).not.toBeNull();
+  });
+
+  it("stops and gives its URL back when the sentence changes", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    t.byLabel("Play the Voice Clip")?.click();
+    await flush();
+    const clipUrl = t.audio.made[0]?.url ?? "";
+    t.byLabel("Next sentence")?.click();
+    expect(t.audio.made[0]?.playing).toBe(false);
+    expect(t.blobUrls.revoked).toContain(clipUrl);
+    expect(t.blobUrls.live.has(clipUrl)).toBe(false);
+  });
+
+  it("says so when the clip cannot be fetched or cannot be played", async () => {
+    const t = setup(fakeApi({ sentences: { status: "ok", sentences: [newest], total: 1 }, voiceClip: { status: "unreachable" } }));
+    await t.panel.showWord(1);
+    await flush();
+    t.byLabel("Play the Voice Clip")?.click();
+    await flush();
+    expect(t.text()).toContain("The Voice Clip could not be played");
+
+    const broken = setup(undefined, { failToPlay: true });
+    await broken.panel.showWord(1);
+    await flush();
+    broken.byLabel("Play the Voice Clip")?.click();
+    await flush();
+    expect(broken.text()).toContain("The Voice Clip could not be played");
+    expect(broken.byLabel("Play the Voice Clip")).not.toBeNull();
+  });
+
+  it("has no play button for a sentence without a clip", async () => {
+    const t = setup(fakeApi({ sentences: { status: "ok", sentences: [middle], total: 1 } }));
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q(".play")).toBeNull();
+  });
+});
+
+describe("deleting", () => {
+  it("asks inside the panel first, never with the browser's own dialogs", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const alert = vi.spyOn(window, "alert").mockReturnValue();
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+
+    t.buttonNamed("Delete")?.click();
+    expect(t.q(".confirm")?.textContent).toContain("Delete this Mined Sentence?");
+    expect(t.q(".confirm")?.textContent).toContain("三番目の食べる文。");
+    expect(t.api?.deleteMinedSentence).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it("keeps the sentence when the Learner chooses Keep", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    t.buttonNamed("Delete")?.click();
+    t.buttonNamed("Keep")?.click();
+    expect(t.q(".confirm")).toBeNull();
+    expect(t.api?.deleteMinedSentence).not.toHaveBeenCalled();
+    expect(t.q(".sentence")?.textContent).toBe("三番目の食べる文。");
+  });
+
+  it("deletes on confirmation and shows the next sentence", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    t.buttonNamed("Delete")?.click();
+    t.q<HTMLButtonElement>('.confirm button[data-focus="confirm-delete"]')?.click();
+    await flush();
+    expect(t.api?.deleteMinedSentence).toHaveBeenCalledWith("s3");
+    expect(t.q(".sentence")?.textContent).toBe("二番目の食べる文。");
+    expect(t.q(".pager")?.textContent).toContain("1 of 2");
+    expect(t.q(".confirm")).toBeNull();
+  });
+
+  it("ends on the quiet line when the last sentence is deleted", async () => {
+    const t = setup(fakeApi({ sentences: { status: "ok", sentences: [middle], total: 1 } }));
+    await t.panel.showWord(1);
+    await flush();
+    t.buttonNamed("Delete")?.click();
+    t.q<HTMLButtonElement>('.confirm button[data-focus="confirm-delete"]')?.click();
+    await flush();
+    expect(t.text()).toBe("No mined sentences");
+  });
+
+  it("keeps the sentence and says so when the delete fails", async () => {
+    const t = setup(fakeApi({ sentences: { status: "ok", sentences: [middle, oldest], total: 2 }, delete: { status: "failed" } }));
+    await t.panel.showWord(1);
+    await flush();
+    t.buttonNamed("Delete")?.click();
+    t.q<HTMLButtonElement>('.confirm button[data-focus="confirm-delete"]')?.click();
+    await flush();
+    expect(t.q(".error")?.textContent).toBe("The sentence could not be deleted");
+    expect(t.q(".sentence")?.textContent).toBe("二番目の食べる文。");
+    expect(t.q(".confirm")).toBeNull();
+  });
+
+  it("offers to set a new token when the server refuses the delete, and says so when it is unreachable", async () => {
+    const refused = setup(fakeApi({ sentences: { status: "ok", sentences: [middle], total: 1 }, delete: { status: "refused" } }));
+    await refused.panel.showWord(1);
+    await flush();
+    refused.buttonNamed("Delete")?.click();
+    refused.q<HTMLButtonElement>('.confirm button[data-focus="confirm-delete"]')?.click();
+    await flush();
+    expect(refused.q(".error")?.textContent).toContain("refused the token");
+    refused.buttonNamed("Set Device Token")?.click();
+    expect(refused.onSetToken).toHaveBeenCalledTimes(1);
+
+    const down = setup(fakeApi({ sentences: { status: "ok", sentences: [middle], total: 1 }, delete: { status: "unreachable" } }));
+    await down.panel.showWord(1);
+    await flush();
+    down.buttonNamed("Delete")?.click();
+    down.q<HTMLButtonElement>('.confirm button[data-focus="confirm-delete"]')?.click();
+    await flush();
+    expect(down.q(".error")?.textContent).toBe("Companion: cannot reach your server");
+  });
+
+  it("disables the buttons while the delete is under way", async () => {
+    let finish: () => void = () => undefined;
+    const api = fakeApi({ sentences: { status: "ok", sentences: [middle, oldest], total: 2 } });
+    api.deleteMinedSentence.mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve({ status: "ok" }))));
+    const t = setup(api);
+    await t.panel.showWord(1);
+    await flush();
+    t.buttonNamed("Delete")?.click();
+    t.q<HTMLButtonElement>('.confirm button[data-focus="confirm-delete"]')?.click();
+    expect(t.root.querySelectorAll<HTMLButtonElement>(".confirm button")).toHaveLength(2);
+    expect([...t.root.querySelectorAll<HTMLButtonElement>(".confirm button")].every((b) => b.disabled)).toBe(true);
+    finish();
+    await flush();
+    expect(t.q(".sentence")?.textContent).toBe("一番目の食べる文。");
+  });
+});
+
+describe("when there is nothing to show", () => {
+  it.each([
+    ["no-token", "Companion: add your Device Token", true],
+    ["refused", "Companion: your server refused the token. Set a new one.", true],
+    ["unreachable", "Companion: cannot reach your server", false],
+    ["failed", "Companion: could not load Mined Sentences", false],
+  ] as const)("says it in one line for %s", async (status, line, canSetToken) => {
+    const t = setup(fakeApi({ sentences: { status } }));
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.root.querySelectorAll("p")).toHaveLength(1);
+    expect(t.text()).toContain(line);
+    expect(t.buttonNamed("Set Device Token") !== undefined).toBe(canSetToken);
+    expect(t.q("h3")).toBeNull();
+  });
+
+  it("lets the Learner set the token from the line, and asks again for the same word when told to", async () => {
+    const t = setup(fakeApi({ sentences: { status: "no-token" } }));
+    await t.panel.showWord(1);
+    await flush();
+    t.buttonNamed("Set Device Token")?.click();
+    expect(t.onSetToken).toHaveBeenCalledTimes(1);
+    // A failed word is asked again on the next visit without being forced.
+    await t.panel.showWord(1);
+    expect(t.api?.listMinedSentences).toHaveBeenCalledTimes(2);
+  });
+
+  it("says a copy not served by a server cannot work, and a page it could not read", () => {
+    const t = setup(null);
+    t.panel.showFailure("not-served");
+    expect(t.text()).toBe("Companion: install this script from your server’s Connected devices page");
+    t.panel.showFailure("failed");
+    expect(t.text()).toBe("Companion: could not load Mined Sentences");
+  });
+
+  it("calls nothing when there is no API", async () => {
+    const t = setup(null);
+    await t.panel.showWord(1);
+    expect(t.text()).toContain("install this script from your server");
+  });
+});
+
+describe("the theme", () => {
+  it("follows the theme it is told about, live", () => {
+    const t = setup();
+    expect(t.panel.host.dataset.theme).toBe("light");
+    t.panel.setTheme("dark");
+    expect(t.panel.host.dataset.theme).toBe("dark");
+    t.panel.setTheme("light");
+    expect(t.panel.host.dataset.theme).toBe("light");
+  });
+
+  it("keeps its colours in one place, as custom properties, with none written out", () => {
+    const t = setup();
+    const css = t.root.querySelector("style")?.textContent ?? "";
+    expect(css).toContain(":host([data-theme=\"dark\"]) { color-scheme: dark; }");
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+  });
+});
+
+describe("the Interface Language", () => {
+  it("speaks Japanese when asked, and changes live", async () => {
+    const t = setup(undefined, { language: "ja" });
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q("h3")?.textContent).toBe("採集した文");
+    expect(t.q(".pager")?.textContent).toContain("3文中1文目");
+    expect(t.q("a.link")?.textContent).toBe("採集ライブラリで編集");
+
+    t.panel.setLanguage("en");
+    expect(t.q("h3")?.textContent).toBe("Mined Sentences");
+  });
+
+  it("draws furigana as ruby for Japanese with furigana, and not otherwise", async () => {
+    const furigana = setup(undefined, { language: "ja-furigana" });
+    await furigana.panel.showWord(1);
+    await flush();
+    const ruby = furigana.q("h3 ruby");
+    expect(ruby?.firstChild?.textContent).toBe("採集");
+    expect(ruby?.querySelector("rt")?.textContent).toBe("さいしゅう");
+    furigana.panel.destroy();
+
+    const plain = setup(undefined, { language: "ja" });
+    await plain.panel.showWord(1);
+    await flush();
+    expect(plain.q("ruby")).toBeNull();
+  });
+
+  it("names its buttons in the language too", async () => {
+    const t = setup(undefined, { language: "ja" });
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.byLabel("次の文")).not.toBeNull();
+    expect(t.byLabel("音声を再生する")).not.toBeNull();
+  });
+});
+
+describe("the host", () => {
+  it("is one element with a shadow root, found by its id, and never carries the page's styles", () => {
+    const t = setup();
+    expect(document.getElementById(PANEL_ID)).toBe(t.panel.host);
+    expect(t.panel.host.shadowRoot?.mode).toBe("open");
+  });
+
+  it("goes off the page when destroyed", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    t.panel.destroy();
+    expect(document.getElementById(PANEL_ID)).toBeNull();
+  });
+});

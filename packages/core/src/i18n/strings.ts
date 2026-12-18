@@ -1713,7 +1713,28 @@ export const strings = {
     en: "Paste the Device Token you made in Settings > Connected devices.",
     ja: "設定《せってい》の「接続済《せつぞくず》みデバイス」で作《つく》ったデバイストークンを貼《は》り付《つ》けてください。",
   },
-  "companion.minedCount": { en: "Mined Sentences: {count}", ja: "採集《さいしゅう》した文《ぶん》：{count}" },
+  "companion.noMined": { en: "No mined sentences", ja: "採集《さいしゅう》した文《ぶん》はありません" },
+  "companion.loading": { en: "Loading Mined Sentences…", ja: "採集《さいしゅう》した文《ぶん》を読《よ》み込《こ》んでいます…" },
+  "companion.prevSentence": { en: "Previous sentence", ja: "前《まえ》の文《ぶん》" },
+  "companion.nextSentence": { en: "Next sentence", ja: "次《つぎ》の文《ぶん》" },
+  "companion.pageOf": { en: "{n} of {total}", ja: "{total}文《ぶん》中《ちゅう》{n}文目《ぶんめ》" },
+  "companion.editInLibrary": {
+    en: "Edit in Mining Library",
+    ja: "採集《さいしゅう》ライブラリで編集《へんしゅう》",
+  },
+  "companion.deleteFailed": {
+    en: "The sentence could not be deleted",
+    ja: "文《ぶん》を削除《さくじょ》できませんでした",
+  },
+  "companion.menuLanguage": { en: "Interface Language: {language}", ja: "表示言語《ひょうじげんご》：{language}" },
+  "companion.menuShowBefore": {
+    en: "Reviews: show the panel before answering",
+    ja: "復習《ふくしゅう》：答《こた》える前《まえ》にパネルを表示《ひょうじ》する",
+  },
+  "companion.menuShowAfter": {
+    en: "Reviews: show the panel only after answering",
+    ja: "復習《ふくしゅう》：答《こた》えた後《あと》だけパネルを表示《ひょうじ》する",
+  },
   "companion.needsToken": {
     en: "Companion: add your Device Token",
     ja: "コンパニオン：デバイストークンを追加《ついか》してください",

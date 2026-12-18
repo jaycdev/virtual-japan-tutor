@@ -1,0 +1,64 @@
+{
+  "reviews": [
+    {
+      "_id": "Vocabulary/37438",
+      "_key": "37438",
+      "id": "1358280",
+      "allForms": [
+        { "text": "食べる", "main": true },
+        { "text": "喰べる", "main": false }
+      ],
+      "allKana": ["たべる"],
+      "allKanji": ["食べる", "喰べる"],
+      "currentForm": { "_id": "VocabularyForms/37438-0", "form": "食べる" }
+    },
+    {
+      "_id": "Vocabulary/37438",
+      "_key": "37438",
+      "id": "1358280",
+      "allForms": [
+        { "text": "食べる", "main": true },
+        { "text": "喰べる", "main": false }
+      ],
+      "allKana": ["たべる"],
+      "allKanji": ["食べる", "喰べる"],
+      "currentForm": { "_id": "VocabularyForms/37438-0", "form": "食べる" }
+    },
+    {
+      "_id": "Vocabulary/1001",
+      "_key": "1001",
+      "id": "1000001",
+      "allForms": [{ "text": "橋", "main": true }],
+      "allKana": ["はし"],
+      "allKanji": ["橋"],
+      "currentForm": { "_id": "VocabularyForms/1001-0", "form": "橋" }
+    },
+    {
+      "_id": "Vocabulary/1002",
+      "_key": "1002",
+      "id": "1000002",
+      "allForms": [{ "text": "箸", "main": true }],
+      "allKana": ["はし"],
+      "allKanji": ["箸"],
+      "currentForm": { "_id": "VocabularyForms/1002-0", "form": "箸" }
+    },
+    {
+      "_id": "Vocabulary/1003",
+      "_key": "1003",
+      "id": "1000003",
+      "allForms": [{ "text": "ありがとう", "main": true }],
+      "allKana": ["ありがとう"],
+      "allKanji": [],
+      "currentForm": { "_id": "VocabularyForms/1003-0", "form": "ありがとう" }
+    },
+    {
+      "_id": "Kanji/21",
+      "_key": "21",
+      "id": "99",
+      "allForms": [],
+      "allKana": [],
+      "allKanji": ["食"],
+      "currentForm": { "_id": "KanjiForms/21-0", "form": "食" }
+    }
+  ]
+}
