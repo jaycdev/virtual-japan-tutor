@@ -17,7 +17,16 @@ export interface Settings {
   hotkeys: Hotkeys;
   /** The output device whose sound is recorded, by its Windows id; empty is the default device. */
   audioDevice: string;
+  /**
+   * The Source the Learner chose for a program, by its lowercase process name: the Source's
+   * default the next time a capture comes from that program. Only `remember_source` and
+   * `forget_source` change it.
+   */
+  rememberedSources: Record<string, string>;
 }
+
+/** What the settings window saves: everything but the Sources the picker remembers. */
+export type SettingsInput = Omit<Settings, "rememberedSources">;
 
 /** Why a hotkey is not registered, per hotkey; `null` means it is. */
 export interface HotkeyStatus {

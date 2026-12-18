@@ -234,6 +234,13 @@ export type {
 } from "./mining/useMiningLibrary.ts";
 export { TOKENIZE_DEBOUNCE_MS, useMiningTokens } from "./mining/useMiningTokens.ts";
 export type { MiningTokensState } from "./mining/useMiningTokens.ts";
+export {
+  MAX_SENTENCE_LENGTH,
+  MAX_SOURCE_LENGTH,
+  buildSentenceForm,
+  sentenceLength,
+} from "./mining/sentenceForm.ts";
+export type { SentenceFormInput } from "./mining/sentenceForm.ts";
 export { MAX_TARGET_WORDS, canPick, isPicked, sameTarget, targetFor, togglePick, withoutTarget } from "./mining/targets.ts";
 // Connected devices (issue #151, ADR 0021): the Device Token list, the one-time
 // secret of a token just made, and the words for what a token can do.

@@ -1948,6 +1948,79 @@ export const strings = {
     en: "The clip could not be prepared: {message}",
     ja: "クリップを準備《じゅんび》できませんでした：{message}",
   },
+  // The picker: Target Words, Source and saving (issue #152).
+  "scanner.pickerTextTooLong": {
+    en: "This sentence has {count} characters, and a Mined Sentence can have at most {max}. Shorten it to pick words and save.",
+    ja: "この文《ぶん》は{count}文字《もじ》あります。採集《さいしゅう》できるのは{max}文字《もじ》までです。語《ご》を選《えら》んで保存《ほぞん》するには、短《みじか》くしてください。",
+  },
+  "scanner.pickerWordsIdle": {
+    en: "The words of the sentence appear here once it has text.",
+    ja: "文《ぶん》を入力《にゅうりょく》すると、ここに語《ご》が表示《ひょうじ》されます。",
+  },
+  "scanner.pickerNeedWord": {
+    en: "Pick at least one Target Word to save.",
+    ja: "保存《ほぞん》するには、対象語《たいしょうご》を1つ以上《いじょう》選《えら》んでください。",
+  },
+  "scanner.pickerSourceHint": {
+    en: "Starts as the window's title. Change it and the Scanner remembers it for this program.",
+    ja: "最初《さいしょ》はウィンドウのタイトルです。変更《へんこう》すると、このプログラムの出典《しゅってん》として記憶《きおく》されます。",
+  },
+  "scanner.pickerSourceRemembered": {
+    en: "Remembered for {program}. It is the Source each time you capture from this program.",
+    ja: "{program}の出典《しゅってん》として記憶《きおく》しています。このプログラムから取《と》り込《こ》むたびに使《つか》います。",
+  },
+  "scanner.pickerSourceWillRemember": {
+    en: "Saving remembers this Source for {program}.",
+    ja: "保存《ほぞん》すると、この出典《しゅってん》を{program}用《よう》に記憶《きおく》します。",
+  },
+  "scanner.pickerSourceForget": { en: "Forget it", ja: "記憶《きおく》を消《け》す" },
+  "scanner.pickerSourceForgetAria": {
+    en: "Forget the Source remembered for {program}",
+    ja: "{program}の出典《しゅってん》の記憶《きおく》を消《け》す",
+  },
+  "scanner.pickerSaveHint": {
+    en: "Ctrl+Enter saves. Esc closes.",
+    ja: "Ctrl+Enterで保存《ほぞん》、Escで閉《と》じます。",
+  },
+  "scanner.pickerSaveWaitClip": {
+    en: "Waiting for the Voice Clip…",
+    ja: "音声《おんせい》の準備《じゅんび》を待《ま》っています…",
+  },
+  "scanner.pickerSaveVoiceFailed": {
+    en: "Fix the Voice Clip above, or choose \"No audio\", to save.",
+    ja: "保存《ほぞん》するには、上《うえ》の音声《おんせい》を直《なお》すか、「音声《おんせい》なし」を選《えら》んでください。",
+  },
+  "scanner.pickerSaved": { en: "Saved: {sentence}", ja: "保存《ほぞん》しました：{sentence}" },
+  "scanner.pickerMerged": { en: "Merged into: {sentence}", ja: "統合《とうごう》しました：{sentence}" },
+  "scanner.pickerSaveFailed": {
+    en: "The sentence could not be saved: {message}",
+    ja: "文《ぶん》を保存《ほぞん》できませんでした：{message}",
+  },
+  "scanner.pickerSaveNeedsSetup": {
+    en: "Set the server address and the Device Token in the settings, then save again.",
+    ja: "設定《せってい》でサーバーのアドレスとデバイストークンを入力《にゅうりょく》してから、もう一度《いちど》保存《ほぞん》してください。",
+  },
+  "scanner.pickerSaveUnauthorized": {
+    en: "The server did not accept the Device Token. Check it in the settings, then save again.",
+    ja: "サーバーがデバイストークンを受《う》け付《つ》けませんでした。設定《せってい》で確《たし》かめてから、もう一度《いちど》保存《ほぞん》してください。",
+  },
+  "scanner.pickerSaveUnreachable": {
+    en: "Cannot reach the server, so nothing was saved. Check the address in the settings and that the server is running, then save again.",
+    ja: "サーバーに接続《せつぞく》できないため、保存《ほぞん》されていません。設定《せってい》のアドレスと、サーバーが動《うご》いているかを確《たし》かめてから、もう一度《いちど》保存《ほぞん》してください。",
+  },
+  "scanner.pickerDuplicateTargets": { en: "Its Target Words: {words}", ja: "対象語《たいしょうご》：{words}" },
+  "scanner.pickerMergeSnapshotQuestion": {
+    en: "Both have a Snapshot. Which one should the sentence keep?",
+    ja: "どちらにもスクリーンショットがあります。どちらを残《のこ》しますか？",
+  },
+  "scanner.pickerKeepSnapshot": { en: "Keep the existing Snapshot", ja: "いまのスクリーンショットを残《のこ》す" },
+  "scanner.pickerUseNewSnapshot": { en: "Use the new Snapshot", ja: "新《あたら》しいスクリーンショットにする" },
+  "scanner.pickerMergeVoiceQuestion": {
+    en: "Both have a Voice Clip. Which one should the sentence keep?",
+    ja: "どちらにも音声《おんせい》があります。どちらを残《のこ》しますか？",
+  },
+  "scanner.pickerKeepVoice": { en: "Keep the existing Voice Clip", ja: "いまの音声《おんせい》を残《のこ》す" },
+  "scanner.pickerUseNewVoice": { en: "Use the new Voice Clip", ja: "新《あたら》しい音声《おんせい》にする" },
 } as const satisfies Record<string, { en: string; ja: string }>;
 
 /** Every table entry key — the type-checked union `keyof typeof strings`. */

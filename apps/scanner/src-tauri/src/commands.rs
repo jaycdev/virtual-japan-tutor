@@ -10,7 +10,7 @@ use crate::audio::{self, AudioDevice, AudioStatus, DeviceChoice};
 use crate::flow::CaptureFailure;
 use crate::geometry::{CssBox, CssSize};
 use crate::http::{self, ApiError, ApiRequest};
-use crate::settings::{self, Settings, SettingsIssue};
+use crate::settings::{self, Settings, SettingsIssue, SourceMemoryError};
 use crate::state::{AppState, CaptureInfo, HotkeyStatus};
 use crate::tray::{TrayLabels, TrayMenu};
 use crate::{hotkeys, overlay};
@@ -68,7 +68,11 @@ pub fn save_settings(
     settings: Settings,
     token: TokenChange,
 ) -> Result<SettingsView, SaveError> {
-    let new = settings::validate(&settings).map_err(SaveError::Invalid)?;
+    // The remembered Sources are the picker's: whatever the settings window holds of them is
+    // only as fresh as when it opened, so keep the ones saved now.
+    let new = settings::validate(&settings)
+        .map_err(SaveError::Invalid)?
+        .keeping_sources_of(&state.settings.lock().unwrap());
 
     // Hotkeys first: they are the part that can be refused by another program, and the only
     // part that needs undoing. Re-registering an unchanged pair is skipped.
@@ -110,6 +114,45 @@ pub fn save_settings(
     let view = settings_view(&state);
     let _ = app.emit(EVENT_SETTINGS_CHANGED, view.clone());
     Ok(view)
+}
+
+/// Saves the settings with one change to the remembered Sources, then tells every window.
+fn change_remembered_sources(
+    app: &AppHandle<Wry>,
+    state: &AppState,
+    change: impl FnOnce(&mut Settings) -> Result<(), SourceMemoryError>,
+) -> Result<SettingsView, String> {
+    let mut next = state.settings.lock().unwrap().clone();
+    change(&mut next).map_err(|e| e.to_string())?;
+    state
+        .settings_file
+        .save(&next)
+        .map_err(|e| format!("the settings could not be saved: {e}"))?;
+    *state.settings.lock().unwrap() = next;
+    let view = settings_view(state);
+    let _ = app.emit(EVENT_SETTINGS_CHANGED, view.clone());
+    Ok(view)
+}
+
+/// Remembers the Source the Learner chose for a program, as that program's default next time.
+#[tauri::command]
+pub fn remember_source(
+    app: AppHandle<Wry>,
+    state: State<'_, AppState>,
+    program: String,
+    source: String,
+) -> Result<SettingsView, String> {
+    change_remembered_sources(&app, &state, |s| s.remember_source(&program, &source))
+}
+
+/// Forgets a program's remembered Source: its default is the window's title again.
+#[tauri::command]
+pub fn forget_source(
+    app: AppHandle<Wry>,
+    state: State<'_, AppState>,
+    program: String,
+) -> Result<SettingsView, String> {
+    change_remembered_sources(&app, &state, |s| s.forget_source(&program).map(|_| ()))
 }
 
 /// A request for the Mining routes of the server, carried for the webview (see `http.rs`).
@@ -353,7 +396,7 @@ mod tests {
                 names.push(name);
             }
         }
-        assert!(names.len() >= 12, "found only {names:?}");
+        assert!(names.len() >= 14, "found only {names:?}");
         for name in names {
             assert!(
                 build.contains(&format!("\"{name}\"")),

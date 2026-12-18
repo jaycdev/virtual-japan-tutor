@@ -3,13 +3,13 @@ import type {
   MinedSentence,
   MinedSentenceEdit,
   MinedSentencePage,
-  MinedSentenceTarget,
   MinedSource,
 } from "@vjt/api-client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useInterfaceLanguage } from "../i18n/context.ts";
 import { apiFailure, renderFailure, UNREACHABLE_FAILURE, type Failure } from "../i18n/failure.ts";
 import type { InterfaceLanguage } from "../i18n/language.ts";
+import { buildSentenceForm, type SentenceFormInput } from "./sentenceForm.ts";
 import { minedSentencesQuery, type MinedSentenceFilter } from "./useMinedSentences.ts";
 
 /** How many Mined Sentences one page of the Mining Library shows (the Story Library's size). */
@@ -46,18 +46,7 @@ export interface MiningFailure {
 export type MiningResult<T = object> = ({ ok: true } & T) | MiningFailure;
 
 /** What the Learner types or picks to mine a sentence by hand. */
-export interface SaveSentenceInput {
-  text: string;
-  /** Empty for none. */
-  source: string;
-  targets: MinedSentenceTarget[];
-  /** The picture, already a WebP within the server's limits (the client's job to get it there). */
-  snapshot?: Blob;
-  /** Merge into the sentence the server reports as a duplicate, instead of being refused. */
-  merge?: boolean;
-  /** With `merge`: take the picture sent in place of the one the kept sentence has. */
-  replaceSnapshot?: boolean;
-}
+export type SaveSentenceInput = SentenceFormInput;
 
 export interface MiningLibrary {
   /** The page of Mined Sentences, newest first, for the current filter. */
@@ -308,18 +297,11 @@ export function useMiningLibrary(
     async (input: SaveSentenceInput): Promise<MiningResult<{ sentence: MinedSentence; merged: boolean }>> => {
       const { client: api, language: lang } = latest.current;
       // The save is multipart: the Target Words travel as a JSON string and the flags as "true" or "false".
-      const targets = JSON.stringify(input.targets);
-      const form = new FormData();
-      form.set("text", input.text);
-      form.set("source", input.source);
-      form.set("targets", targets);
-      form.set("merge", String(input.merge === true));
-      form.set("replaceSnapshot", String(input.replaceSnapshot === true));
-      if (input.snapshot) form.set("snapshot", input.snapshot, "snapshot.webp");
+      const form = buildSentenceForm(input);
       try {
         const { data, error, response } = await api.POST("/mining/sentences", {
           // The typed body names the fields; the FormData above is what goes on the wire.
-          body: { text: input.text, source: input.source, targets },
+          body: { text: input.text, source: input.source, targets: form.get("targets") as string },
           bodySerializer: () => form,
         });
         if (!data) return failureOf(lang, error, response.status);

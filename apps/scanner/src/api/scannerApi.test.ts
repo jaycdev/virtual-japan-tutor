@@ -191,3 +191,143 @@ describe("testing the connection", () => {
     expect(await failWith({ kind: "noToken" })).toEqual({ kind: "noToken" });
   });
 });
+
+const SAVED = {
+  id: "ms-1",
+  text: "猫が好きです。",
+  source: "Some Game",
+  targets: [{ entSeq: 1467640, spelling: "猫" }],
+  translation: null,
+  hasSnapshot: true,
+  hasVoiceClip: true,
+  createdAt: "2026-12-18T10:00:00Z",
+  updatedAt: "2026-12-18T10:00:00Z",
+};
+
+const SAVE_INPUT = {
+  text: "猫が好きです。",
+  source: "Some Game",
+  targets: [{ entSeq: 1467640, spelling: "猫" }],
+  snapshot: new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: "image/webp" }),
+  voiceClip: new Blob([new Uint8Array([0x4f, 0x67, 0x67, 0x53])], { type: "audio/ogg" }),
+};
+
+describe("saving a Mined Sentence", () => {
+  it("posts every field as multipart to /mining/sentences, the flags as strings", async () => {
+    const invoke = fakeInvoke(() => jsonReply(201, SAVED));
+    const outcome = await createScannerApi(invoke).saveSentence(SAVE_INPUT);
+    expect(outcome).toEqual({ kind: "saved", sentence: SAVED, merged: false });
+
+    const call = invoke.calls[0]!;
+    expect(call.headers["x-vjt-method"]).toBe("POST");
+    expect(call.headers["x-vjt-path"]).toBe("/mining/sentences");
+    expect(call.headers["x-vjt-content-type"]).toMatch(/^multipart\/form-data; boundary=/);
+    const body = bodyText(call.args);
+    const field = (name: string) => new RegExp(`name="${name}"\r\n\r\n([^\r]*)\r\n`).exec(body)?.[1];
+    expect(Buffer.from(field("text") ?? "", "latin1").toString("utf8")).toBe("猫が好きです。");
+    expect(field("source")).toBe("Some Game");
+    expect(JSON.parse(Buffer.from(field("targets") ?? "", "latin1").toString("utf8"))).toEqual(SAVE_INPUT.targets);
+    expect(field("merge")).toBe("false");
+    expect(field("replaceSnapshot")).toBe("false");
+    expect(field("replaceVoiceClip")).toBe("false");
+    expect(body).toContain('name="snapshot"; filename="snapshot.webp"');
+    expect(body).toContain("Content-Type: image/webp");
+    expect(body).toContain('name="voiceClip"; filename="voice-clip.ogg"');
+    expect(body).toContain("Content-Type: audio/ogg");
+    expect(body).toContain("OggS");
+  });
+
+  it("leaves the Voice Clip out when there is none", async () => {
+    const invoke = fakeInvoke(() => jsonReply(201, { ...SAVED, hasVoiceClip: false }));
+    await createScannerApi(invoke).saveSentence({ ...SAVE_INPUT, voiceClip: undefined });
+    expect(bodyText(invoke.calls[0]!.args)).not.toContain('name="voiceClip"');
+  });
+
+  it("says a 200 is a merge", async () => {
+    const invoke = fakeInvoke(() => jsonReply(200, SAVED));
+    expect(await createScannerApi(invoke).saveSentence({ ...SAVE_INPUT, merge: true, replaceVoiceClip: true })).toEqual({
+      kind: "saved",
+      sentence: SAVED,
+      merged: true,
+    });
+    const body = bodyText(invoke.calls[0]!.args);
+    expect(body).toMatch(/name="merge"\r\n\r\ntrue\r\n/);
+    expect(body).toMatch(/name="replaceVoiceClip"\r\n\r\ntrue\r\n/);
+    expect(body).toMatch(/name="replaceSnapshot"\r\n\r\nfalse\r\n/);
+  });
+
+  it("hands back the sentence the server says is a duplicate", async () => {
+    const invoke = fakeInvoke(() =>
+      jsonReply(409, { code: "duplicate_mined_sentence", message: "duplicate", existing: SAVED }),
+    );
+    expect(await createScannerApi(invoke).saveSentence(SAVE_INPUT)).toEqual({ kind: "duplicate", existing: SAVED });
+  });
+
+  it("returns a refusal with its code and the server's words", async () => {
+    const invoke = fakeInvoke(() => jsonReply(400, { code: "too_many_targets", message: "at most 50" }));
+    expect(await createScannerApi(invoke).saveSentence(SAVE_INPUT)).toEqual({
+      kind: "rejected",
+      status: 400,
+      code: "too_many_targets",
+      message: "at most 50",
+    });
+  });
+
+  it("calls a 413 with no body too large", async () => {
+    const invoke = fakeInvoke(() => packResponse(413, "too big", "text/plain"));
+    expect(await createScannerApi(invoke).saveSentence(SAVE_INPUT)).toEqual({
+      kind: "rejected",
+      status: 413,
+      code: "payload_too_large",
+      message: "Request body too large",
+    });
+  });
+
+  it("does not take a 409 without a sentence for a duplicate", async () => {
+    const invoke = fakeInvoke(() => jsonReply(409, { code: "duplicate_mined_sentence", message: "duplicate" }));
+    expect(await createScannerApi(invoke).saveSentence(SAVE_INPUT)).toMatchObject({ kind: "rejected", status: 409 });
+  });
+
+  it("separates a refused token, a token without scope, a missing setup and a dead connection", async () => {
+    const save = (reply: () => unknown) => createScannerApi(fakeInvoke(reply as () => Uint8Array)).saveSentence(SAVE_INPUT);
+    expect(await save(() => jsonReply(401, { code: "unauthorized", message: "no" }))).toEqual({ kind: "unauthorized" });
+    expect(await save(() => jsonReply(403, { code: "insufficient_scope", message: "no" }))).toEqual({ kind: "forbidden" });
+    expect(
+      await save(() => {
+        throw { kind: "noToken" };
+      }),
+    ).toEqual({ kind: "noToken" });
+    expect(
+      await save(() => {
+        throw { kind: "notConfigured" };
+      }),
+    ).toEqual({ kind: "notConfigured" });
+    expect(
+      await save(() => {
+        throw { kind: "network", message: "reset" };
+      }),
+    ).toEqual({ kind: "unreachable" });
+  });
+});
+
+describe("listing the Sources", () => {
+  it("returns the Sources the Learner already uses", async () => {
+    const invoke = fakeInvoke(() => jsonReply(200, [{ source: "Persona 5", count: 3 }, { source: "", count: 1 }]));
+    const outcome = await createScannerApi(invoke).listSources();
+    expect(outcome).toEqual({ kind: "ok", sources: [{ source: "Persona 5", count: 3 }, { source: "", count: 1 }] });
+    expect(invoke.calls[0]!.headers["x-vjt-path"]).toBe("/mining/sources");
+  });
+
+  it("is only a missing suggestion list when it fails", async () => {
+    expect(await createScannerApi(fakeInvoke(() => jsonReply(500, { code: "internal", message: "x" }))).listSources()).toEqual({
+      kind: "failed",
+    });
+    expect(
+      await createScannerApi(
+        fakeInvoke(() => {
+          throw { kind: "network", message: "x" };
+        }),
+      ).listSources(),
+    ).toEqual({ kind: "failed" });
+  });
+});

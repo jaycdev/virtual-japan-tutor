@@ -11,7 +11,7 @@ import type {
   CssBox,
   CssSize,
   SaveError,
-  Settings,
+  SettingsInput,
   SettingsView,
   TokenChange,
   TrayLabels,
@@ -67,7 +67,7 @@ export function createCommands(invoke: Invoke) {
   return {
     getSettings: () => invoke("get_settings") as Promise<SettingsView>,
 
-    async saveSettings(settings: Settings, token: TokenChange): Promise<SaveResult> {
+    async saveSettings(settings: SettingsInput, token: TokenChange): Promise<SaveResult> {
       try {
         const view = (await invoke("save_settings", { settings, token })) as SettingsView;
         return { ok: true, view };
@@ -91,6 +91,15 @@ export function createCommands(invoke: Invoke) {
     openSettings: () => invoke("open_settings") as Promise<void>,
     hideWindow: () => invoke("hide_window") as Promise<void>,
     setTrayLabels: (labels: TrayLabels) => invoke("set_tray_labels", { labels }) as Promise<void>,
+
+    /**
+     * Remembers the Source the Learner chose for a program, as its default next time (the
+     * program is its process name). Resolves to the settings as saved; every window is told.
+     */
+    rememberSource: (program: string, source: string) =>
+      invoke("remember_source", { program, source }) as Promise<SettingsView>,
+    /** Forgets a program's remembered Source: its default is the window's title again. */
+    forgetSource: (program: string) => invoke("forget_source", { program }) as Promise<SettingsView>,
 
     /** The audio buffer's state; changes arrive as `EVENTS.audioState`. */
     getAudioState: () => invoke("get_audio_state") as Promise<AudioState>,

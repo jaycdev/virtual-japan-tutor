@@ -18,6 +18,8 @@ fn main() {
             "set_audio_paused",
             "list_audio_devices",
             "encode_voice_clip",
+            "remember_source",
+            "forget_source",
         ]),
     ))
     .expect("failed to run the Tauri build script");

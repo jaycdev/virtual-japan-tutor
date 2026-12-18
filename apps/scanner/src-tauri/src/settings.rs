@@ -4,6 +4,7 @@
 //! (see `secrets.rs`) so it never touches a plain file. Everything else is, and the file is
 //! written with a temporary file and a rename so a crash cannot leave half a settings file.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -88,6 +89,82 @@ pub struct Settings {
     /// The output device whose sound is recorded, by the id Windows gives it. Empty is the
     /// default output device, followed when it changes.
     pub audio_device: String,
+    /// The Source the Learner chose for a program, by its lowercase process name, used as the
+    /// Source's default the next time a capture comes from that program (GLOSSARY: Source).
+    /// Written only by `remember_source` and `forget_source`, never by the settings window.
+    pub remembered_sources: BTreeMap<String, String>,
+}
+
+/// The longest Source the server keeps, in characters.
+pub const MAX_SOURCE_CHARS: usize = 100;
+/// A program's file name is far shorter; this only stops a runaway key.
+const MAX_PROGRAM_CHARS: usize = 128;
+
+/// Why a Source could not be remembered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SourceMemoryError {
+    /// The program has no name to remember it by.
+    NoProgram,
+    /// The program's name is longer than any file name.
+    ProgramTooLong,
+    /// The Source is longer than the server keeps.
+    SourceTooLong,
+}
+
+impl std::fmt::Display for SourceMemoryError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SourceMemoryError::NoProgram => write!(f, "there is no program to remember it for"),
+            SourceMemoryError::ProgramTooLong => write!(f, "the program name is too long"),
+            SourceMemoryError::SourceTooLong => {
+                write!(f, "the Source is over {MAX_SOURCE_CHARS} characters")
+            }
+        }
+    }
+}
+
+/// What a program is remembered by: its name without spaces at the ends, in lowercase.
+/// Windows file names ignore case, so `Game` and `game` are one program.
+pub fn program_key(program: &str) -> Result<String, SourceMemoryError> {
+    let key = program.trim().to_lowercase();
+    if key.is_empty() {
+        return Err(SourceMemoryError::NoProgram);
+    }
+    if key.chars().count() > MAX_PROGRAM_CHARS {
+        return Err(SourceMemoryError::ProgramTooLong);
+    }
+    Ok(key)
+}
+
+impl Settings {
+    /// These settings with the remembered Sources of `current`. The settings window saves what it
+    /// was opened with, which may be older than a Source the picker has remembered since.
+    pub fn keeping_sources_of(mut self, current: &Settings) -> Settings {
+        self.remembered_sources = current.remembered_sources.clone();
+        self
+    }
+
+    /// Remembers `source` (trimmed; empty means "no Source") as the default for `program`.
+    pub fn remember_source(
+        &mut self,
+        program: &str,
+        source: &str,
+    ) -> Result<(), SourceMemoryError> {
+        let key = program_key(program)?;
+        let source = source.trim();
+        if source.chars().count() > MAX_SOURCE_CHARS {
+            return Err(SourceMemoryError::SourceTooLong);
+        }
+        self.remembered_sources.insert(key, source.to_string());
+        Ok(())
+    }
+
+    /// Forgets what was remembered for `program`, so its default is the window's title again.
+    /// Returns whether there was anything to forget.
+    pub fn forget_source(&mut self, program: &str) -> Result<bool, SourceMemoryError> {
+        let key = program_key(program)?;
+        Ok(self.remembered_sources.remove(&key).is_some())
+    }
 }
 
 impl Settings {
@@ -298,6 +375,7 @@ mod tests {
                 repeat_box: "Alt+F2".into(),
             },
             audio_device: "{0.0.0.00000000}.{abc}".into(),
+            remembered_sources: BTreeMap::from([("somegame".to_string(), "Some Game".to_string())]),
         };
         let json: serde_json::Value = serde_json::to_value(&s).unwrap();
         assert_eq!(
@@ -306,7 +384,8 @@ mod tests {
                 "serverUrl": "http://192.168.1.20:8080",
                 "interfaceLanguage": "ja-furigana",
                 "hotkeys": { "selectBox": "Ctrl+Alt+S", "repeatBox": "Alt+F2" },
-                "audioDevice": "{0.0.0.00000000}.{abc}"
+                "audioDevice": "{0.0.0.00000000}.{abc}",
+                "rememberedSources": { "somegame": "Some Game" }
             })
         );
         let back: Settings = serde_json::from_value(json).unwrap();
@@ -446,6 +525,7 @@ mod tests {
             interface_language: InterfaceLanguage::Ja,
             hotkeys: Hotkeys::default(),
             audio_device: String::new(),
+            remembered_sources: BTreeMap::from([("game".to_string(), "出典".to_string())]),
         };
         file.save(&s).unwrap();
         assert_eq!(file.load(), s);
@@ -460,6 +540,102 @@ mod tests {
         let file = SettingsFile::new(&dir);
         assert_eq!(file.load(), Settings::default());
         assert!(dir.join("settings.json.bad").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn no_program_has_a_remembered_source_at_first() {
+        assert!(Settings::default().remembered_sources.is_empty());
+        // A file from before Sources were remembered still loads.
+        let s: Settings = serde_json::from_str(r#"{"serverUrl":"http://a"}"#).unwrap();
+        assert!(s.remembered_sources.is_empty());
+    }
+
+    #[test]
+    fn a_program_is_remembered_by_its_lowercase_name() {
+        let mut s = Settings::default();
+        s.remember_source("  SomeGame ", "  Some Game  ").unwrap();
+        assert_eq!(
+            s.remembered_sources.get("somegame").map(String::as_str),
+            Some("Some Game")
+        );
+        // The same program in another case is the same entry, and the newer edit wins.
+        s.remember_source("somegame", "Some Game 2").unwrap();
+        assert_eq!(s.remembered_sources.len(), 1);
+        assert_eq!(s.remembered_sources["somegame"], "Some Game 2");
+    }
+
+    #[test]
+    fn an_empty_source_can_be_remembered_as_no_source() {
+        let mut s = Settings::default();
+        s.remember_source("game", "   ").unwrap();
+        assert_eq!(s.remembered_sources["game"], "");
+    }
+
+    #[test]
+    fn a_source_or_program_that_cannot_be_kept_is_refused_and_changes_nothing() {
+        let mut s = Settings::default();
+        assert_eq!(
+            s.remember_source("  ", "x").unwrap_err(),
+            SourceMemoryError::NoProgram
+        );
+        assert_eq!(
+            s.remember_source(&"p".repeat(129), "x").unwrap_err(),
+            SourceMemoryError::ProgramTooLong
+        );
+        let long = "出".repeat(101);
+        assert_eq!(
+            s.remember_source("game", &long).unwrap_err(),
+            SourceMemoryError::SourceTooLong
+        );
+        assert!(s.remembered_sources.is_empty());
+        // The limit counts characters, not bytes: 100 kanji are fine.
+        s.remember_source("game", &"出".repeat(100)).unwrap();
+        assert!(s.remembered_sources.contains_key("game"));
+    }
+
+    #[test]
+    fn saving_the_settings_window_keeps_the_sources_the_picker_remembered() {
+        let mut current = Settings::default();
+        current.remember_source("game", "Some Game").unwrap();
+        // The window was opened before that, so what it sends has none (or an older one).
+        let mut from_window = Settings {
+            server_url: "http://new".into(),
+            ..Settings::default()
+        };
+        from_window.remember_source("game", "Old").unwrap();
+        let saved = from_window.keeping_sources_of(&current);
+        assert_eq!(saved.server_url, "http://new");
+        assert_eq!(saved.remembered_sources, current.remembered_sources);
+    }
+
+    #[test]
+    fn forgetting_goes_back_to_the_default_and_says_whether_there_was_one() {
+        let mut s = Settings::default();
+        s.remember_source("game", "Some Game").unwrap();
+        s.remember_source("other", "Other").unwrap();
+        assert!(s.forget_source("GAME").unwrap());
+        assert!(!s.remembered_sources.contains_key("game"));
+        assert!(s.remembered_sources.contains_key("other"));
+        assert!(!s.forget_source("game").unwrap());
+        assert_eq!(
+            s.forget_source("").unwrap_err(),
+            SourceMemoryError::NoProgram
+        );
+    }
+
+    #[test]
+    fn remembered_sources_survive_a_round_trip_through_the_file() {
+        let dir = temp_dir("sources");
+        let file = SettingsFile::new(&dir);
+        let mut s = Settings::default();
+        s.remember_source("game", "Some Game").unwrap();
+        file.save(&s).unwrap();
+        let mut back = file.load();
+        assert_eq!(back.remembered_sources["game"], "Some Game");
+        back.forget_source("game").unwrap();
+        file.save(&back).unwrap();
+        assert!(file.load().remembered_sources.is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
 

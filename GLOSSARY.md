@@ -228,7 +228,7 @@ _Japanese_: 音声
 _Avoid_: Audio, recording, Read Aloud (that's the app's own speech)
 
 **Source**:
-The game, show or other work a Mined Sentence came from, such as a game's title. The Learner can name it; it defaults to the window's title.
+The game, show or other work a Mined Sentence came from, such as a game's title. The Learner can name it; it defaults to the name they last gave the same program, or else to the window's title.
 _Japanese_: 出典
 _Avoid_: Origin (that's Story Origin), media, title
 

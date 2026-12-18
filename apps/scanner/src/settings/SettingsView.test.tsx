@@ -12,6 +12,7 @@ const CONFIGURED: SettingsView = {
     interfaceLanguage: "en",
     hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
     audioDevice: "",
+    rememberedSources: {},
   },
   hasToken: true,
   hotkeyStatus: { selectBox: null, repeatBox: null },
@@ -110,8 +111,10 @@ describe("the settings window", () => {
     await userEvent.type(screen.getByLabelText("Device Token"), "vjt_secret");
     await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await screen.findByText("Settings saved.");
+    // The settings window never sends the Sources the picker remembers: Rust keeps its own.
+    const { rememberedSources: _kept, ...saved } = FRESH.settings;
     expect(called(fake, "save_settings")[0]!.args).toEqual({
-      settings: { ...FRESH.settings, serverUrl: "http://nas:8080" },
+      settings: { ...saved, serverUrl: "http://nas:8080" },
       token: { kind: "set", value: "vjt_secret" },
     });
     expect(screen.getByLabelText("Device Token")).toHaveValue("");

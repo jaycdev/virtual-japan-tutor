@@ -9,6 +9,7 @@ const VIEW: SettingsView = {
     interfaceLanguage: "ja",
     hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
     audioDevice: "",
+    rememberedSources: {},
   },
   hasToken: true,
   hotkeyStatus: { selectBox: null, repeatBox: null },

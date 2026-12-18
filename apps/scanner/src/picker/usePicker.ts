@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 
-import { createScannerApi } from "../api/scannerApi.ts";
+import { createScannerApi, type ScannerApi } from "../api/scannerApi.ts";
 import { useBridge } from "../app/bridge.tsx";
 import { toCaptureResult, type CapturedVoice, type CaptureResult, type VoiceClip } from "../capture/types.ts";
 import { EVENTS } from "../ipc/bridge.ts";
@@ -26,6 +26,8 @@ interface Pictures {
 }
 
 export interface PickerModel {
+  /** The Scanner's calls to the server, for the words, the Sources and the save. */
+  api: ScannerApi;
   state: PickerState;
   /** The picture URLs for the capture shown; null while they load. */
   boxUrl: string | null;
@@ -174,6 +176,7 @@ export function usePicker(): PickerModel {
   }, [captureId]);
 
   return {
+    api,
     state,
     boxUrl: current?.boxUrl ?? null,
     snapshotUrl: current?.snapshotUrl ?? null,

@@ -2,7 +2,8 @@
 // Each call turns the many ways a request can end into a small set of outcomes the picker and
 // the settings window can word in the Interface Language.
 
-import { createApiClient, type ApiClient } from "@vjt/api-client";
+import { createApiClient, type ApiClient, type MinedSentence, type MinedSource } from "@vjt/api-client";
+import { buildSentenceForm, translatePlain, type SentenceFormInput } from "@vjt/core";
 
 import type { Invoke } from "../ipc/bridge.ts";
 import { createTauriFetch, PLACEHOLDER_ORIGIN, TransportError, type RequestOverride } from "./tauriFetch.ts";
@@ -25,6 +26,23 @@ export type OcrOutcome =
   | { kind: "forbidden" }
   | { kind: "unreachable" };
 
+/** How saving a Mined Sentence ended. */
+export type SaveOutcome =
+  /** Saved as a new sentence (201), or merged into the one the Learner had (200). */
+  | { kind: "saved"; sentence: MinedSentence; merged: boolean }
+  /** 409: the Learner already has this text from this Source; merging is their call. */
+  | { kind: "duplicate"; existing: MinedSentence }
+  /** The server refused it (400 `too_many_targets`, `snapshot_*`, ..., 413, or an error). */
+  | { kind: "rejected"; status: number; code: string | undefined; message: string }
+  | { kind: "notConfigured" }
+  | { kind: "noToken" }
+  | { kind: "unauthorized" }
+  | { kind: "forbidden" }
+  | { kind: "unreachable" };
+
+/** The Sources the Learner already has, for the Source box's suggestions. */
+export type SourcesOutcome = { kind: "ok"; sources: MinedSource[] } | { kind: "failed" };
+
 /** How a connection test ended. */
 export type ConnectionOutcome =
   | { kind: "ok" }
@@ -40,6 +58,7 @@ export type ConnectionOutcome =
 interface ErrorBody {
   code?: string;
   message?: string;
+  existing?: MinedSentence;
 }
 
 function errorBody(error: unknown): ErrorBody {
@@ -103,6 +122,49 @@ export function createScannerApi(invoke: Invoke, override?: RequestOverride) {
         };
       } catch (error) {
         return transportOutcome(error);
+      }
+    },
+
+    /**
+     * Saves a Mined Sentence (`POST /mining/sentences`, multipart, ADR 0019). With `merge` it
+     * adds to the sentence the server reported as a duplicate (200) instead of being refused.
+     */
+    async saveSentence(input: SentenceFormInput): Promise<SaveOutcome> {
+      try {
+        const form = buildSentenceForm(input);
+        const { data, error, response } = await client.POST("/mining/sentences", {
+          // The typed body names the fields; the FormData is what goes on the wire.
+          body: { text: input.text, source: input.source, targets: form.get("targets") as string },
+          bodySerializer: () => form,
+        });
+        if (data) return { kind: "saved", sentence: data, merged: response.status === 200 };
+        const body = errorBody(error);
+        if (response.status === 401) return { kind: "unauthorized" };
+        if (response.status === 403) return { kind: "forbidden" };
+        if (response.status === 409 && body.code === "duplicate_mined_sentence" && body.existing) {
+          return { kind: "duplicate", existing: body.existing };
+        }
+        return {
+          kind: "rejected",
+          status: response.status,
+          // The server's limit on a request's size answers before it can name a code.
+          code: body.code ?? (response.status === 413 ? "payload_too_large" : undefined),
+          message:
+            body.message ??
+            (response.status === 413 ? translatePlain("en", "errors.payload_too_large") : `status ${response.status}`),
+        };
+      } catch (error) {
+        return transportOutcome(error);
+      }
+    },
+
+    /** The Sources already in use (`GET /mining/sources`). Only suggestions: failing is harmless. */
+    async listSources(): Promise<SourcesOutcome> {
+      try {
+        const { data } = await client.GET("/mining/sources");
+        return data ? { kind: "ok", sources: data } : { kind: "failed" };
+      } catch {
+        return { kind: "failed" };
       }
     },
 

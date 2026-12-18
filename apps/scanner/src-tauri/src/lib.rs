@@ -1,9 +1,10 @@
 //! The Windows Scanner (issue #152, ADR 0020): a tray app that captures a sentence off the
-//! screen and its window, and (in later steps) the sound, and mines it into the server.
+//! screen, its window and the sound, and mines it into the server.
 //!
-//! This part has the app shell, the settings, the hotkeys, the box overlay, the capture and
-//! the OCR call. The webview windows are in `apps/scanner/src`; this side does only what has
-//! to happen on the Learner's PC.
+//! This side has the app shell, the settings (with the Source remembered for each program),
+//! the hotkeys, the box overlay, the capture, the sound buffer and the call to the server. The
+//! webview windows, with the picker that mines a sentence, are in `apps/scanner/src`; this
+//! side does only what has to happen on the Learner's PC.
 
 mod app_windows;
 mod audio;
@@ -51,6 +52,8 @@ pub fn run() {
             commands::set_audio_paused,
             commands::list_audio_devices,
             commands::encode_voice_clip,
+            commands::remember_source,
+            commands::forget_source,
         ])
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;

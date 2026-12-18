@@ -6,6 +6,7 @@ import { App } from "../app/App.tsx";
 import type { CaptureInfo, SettingsView } from "../ipc/types.ts";
 import { fakeBridge, jsonReply, type InvokeCall } from "../test/fakeRust.ts";
 import { audioInfo, silentAudio } from "../test/fixtures.ts";
+import { respond } from "../test/fakeServer.ts";
 
 const SETTINGS: SettingsView = {
   settings: {
@@ -13,6 +14,7 @@ const SETTINGS: SettingsView = {
     interfaceLanguage: "en",
     hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
     audioDevice: "",
+    rememberedSources: {},
   },
   hasToken: true,
   hotkeyStatus: { selectBox: null, repeatBox: null },
@@ -48,7 +50,7 @@ function renderPicker(info: CaptureInfo, { encode }: Options = {}) {
       case "get_capture_image":
         return new Uint8Array([1, 2, 3]);
       case "api_request":
-        return jsonReply(200, { text: "猫が好きです。" });
+        return respond(call, {});
       case "encode_voice_clip":
         if (encode) return encode(call);
         return new Uint8Array([0x4f, 0x67, 0x67, 0x53]);
@@ -284,7 +286,7 @@ describe("the Voice Clip editor", () => {
       if (call.command === "get_settings") return { ...SETTINGS, settings: { ...SETTINGS.settings, interfaceLanguage: "ja" } };
       if (call.command === "get_capture_view") return { capture: capture(), failure: null };
       if (call.command === "get_capture_image") return new Uint8Array([1]);
-      if (call.command === "api_request") return jsonReply(200, { text: "あ" });
+      if (call.command === "api_request") return respond(call, { ocr: jsonReply(200, { text: "あ" }) });
       if (call.command === "encode_voice_clip") return new Uint8Array([1]);
       return undefined;
     });

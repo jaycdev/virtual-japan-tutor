@@ -5,10 +5,11 @@ import { describe, expect, it } from "vitest";
 import { App } from "../app/App.tsx";
 import { BridgeProvider } from "../app/bridge.tsx";
 import { SavedLanguage, SettingsViewProvider } from "../app/settingsView.tsx";
-import type { CaptureResult } from "../capture/types.ts";
 import type { CaptureInfo, CaptureView, SettingsView } from "../ipc/types.ts";
 import { fakeBridge, jsonReply, type InvokeCall } from "../test/fakeRust.ts";
+import { respond } from "../test/fakeServer.ts";
 import { audioInfo } from "../test/fixtures.ts";
+import type { PickerExtension, SaveContext } from "./extension.ts";
 import { PickerView } from "./PickerView.tsx";
 
 const SETTINGS: SettingsView = {
@@ -17,6 +18,7 @@ const SETTINGS: SettingsView = {
     interfaceLanguage: "en",
     hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
     audioDevice: "",
+    rememberedSources: {},
   },
   hasToken: true,
   hotkeyStatus: { selectBox: null, repeatBox: null },
@@ -36,7 +38,7 @@ const CAPTURE: CaptureInfo = {
 
 interface Scenario {
   view?: CaptureView;
-  /** What api_request answers, or an error it rejects with. */
+  /** What api_request answers to the OCR, or an error it rejects with. */
   ocr?: Uint8Array | { reject: unknown };
 }
 
@@ -50,8 +52,7 @@ function bridgeFor({ view = { capture: CAPTURE, failure: null }, ocr = jsonReply
       case "get_capture_image":
         return new Uint8Array([1, 2, 3]);
       case "api_request":
-        if (ocr instanceof Uint8Array) return ocr;
-        throw ocr.reject;
+        return respond(call, { ocr });
       case "encode_voice_clip":
         return new Uint8Array([0x4f, 0x67, 0x67, 0x53]);
       case "set_tray_labels":
@@ -83,7 +84,7 @@ describe("the picker", () => {
   it("sends the box picture, not the Snapshot, to be read", async () => {
     const { invoke } = renderPicker();
     await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue("猫が好きです。"));
-    const sent = invoke.calls.filter((call) => call.command === "api_request");
+    const sent = invoke.calls.filter((call) => call.headers["x-vjt-path"] === "/mining/ocr");
     expect(sent).toHaveLength(1);
     expect(sent[0]!.headers["x-vjt-path"]).toBe("/mining/ocr");
     expect(sent[0]!.headers["x-vjt-method"]).toBe("POST");
@@ -153,7 +154,7 @@ describe("the picker", () => {
     const box = await screen.findByRole("textbox");
     await userEvent.type(box, "my own");
     await userEvent.click(await screen.findByRole("button", { name: "Read the text again" }));
-    await waitFor(() => expect(invoke.calls.filter((call) => call.command === "api_request")).toHaveLength(2));
+    await waitFor(() => expect(invoke.calls.filter((call) => call.headers["x-vjt-path"] === "/mining/ocr")).toHaveLength(2));
     expect(box).toHaveValue("my own");
   });
 
@@ -211,58 +212,57 @@ describe("the picker", () => {
     expect(await screen.findByText(/まだ何/)).toBeInTheDocument();
   });
 
-  it("hands the capture to the full picker through the seam", async () => {
-    const seen: CaptureResult[] = [];
+  it("hands the capture and the picked words to an extension through the seam", async () => {
+    const seen: SaveContext[] = [];
     const fake = bridgeFor();
-    render(
-      <BridgeProvider bridge={fake.bridge}>
-        <SettingsViewProvider>
-          <SavedLanguage>
-            <PickerView
-              renderActions={(result) => {
-                seen.push(result);
-                return <p>actions for {result.captureId}</p>;
-              }}
-            />
-          </SavedLanguage>
-        </SettingsViewProvider>
-      </BridgeProvider>,
-    );
-    expect(await screen.findByText("actions for 1")).toBeInTheDocument();
-    await waitFor(() => expect(seen.at(-1)?.sentence).toBe("猫が好きです。"));
+    renderWith(fake, {
+      render: (context) => {
+        seen.push(context);
+        return <p>extension for {context.result.captureId}</p>;
+      },
+    });
+    expect(await screen.findByText("extension for 1")).toBeInTheDocument();
+    await waitFor(() => expect(seen.at(-1)?.result.sentence).toBe("猫が好きです。"));
     const last = seen.at(-1)!;
-    expect(last.ocrText).toBe("猫が好きです。");
-    expect(last.window).toEqual(CAPTURE.window);
-    expect(last.box.mime).toBe("image/png");
-    expect(last.snapshot.mime).toBe("image/webp");
-    expect(last.snapshot.width).toBe(1280);
+    expect(last.result.ocrText).toBe("猫が好きです。");
+    expect(last.result.window).toEqual(CAPTURE.window);
+    expect(last.result.box.mime).toBe("image/png");
+    expect(last.result.snapshot.mime).toBe("image/webp");
+    expect(last.result.snapshot.width).toBe(1280);
+    expect(last.targets).toEqual([]);
+    expect(last.source).toBe("Some Game - Chapter 3");
+    expect(last.saving).toBe(false);
   });
 
   it("puts the Voice Clip in the seam value once it is cut", async () => {
-    const seen: CaptureResult[] = [];
+    const seen: SaveContext[] = [];
     const fake = bridgeFor();
-    render(
-      <BridgeProvider bridge={fake.bridge}>
-        <SettingsViewProvider>
-          <SavedLanguage>
-            <PickerView
-              renderActions={(result) => {
-                seen.push(result);
-                return null;
-              }}
-            />
-          </SavedLanguage>
-        </SettingsViewProvider>
-      </BridgeProvider>,
-    );
-    await waitFor(() => expect(seen.at(-1)?.voice.status).toBe("ready"));
-    const voice = seen.at(-1)!.voice;
+    renderWith(fake, {
+      render: (context) => {
+        seen.push(context);
+        return null;
+      },
+    });
+    await waitFor(() => expect(seen.at(-1)?.result.voice.status).toBe("ready"));
+    const voice = seen.at(-1)!.result.voice;
     expect(voice.status === "ready" && voice.clip).toEqual({
       bytes: new Uint8Array([0x4f, 0x67, 0x67, 0x53]),
       mime: "audio/ogg",
       durationMs: 2_400,
     });
     // On the way there it said so, and never offered a clip that had not been cut.
-    expect(seen.some((result) => result.voice.status === "encoding")).toBe(true);
+    expect(seen.some((context) => context.result.voice.status === "encoding")).toBe(true);
   });
 });
+
+function renderWith(fake: ReturnType<typeof bridgeFor>, extension: PickerExtension) {
+  render(
+    <BridgeProvider bridge={fake.bridge}>
+      <SettingsViewProvider>
+        <SavedLanguage>
+          <PickerView extension={extension} />
+        </SavedLanguage>
+      </SettingsViewProvider>
+    </BridgeProvider>,
+  );
+}

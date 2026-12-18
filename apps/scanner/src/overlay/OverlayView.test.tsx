@@ -16,6 +16,7 @@ const SETTINGS = {
     interfaceLanguage: "en",
     hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
     audioDevice: "",
+    rememberedSources: {},
   },
   hasToken: false,
   hotkeyStatus: { selectBox: null, repeatBox: null },

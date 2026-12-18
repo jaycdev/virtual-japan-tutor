@@ -9,7 +9,7 @@ import type { RequestOverride } from "../api/tauriFetch.ts";
 import type {
   HotkeyIssue,
   HotkeyStatus,
-  Settings,
+  SettingsInput,
   SettingsIssue,
   SettingsView,
   TokenChange,
@@ -50,7 +50,7 @@ export function tokenChange(values: FormValues): TokenChange {
 }
 
 export type BuiltSave =
-  | { ok: true; settings: Settings; token: TokenChange }
+  | { ok: true; settings: SettingsInput; token: TokenChange }
   | { ok: false; issues: SettingsIssue[] };
 
 /** The save for these values, or every problem with them. An empty address is allowed. */
