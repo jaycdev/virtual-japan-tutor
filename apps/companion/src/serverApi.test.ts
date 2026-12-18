@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GmUnavailableError } from "./gm.ts";
 import { createServerApi } from "./serverApi.ts";
 import { createTokenStore } from "./tokenStore.ts";
 import { fakeGm, jsonAnswer, type FakeAnswer } from "./test/fakeGm.ts";
@@ -36,7 +37,7 @@ describe("listMinedSentences", () => {
     expect(url.pathname).toBe("/mining/sentences");
     expect(url.searchParams.get("entSeq")).toBe("1358280");
     expect(url.searchParams.get("limit")).toBe("200");
-    expect(sent?.headers?.authorization).toBe(`Bearer ${TOKEN}`);
+    expect(sent?.headers?.Authorization).toBe(`Bearer ${TOKEN}`);
   });
 
   it("sends nothing when no Device Token has been set", async () => {
@@ -64,6 +65,47 @@ describe("listMinedSentences", () => {
   });
 });
 
+describe("later pages", () => {
+  it("asks for the next page from where the loaded ones end, and not for an offset on the first", async () => {
+    const { gm, api } = setup();
+    gm.answer(jsonAnswer(200, sentencePage([minedSentence()], 201)));
+    expect(await api.listMinedSentences(7)).toMatchObject({ status: "ok", total: 201 });
+    expect(new URL(gm.requests[0]?.url ?? "").searchParams.has("offset")).toBe(false);
+    expect(await api.listMinedSentences(7, 200)).toMatchObject({ status: "ok", total: 201 });
+    expect(new URL(gm.requests[1]?.url ?? "").searchParams.get("offset")).toBe("200");
+  });
+});
+
+describe("what is not a page of sentences", () => {
+  it("is a failure, not a crash", async () => {
+    for (const body of [{ items: [{ id: 1 }], total: 1 }, { items: [], total: "1" }, "nope", null]) {
+      const { gm, api } = setup();
+      gm.answer(jsonAnswer(200, body));
+      expect(await api.listMinedSentences(7), JSON.stringify(body)).toEqual({ status: "failed" });
+    }
+    const { gm, api } = setup();
+    gm.answer({ kind: "response", response: { status: 200, response: new TextEncoder().encode("<html>").buffer as ArrayBuffer } });
+    expect(await api.listMinedSentences(7)).toEqual({ status: "failed" });
+  });
+});
+
+describe("a userscript manager that did not grant what the Companion needs", () => {
+  it("is told apart from a server that cannot be reached", async () => {
+    const gm = fakeGm({ deviceToken: TOKEN });
+    gm.xmlHttpRequest = () => {
+      throw new GmUnavailableError("GM_xmlhttpRequest");
+    };
+    const api = createServerApi({ gm, tokens: createTokenStore(gm), serverOrigin: ORIGIN });
+    expect(await api.listMinedSentences(7)).toEqual({ status: "no-grant" });
+    expect(await api.snapshot("a")).toEqual({ status: "no-grant" });
+
+    const noStorage = fakeGm();
+    noStorage.getValue = async () => Promise.reject(new GmUnavailableError("GM_getValue"));
+    const lonely = createServerApi({ gm: noStorage, tokens: createTokenStore(noStorage), serverOrigin: ORIGIN });
+    expect(await lonely.deleteMinedSentence("a")).toEqual({ status: "no-grant" });
+  });
+});
+
 describe("the media", () => {
   it("reads a Snapshot and a Voice Clip as bytes, from their own routes", async () => {
     const { gm, api } = setup();
@@ -77,7 +119,7 @@ describe("the media", () => {
       "/mining/sentences/abc/snapshot",
       "/mining/sentences/abc/voice-clip",
     ]);
-    expect(gm.requests.every((r) => r.headers?.authorization === `Bearer ${TOKEN}`)).toBe(true);
+    expect(gm.requests.every((r) => r.headers?.Authorization === `Bearer ${TOKEN}`)).toBe(true);
   });
 
   it("reports the trouble when the media cannot be had", async () => {
@@ -97,7 +139,7 @@ describe("deleteMinedSentence", () => {
     expect(await api.deleteMinedSentence("abc")).toEqual({ status: "ok" });
     expect(gm.requests[0]?.method).toBe("DELETE");
     expect(new URL(gm.requests[0]?.url ?? "").pathname).toBe("/mining/sentences/abc");
-    expect(gm.requests[0]?.headers?.authorization).toBe(`Bearer ${TOKEN}`);
+    expect(gm.requests[0]?.headers?.Authorization).toBe(`Bearer ${TOKEN}`);
   });
 
   it("reports refused, failed and unreachable", async () => {

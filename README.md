@@ -166,8 +166,9 @@ already written in, so you never type a URL.
 2. In the web app, open **Settings > Connected devices** and choose **Install Companion**. Copy the token it shows
    (shown once; you can revoke it from the same list), then follow the **Install the Companion script** link and
    confirm in Tampermonkey. The script is also at `/companion.user.js` on your server.
-3. On a MaruMori page, open Tampermonkey's menu and choose **Set Device Token**, and paste the token. It is kept by
-   Tampermonkey for this script, in this browser only. Its token can only read and delete Mined Sentences
+3. On a MaruMori page, open Tampermonkey's menu and choose **Set Device Token**, and paste the token into the small
+   dialog the Companion draws. It is kept by Tampermonkey for this script, in this browser only. Its token can only
+   read and delete Mined Sentences
    ([ADR-0021](docs/adr/0021-connected-devices-use-scoped-device-tokens.md)).
 
 The script updates itself when you update the server. It calls only your server, from the browser, through
@@ -177,6 +178,16 @@ Tampermonkey, so the server needs no extra CORS settings.
 proxy terminates HTTPS in front of the server, set `TRUST_PROXY_HEADERS=true` in `.env` (and make sure the proxy
 sets `X-Forwarded-Proto` and `X-Forwarded-Host`), or the script is written with the server's internal `http://`
 address. Leave it `false` otherwise: anyone can send those headers.
+
+The Companion never sends the token over plain `http://`, except to `localhost`, `127.0.0.0/8`, `::1`, the private
+ranges `10/8`, `172.16/12` and `192.168/16`, and `.local` names: on any other `http://` address its panel says so
+instead of working. **Install Companion** also warns you, before you install, when you are on the server over
+HTTPS and the script would be written with `http://` (the server tells the page which address it would write, in
+the `X-VJT-Companion-Origin` header of `/companion.user.js`).
+
+Development builds of the image (every build that is not a release) number the script after the last release and the
+build time (for example `1.4.0.1797575045`), so Tampermonkey takes each one as an update, and a release always
+replaces them.
 
 ### Keeping it safe and up to date
 

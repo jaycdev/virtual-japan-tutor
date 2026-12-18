@@ -13,6 +13,11 @@ import (
 
 // The MaruMori Companion's download (issue #153, ADR 0021): GET /companion.user.js.
 
+// companionOriginHeader names, on every answer to /companion.user.js, the origin the script was
+// written for. The web app reads it (a HEAD request is enough) to warn when it would be plain http
+// behind a proxy that serves https, which would send the Device Token in the clear.
+const companionOriginHeader = "X-VJT-Companion-Origin"
+
 const (
 	codeCompanionUnavailable = "companion_unavailable"
 	codeInvalidHost          = "invalid_host"
@@ -52,6 +57,9 @@ func (s *server) withRequestOrigin(next http.Handler) http.Handler {
 			w.Header().Add("Vary", "X-Forwarded-Host")
 		}
 		origin, err := companion.OriginOf(r, s.trustProxy)
+		if err == nil {
+			w.Header().Set(companionOriginHeader, origin.String())
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), originKey{}, originResult{origin, err})))
 	})
 }

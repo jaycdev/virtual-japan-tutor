@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   languageLabel,
-  promptForToken,
   readLanguage,
   readShowBeforeAnswer,
   say,
@@ -53,17 +52,5 @@ describe("showing the panel before answering", () => {
     expect(await readShowBeforeAnswer(gm)).toBe(true);
     await writeShowBeforeAnswer(gm, false);
     expect(await readShowBeforeAnswer(gm)).toBe(false);
-  });
-});
-
-describe("the Device Token prompt", () => {
-  it("is the browser's own prompt, in the Learner's language", () => {
-    const prompt = vi.fn().mockReturnValue("abc");
-    expect(promptForToken({ prompt }, "ja")).toBe("abc");
-    expect(prompt).toHaveBeenCalledWith("設定の「接続済みデバイス」で作ったデバイストークンを貼り付けてください。", "");
-  });
-
-  it("is null when cancelled", () => {
-    expect(promptForToken({ prompt: () => null }, "en")).toBeNull();
   });
 });

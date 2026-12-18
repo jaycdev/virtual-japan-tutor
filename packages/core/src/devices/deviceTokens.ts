@@ -18,6 +18,27 @@ export const COMPANION_SCOPES: readonly DeviceTokenScope[] = ["mining:read", "mi
 /** Where the server serves the MaruMori Companion's userscript, on its own origin. */
 export const COMPANION_SCRIPT_PATH = "/companion.user.js";
 
+/**
+ * The header the server answers /companion.user.js with: the origin it writes into the script.
+ * Behind a TLS-terminating proxy that does not pass its headers on (TRUST_PROXY_HEADERS off) the
+ * server writes an http origin, and the script would then refuse to send the Device Token.
+ */
+export const COMPANION_ORIGIN_HEADER = "X-VJT-Companion-Origin";
+
+/**
+ * Whether the script the server would serve to a page opened over `pageProtocol` (as in
+ * `window.location.protocol`) has an http origin written in, which the Companion will not send
+ * the Device Token to. `served` is the header's value, or null when it could not be read.
+ */
+export function companionWouldBeInsecure(pageProtocol: string, served: string | null): boolean {
+  if (pageProtocol !== "https:" || !served) return false;
+  try {
+    return new URL(served).protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 /** Whether a token is a Companion's (it can delete) rather than a Scanner's: the two kinds never share scopes. */
 export function isCompanionToken(scopes: readonly string[]): boolean {
   return scopes.includes("mining:delete") && !scopes.includes("mining:write");

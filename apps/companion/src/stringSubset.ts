@@ -47,12 +47,21 @@ const TABLE_MODULE = /[/\\]core[/\\]dist[/\\]i18n[/\\]strings\.js$/;
 
 /** Replaces @vjt/core's string table with the subset the Companion's source uses, in production builds. */
 export function stringSubsetPlugin(srcDir: string): Plugin {
+  let replaced = false;
   return {
     name: "vjt-companion-string-subset",
     apply: "build",
     enforce: "pre",
+    // A table that was not found (the package moved, the file was renamed) would quietly ship the
+    // whole 140 kB table in a script the Learner reads before installing it: the build fails instead.
+    buildEnd(error) {
+      if (!error && !replaced) {
+        this.error(`the string table (${TABLE_MODULE}) was not found in the build, so it could not be cut down; update TABLE_MODULE in stringSubset.ts`);
+      }
+    },
     async load(id) {
       if (!TABLE_MODULE.test(id)) return null;
+      replaced = true;
       const { strings } = (await import(pathToFileURL(id).href)) as { strings: Record<string, unknown> };
       const subset = pickStrings(strings, usedKeys(companionSources(srcDir), strings));
       return `export const strings = ${JSON.stringify(subset)};\n`;

@@ -25,8 +25,12 @@ describe("the userscript metadata block", () => {
     expect(lines).toContain("// @noframes");
   });
 
-  it("asks for the four manager functions the Companion uses, and nothing else", () => {
-    expect(tags("@grant").sort()).toEqual(["GM_getValue", "GM_registerMenuCommand", "GM_setValue", "GM_xmlhttpRequest"]);
+  it("asks for the five manager functions the Companion uses, and nothing else", () => {
+    expect(tags("@grant").sort()).toEqual(["GM_getValue", "GM_registerMenuCommand", "GM_setValue", "GM_unregisterMenuCommand", "GM_xmlhttpRequest"]);
+  });
+
+  it("asks the manager to keep the script out of the page's own JavaScript world", () => {
+    expect(tags("@sandbox")).toEqual(["DOM"]);
   });
 
   it("leaves the server's address, host and version for the server to write in", () => {

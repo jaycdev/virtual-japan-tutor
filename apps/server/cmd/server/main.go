@@ -162,7 +162,7 @@ func run(args []string) error {
 	// The MaruMori Companion (issue #153): the built userscript, served with this server's address
 	// written in. The server image sets COMPANION_SCRIPT; without it the route answers 404.
 	if cfg.CompanionScript != "" {
-		script, err := companion.Load(cfg.CompanionScript, buildinfo.Version)
+		script, err := companion.Load(cfg.CompanionScript, buildinfo.Version, companion.WithDevBuild(buildinfo.DevBase, buildinfo.BuiltAt))
 		if err != nil {
 			return err
 		}

@@ -23,26 +23,22 @@ export interface QueueWord {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** A spelling written as a bare string or as an object that carries it. */
-function spellingOf(value: unknown): string | null {
-  if (typeof value === "string") return value === "" ? null : value;
-  if (isRecord(value)) {
-    for (const field of ["text", "form"]) {
-      const text = value[field];
-      if (typeof text === "string" && text !== "") return text;
-    }
-  }
-  return null;
+const nonEmpty = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
+
+/** The strings of a list of spellings (allKana, allKanji). */
+function stringsOf(value: unknown): string[] {
+  return Array.isArray(value) ? value.flatMap((entry) => nonEmpty(entry) ?? []) : [];
 }
 
-function spellingsOf(value: unknown): string[] {
-  return Array.isArray(value) ? value.flatMap((entry) => spellingOf(entry) ?? []) : [];
+/** The `text` of each entry of allForms ({ text, main }). */
+function formTexts(value: unknown): string[] {
+  return Array.isArray(value) ? value.flatMap((entry) => (isRecord(entry) ? (nonEmpty(entry.text) ?? []) : [])) : [];
 }
 
 /**
- * The vocabulary items of a review queue payload (`{ reviews: [...] }`). Kanji items and
- * anything that is not a vocabulary item with a JMdict number are left out. Never throws on a
- * payload of another shape.
+ * The vocabulary items of a review queue payload (`{ reviews: [...], success }`). Kanji items
+ * (which carry no `id`) and anything that is not a vocabulary item with a JMdict number are
+ * left out. Never throws on a payload of another shape.
  */
 export function decodeReviewQueue(payload: unknown): QueueWord[] {
   if (!isRecord(payload) || !Array.isArray(payload.reviews)) return [];
@@ -50,19 +46,17 @@ export function decodeReviewQueue(payload: unknown): QueueWord[] {
   for (const review of payload.reviews) {
     if (!isRecord(review)) continue;
     if (typeof review._id !== "string" || !review._id.startsWith("Vocabulary/")) continue;
-    const id = review.id;
-    const digits = typeof id === "string" ? id : typeof id === "number" ? String(id) : "";
-    if (!/^\d+$/.test(digits)) continue;
-    const entSeq = Number(digits);
+    if (typeof review.id !== "string" || !/^\d+$/.test(review.id)) continue;
+    const entSeq = Number(review.id);
     if (!Number.isSafeInteger(entSeq) || entSeq <= 0) continue;
 
-    const currentForm = isRecord(review.currentForm) ? spellingOf(review.currentForm) : null;
+    const currentForm = isRecord(review.currentForm) ? nonEmpty(review.currentForm.form) : null;
     words.push({
       entSeq,
       key: typeof review._key === "string" ? review._key : null,
       currentForm,
       spellings: [
-        ...new Set([...(currentForm ? [currentForm] : []), ...spellingsOf(review.allForms), ...spellingsOf(review.allKanji), ...spellingsOf(review.allKana)]),
+        ...new Set([...(currentForm ? [currentForm] : []), ...formTexts(review.allForms), ...stringsOf(review.allKanji), ...stringsOf(review.allKana)]),
       ],
     });
   }
@@ -103,14 +97,22 @@ export function queueUrl(search: string): string {
   return url.toString();
 }
 
+/** What the queue says about a question's word. */
+export type Resolution =
+  | { status: "found"; entSeq: number }
+  /** The word is not in the queue, or is in it more than once under different entries: nothing to show. */
+  | { status: "none" }
+  /** The queue could not be read just now (not signed in, offline, an answer that is not a queue). */
+  | { status: "unavailable" };
+
 export interface ReviewQueue {
   /**
-   * The JMdict entry for a question, or null when the text matches no entry or more than one.
-   * `identity` names the question: a text that is not in the queue makes one more read of it
-   * (the queue can grow), but only once per identity, so a word MaruMori never queued costs
-   * one call and not a loop.
+   * The JMdict entry for a question. `identity` names the question: a text that is not in the
+   * queue makes one more read of it (the queue can grow), but only once per identity, so a word
+   * MaruMori never queued costs one call and not a loop. A read that failed is not remembered:
+   * the next question (or the same one, asked again) reads it again.
    */
-  entSeqFor(text: string, identity: string): Promise<number | null>;
+  resolve(text: string, identity: string): Promise<Resolution>;
 }
 
 /** The queue for one visit to the review page: `search` is the page's query string. */
@@ -121,7 +123,9 @@ export function createReviewQueue(fetchImpl: (input: string, init?: RequestInit)
   const read = async (): Promise<QueueWord[]> => {
     const response = await fetchImpl(queueUrl(search), { credentials: "include", headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(`the review queue answered ${response.status}`);
-    return decodeReviewQueue(await response.json());
+    const payload: unknown = await response.json();
+    if (!isRecord(payload) || !Array.isArray(payload.reviews)) throw new Error("not a review queue");
+    return decodeReviewQueue(payload);
   };
   const load = (fresh: boolean): Promise<QueueWord[]> => {
     if (loaded && !fresh) return loaded;
@@ -135,16 +139,16 @@ export function createReviewQueue(fetchImpl: (input: string, init?: RequestInit)
   };
 
   return {
-    async entSeqFor(text, identity) {
+    async resolve(text, identity) {
       try {
         let match = matchQuestionText(await load(false), text);
         if (match.status === "none" && !reloaded.has(identity)) {
           reloaded.add(identity);
           match = matchQuestionText(await load(true), text);
         }
-        return match.status === "found" ? match.entSeq : null;
+        return match.status === "found" ? { status: "found", entSeq: match.entSeq } : { status: "none" };
       } catch {
-        return null;
+        return { status: "unavailable" };
       }
     },
   };

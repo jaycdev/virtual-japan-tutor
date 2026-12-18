@@ -13,8 +13,11 @@ RUN go mod download
 COPY apps/server/ ./
 # VERSION is reported by GET /health (internal/buildinfo). publish.yml sets it; local builds say "unknown".
 ARG VERSION=unknown
+# DEV_BASE and BUILT_AT make the Companion's @version grow with every build of main (internal/companion).
+ARG DEV_BASE=
+ARG BUILT_AT=
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
-    -ldflags="-s -w -X github.com/jaycdev/virtual-japan-tutor/apps/server/internal/buildinfo.Version=${VERSION}" \
+    -ldflags="-s -w -X github.com/jaycdev/virtual-japan-tutor/apps/server/internal/buildinfo.Version=${VERSION} -X github.com/jaycdev/virtual-japan-tutor/apps/server/internal/buildinfo.DevBase=${DEV_BASE} -X github.com/jaycdev/virtual-japan-tutor/apps/server/internal/buildinfo.BuiltAt=${BUILT_AT}" \
     -o /out/ ./cmd/server ./cmd/import
 
 # The web app (ADR-0010): apps/web, a Vite + React SPA, and the MaruMori Companion (ADR-0021):

@@ -34,6 +34,8 @@ function setup(
     onSetToken,
     createAudio: audio.create,
     blobUrls,
+    shadowMode: "open",
+    isUserEvent: () => true,
   });
   made.push(panel);
   document.body.append(panel.host);
@@ -443,6 +445,73 @@ describe("deleting", () => {
   });
 });
 
+describe("deleting, paging and the page's own scripts", () => {
+  it("ignores a click on Delete that no Learner made (a script's element.click())", async () => {
+    const api = fakeApi({ sentences: { status: "ok", sentences: [newest, middle], total: 2 } });
+    const panel = createPanel({ doc: document, api, serverOrigin: ORIGIN, language: "en", theme: "light", onSetToken: vi.fn(), shadowMode: "open" });
+    made.push(panel);
+    document.body.append(panel.host);
+    await panel.showWord(1);
+    await flush();
+    const root = panel.host.shadowRoot as ShadowRoot;
+    const named = (name: string) => [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === name);
+    // jsdom's click() is untrusted, as a page script's is.
+    named("Delete")?.click();
+    expect(root.querySelector(".confirm")).toBeNull();
+    // A page's script cannot confirm one either.
+    expect(api.deleteMinedSentence).not.toHaveBeenCalled();
+  });
+
+  it("is a closed shadow root unless a test asks otherwise, so the page's scripts cannot look in", () => {
+    const panel = createPanel({ doc: document, api: null, serverOrigin: ORIGIN, language: "en", theme: "light", onSetToken: vi.fn() });
+    made.push(panel);
+    expect(panel.host.shadowRoot).toBeNull();
+  });
+
+  it("disables the pager while a delete is under way", async () => {
+    let finish: () => void = () => undefined;
+    const api = fakeApi({ sentences: { status: "ok", sentences: [newest, middle, oldest], total: 3 } });
+    api.deleteMinedSentence.mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve({ status: "ok" }))));
+    const t = setup(api);
+    await t.panel.showWord(1);
+    await flush();
+    t.byLabel("Next sentence")?.click();
+    t.buttonNamed("Delete")?.click();
+    t.q<HTMLButtonElement>('.confirm button[data-focus="confirm-delete"]')?.click();
+    expect(t.byLabel("Next sentence")?.hasAttribute("disabled")).toBe(true);
+    expect(t.byLabel("Previous sentence")?.hasAttribute("disabled")).toBe(true);
+    t.byLabel("Previous sentence")?.click();
+    finish();
+    await flush();
+    // The sentence after the deleted one is on show, and the pager works again.
+    expect(t.q(".sentence")?.textContent).toBe("一番目の食べる文。");
+    expect(t.q(".pager")?.textContent).toContain("2 of 2");
+    expect(t.byLabel("Previous sentence")?.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("pages past the sentences it has loaded, and says n of the server's total", async () => {
+    const first = Array.from({ length: 200 }, (_, i) => minedSentence({ id: `a${i}`, text: `文${i}。` }));
+    const rest = Array.from({ length: 30 }, (_, i) => minedSentence({ id: `b${i}`, text: `続き${i}。` }));
+    const api = fakeApi({ sentences: { status: "ok", sentences: first, total: 230 } });
+    api.listMinedSentences.mockImplementation(async (_entSeq, offset = 0) =>
+      offset === 0 ? { status: "ok", sentences: first, total: 230 } : { status: "ok", sentences: rest, total: 230 },
+    );
+    const t = setup(api);
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q(".pager")?.textContent).toContain("1 of 230");
+    for (let i = 0; i < 199; i++) t.byLabel("Next sentence")?.click();
+    expect(t.q(".pager")?.textContent).toContain("200 of 230");
+    expect(t.api?.listMinedSentences).toHaveBeenCalledTimes(1);
+
+    t.byLabel("Next sentence")?.click();
+    await flush();
+    expect(t.api?.listMinedSentences).toHaveBeenLastCalledWith(1, 200);
+    expect(t.q(".sentence")?.textContent).toBe("続き0。");
+    expect(t.q(".pager")?.textContent).toContain("201 of 230");
+  });
+});
+
 describe("when there is nothing to show", () => {
   it.each([
     ["no-token", "Companion: add your Device Token", true],
@@ -476,6 +545,15 @@ describe("when there is nothing to show", () => {
     expect(t.text()).toBe("Companion: install this script from your server’s Connected devices page");
     t.panel.showFailure("failed");
     expect(t.text()).toBe("Companion: could not load Mined Sentences");
+  });
+
+  it("says why when the manager withheld the grants, and when the server is not https", () => {
+    const t = setup(null);
+    t.panel.showFailure("no-grant");
+    expect(t.text()).toContain("did not give the script the permissions");
+    t.panel.showFailure("insecure");
+    expect(t.text()).toContain("which is not https");
+    expect(t.text()).toContain(ORIGIN);
   });
 
   it("calls nothing when there is no API", async () => {

@@ -1,6 +1,7 @@
 // The Companion's settings, kept small and in the userscript manager's own storage for this
-// script (GM_setValue), on this browser only: the Interface Language it speaks, whether the
-// panel shows on a review before the Learner has answered, and the Device Token prompt.
+// script (GM_setValue), on this browser only: the Interface Language it speaks and whether the
+// panel shows on a review before the Learner has answered. (The Device Token is asked for in
+// tokenDialog.ts and kept by tokenStore.ts.)
 //
 // The issue says the language comes from the Learner's web settings on the server. The web
 // app keeps its Interface Language per device (GLOSSARY), so there is no server setting to
@@ -53,13 +54,4 @@ export function say(language: InterfaceLanguage, key: StringKey, params?: Params
 /** The words of a table entry as base text and readings, for drawing furigana as ruby. */
 export function sayRuby(language: InterfaceLanguage, key: StringKey, params?: Params): RubyText {
   return translate(language, key, params);
-}
-
-/**
- * Asks the Learner for the Device Token. Null when they cancel (nothing changes); an empty
- * answer is a token to forget. The prompt is the browser's own, so the token is typed or
- * pasted into the browser and straight into the manager's storage, never into MaruMori's page.
- */
-export function promptForToken(win: Pick<Window, "prompt">, language: InterfaceLanguage): string | null {
-  return win.prompt(say(language, "companion.tokenPrompt"), "");
 }

@@ -3,6 +3,7 @@ import {
   COMPANION_SCOPES,
   deviceAbilityKeys,
   deviceDate,
+  companionWouldBeInsecure,
   isCompanionToken,
   isValidDeviceName,
   SCANNER_SCOPES,
@@ -59,5 +60,23 @@ describe("deviceDate", () => {
 
   it("puts readings over the kanji with furigana", () => {
     expect(deviceDate("2026-11-01T12:00:00Z", "ja-furigana").some((segment) => segment.ruby !== undefined)).toBe(true);
+  });
+});
+
+describe("companionWouldBeInsecure", () => {
+  it("is true when the page is https and the server would write an http origin into the script", () => {
+    expect(companionWouldBeInsecure("https:", "http://vjt.example.com")).toBe(true);
+    expect(companionWouldBeInsecure("https:", "HTTP://vjt.example.com:8080")).toBe(true);
+  });
+
+  it("is false when the server writes the https origin the Learner is using", () => {
+    expect(companionWouldBeInsecure("https:", "https://vjt.example.com")).toBe(false);
+  });
+
+  it("is false for a page that is not https itself, and for an answer it cannot read", () => {
+    expect(companionWouldBeInsecure("http:", "http://192.168.1.10:8080")).toBe(false);
+    expect(companionWouldBeInsecure("https:", null)).toBe(false);
+    expect(companionWouldBeInsecure("https:", "")).toBe(false);
+    expect(companionWouldBeInsecure("https:", "not an origin")).toBe(false);
   });
 });

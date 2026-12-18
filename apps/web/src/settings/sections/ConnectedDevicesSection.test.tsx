@@ -113,6 +113,51 @@ describe("Settings › Connected devices", () => {
     expect(document.body.textContent).not.toContain("secret-dev-1");
   });
 
+  describe("a server behind a proxy that hides https", () => {
+    const install = async () => {
+      renderDevices();
+      await screen.findByRole("button", { name: "Install Companion" });
+      fireEvent.click(screen.getByRole("button", { name: "Install Companion" }));
+      await screen.findByLabelText("Token");
+    };
+    /** Answers the HEAD for the script with the origin the server would write; everything else goes on as it was. */
+    const stubHead = (origin: string | null, protocol: "https:" | "http:") => {
+      const head = vi.fn(
+        async (_input: unknown, _init?: RequestInit) => new Response(null, { status: 200, headers: origin ? { "X-VJT-Companion-Origin": origin } : {} }),
+      );
+      const real = globalThis.fetch;
+      vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => (init?.method === "HEAD" ? head(input, init) : real(input, init)));
+      const location = window.location;
+      vi.stubGlobal("location", { ...location, protocol, origin: location.origin });
+      return head;
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("warns, with how to fix it, when this page is https and the server would write an http origin into the script", async () => {
+      const head = stubHead("http://vjt.example.com", "https:");
+      await install();
+      const warning = await screen.findByRole("alert");
+      expect(warning.textContent).toContain("http://vjt.example.com");
+      expect(warning.textContent).toContain("TRUST_PROXY_HEADERS=true");
+      expect(head.mock.calls[0]?.[0]).toBe(`${window.location.origin}/companion.user.js`);
+      expect(head.mock.calls[0]?.[1]?.method).toBe("HEAD");
+    });
+
+    it("says nothing when the server would write the https origin", async () => {
+      const head = stubHead("https://vjt.example.com", "https:");
+      await install();
+      await waitFor(() => expect(head).toHaveBeenCalled());
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("says nothing for a page that is not https itself, and when the server cannot be asked", async () => {
+      const head = stubHead("http://192.168.1.10:8080", "http:");
+      await install();
+      await waitFor(() => expect(head).toHaveBeenCalled());
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
+
   it("names the Companion as the Learner types, and will not install one without a name", async () => {
     const state = renderDevices();
     await screen.findByRole("button", { name: "Install Companion" });

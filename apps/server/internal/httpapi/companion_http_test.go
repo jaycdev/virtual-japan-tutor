@@ -137,3 +137,46 @@ func TestTheCompanionRefusesAnAddressItCannotWriteIntoTheScript(t *testing.T) {
 func TestTheCompanionIsNotFoundWhenTheServerWasStartedWithoutIt(t *testing.T) {
 	wantError(t, getCompanion(companionHandler(t, nil, false), "vjt.lan", nil), http.StatusNotFound, "companion_unavailable")
 }
+
+// The web app compares the origin the script bakes with the one the Learner is on, so it can
+// warn before a token is sent in the clear (a TLS proxy that passes Host but not the scheme).
+func TestTheCompanionSaysWhichOriginItBakesIn(t *testing.T) {
+	h := companionHandler(t, builtCompanion(t), true)
+	rec := getCompanion(h, "vjt.example", map[string]string{"X-Forwarded-Proto": "https"})
+	if got := rec.Header().Get("X-VJT-Companion-Origin"); got != "https://vjt.example" {
+		t.Errorf("X-VJT-Companion-Origin = %q, want https://vjt.example", got)
+	}
+
+	// Without trust in the proxy's headers the server bakes in what it saw: plain http.
+	rec = getCompanion(companionHandler(t, builtCompanion(t), false), "vjt.example", map[string]string{"X-Forwarded-Proto": "https"})
+	if got := rec.Header().Get("X-VJT-Companion-Origin"); got != "http://vjt.example" {
+		t.Errorf("untrusted proxy: X-VJT-Companion-Origin = %q, want http://vjt.example", got)
+	}
+	if !strings.Contains(rec.Body.String(), `var SERVER = "http://vjt.example";`) {
+		t.Errorf("the header must name the origin the body bakes in:\n%s", rec.Body)
+	}
+}
+
+func TestTheOriginHeaderIsAlsoOnAHeadRequest(t *testing.T) {
+	h := companionHandler(t, builtCompanion(t), false)
+	req := httptest.NewRequest("HEAD", "/companion.user.js", nil)
+	req.Host = "vjt.lan:8080"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HEAD status = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("X-VJT-Companion-Origin"); got != "http://vjt.lan:8080" {
+		t.Errorf("X-VJT-Companion-Origin = %q", got)
+	}
+}
+
+func TestTheOriginHeaderIsNotSentWhenTheAddressIsRefused(t *testing.T) {
+	rec := getCompanion(companionHandler(t, builtCompanion(t), false), "bad host", nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+	if got := rec.Header().Get("X-VJT-Companion-Origin"); got != "" {
+		t.Errorf("X-VJT-Companion-Origin = %q on a refused address", got)
+	}
+}

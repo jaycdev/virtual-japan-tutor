@@ -1706,6 +1706,10 @@ export const strings = {
     en: "Needs the Tampermonkey browser extension, which asks you to confirm the install.",
     ja: "ブラウザー拡張機能《かくちょうきのう》のTampermonkeyが必要《ひつよう》です。インストールの確認《かくにん》が表示《ひょうじ》されます。",
   },
+  "devices.companionInsecureOrigin": {
+    en: "This server would write {origin}, which is not https, into the script, and the Companion refuses to send your token over it. You are using the server over https, so a proxy in front of it is hiding that: set TRUST_PROXY_HEADERS=true on the server (see the README), restart it, then install the script.",
+    ja: "このサーバーは https ではない {origin} をスクリプトに書《か》き込《こ》みます。コンパニオンはその接続《せつぞく》ではトークンを送《おく》りません。https で使《つか》っているのに、前《まえ》にあるプロキシがそれを隠《かく》しています。サーバーで TRUST_PROXY_HEADERS=true を設定《せってい》し（READMEを参照《さんしょう》）、再起動《さいきどう》してからスクリプトをインストールしてください。",
+  },
   // — The MaruMori Companion (issue #153, ADR 0021) —
   // The Companion runs on MaruMori's own pages and reads this table through @vjt/core.
   "companion.menuSetToken": { en: "Set Device Token", ja: "デバイストークンを設定《せってい》" },
@@ -1727,13 +1731,19 @@ export const strings = {
     ja: "文《ぶん》を削除《さくじょ》できませんでした",
   },
   "companion.menuLanguage": { en: "Interface Language: {language}", ja: "表示言語《ひょうじげんご》：{language}" },
-  "companion.menuShowBefore": {
-    en: "Reviews: show the panel before answering",
-    ja: "復習《ふくしゅう》：答《こた》える前《まえ》にパネルを表示《ひょうじ》する",
+  "companion.menuReviewPanel": {
+    en: "Reviews: panel before answering ({state}, click to switch)",
+    ja: "復習《ふくしゅう》：答《こた》える前《まえ》のパネル（{state}、クリックで切《き》り替《か》え）",
   },
-  "companion.menuShowAfter": {
-    en: "Reviews: show the panel only after answering",
-    ja: "復習《ふくしゅう》：答《こた》えた後《あと》だけパネルを表示《ひょうじ》する",
+  "companion.stateOn": { en: "on", ja: "オン" },
+  "companion.stateOff": { en: "off", ja: "オフ" },
+  "companion.noGrant": {
+    en: "Companion: your userscript manager did not give the script the permissions it asked for. Reinstall it from your server’s Connected devices page and accept them.",
+    ja: "コンパニオン：ユーザースクリプトマネージャーがスクリプトの求《もと》める権限《けんげん》を与《あた》えていません。サーバーの「接続済《せつぞくず》みデバイス」のページから入《い》れ直《なお》して、許可《きょか》してください。",
+  },
+  "companion.insecureOrigin": {
+    en: "Companion: this script was installed from {origin}, which is not https, so your Device Token would travel unencrypted. Serve your server over https (see TRUST_PROXY_HEADERS in the README), then reinstall the script.",
+    ja: "コンパニオン：このスクリプトは https ではない {origin} からインストールされており、デバイストークンが暗号化《あんごうか》されずに送《おく》られてしまいます。サーバーを https で提供《ていきょう》し（READMEの TRUST_PROXY_HEADERS を参照《さんしょう》）、スクリプトを入《い》れ直《なお》してください。",
   },
   "companion.needsToken": {
     en: "Companion: add your Device Token",

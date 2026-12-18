@@ -6,8 +6,10 @@
 // the page drops it, and nothing here writes it to storage.
 import type { DeviceToken } from "@vjt/api-client";
 import {
+  COMPANION_ORIGIN_HEADER,
   COMPANION_SCRIPT_PATH,
   DEVICE_NAME_MAX_LENGTH,
+  companionWouldBeInsecure,
   deviceAbilityKeys,
   deviceDate,
   isCompanionToken,
@@ -198,6 +200,30 @@ export function ConnectedDevicesSection() {
 }
 
 /**
+ * The origin the server would write into the Companion script, when it is one the Companion
+ * refuses (http, while this page is https because a proxy hides it). Null until known, and
+ * whenever the server cannot be asked: the Companion itself says the same in its panel.
+ */
+function useInsecureCompanionOrigin(enabled: boolean): string | null {
+  const [origin, setOrigin] = useState<string | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const res = await fetch(`${window.location.origin}${COMPANION_SCRIPT_PATH}`, { method: "HEAD", signal: controller.signal });
+        const served = res.headers.get(COMPANION_ORIGIN_HEADER);
+        if (companionWouldBeInsecure(window.location.protocol, served)) setOrigin(served);
+      } catch {
+        // Not being able to ask is not a reason to alarm the Learner.
+      }
+    })();
+    return () => controller.abort();
+  }, [enabled]);
+  return origin;
+}
+
+/**
  * The secret of a token just made, with how to use it. It is shown in a read-only
  * field so it can be selected as well as copied, and it stays until the Learner
  * says they are done.
@@ -207,6 +233,7 @@ function NewToken({ created, onDone }: { created: CreatedDeviceToken; onDone: ()
   // The panel appears where the Learner's click was not: bring them to it.
   const headingRef = useRef<HTMLHeadingElement>(null);
   const forCompanion = isCompanionToken(created.deviceToken.scopes);
+  const insecureOrigin = useInsecureCompanionOrigin(forCompanion);
   useEffect(() => headingRef.current?.focus(), []);
 
   const copyToken = async () => {
@@ -261,6 +288,11 @@ function NewToken({ created, onDone }: { created: CreatedDeviceToken; onDone: ()
           </p>
         ) : null}
       </div>
+      {insecureOrigin ? (
+        <p role="alert" className="text-small text-destructive">
+          <T k="devices.companionInsecureOrigin" params={{ origin: insecureOrigin }} />
+        </p>
+      ) : null}
       {forCompanion ? (
         <div className="flex flex-col gap-1">
           {/* The server this page came from serves the script, with its own address written in. */}

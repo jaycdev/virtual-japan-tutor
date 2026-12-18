@@ -23,10 +23,14 @@ export function userscriptHeader(): string {
     ["@grant", "GM_getValue"],
     ["@grant", "GM_setValue"],
     ["@grant", "GM_registerMenuCommand"],
+    ["@grant", "GM_unregisterMenuCommand"],
     ["@connect", SERVER_HOST_PLACEHOLDER],
     ["@updateURL", `${SERVER_ORIGIN_PLACEHOLDER}/companion.user.js`],
     ["@downloadURL", `${SERVER_ORIGIN_PLACEHOLDER}/companion.user.js`],
     ["@run-at", "document-idle"],
+    // Run in the manager's own world, so that MaruMori's scripts cannot replace what the Companion
+    // calls (fetch, prompt, EventTarget) or read the Device Token as it is typed.
+    ["@sandbox", "DOM"],
     ["@noframes", ""],
   ];
   const width = Math.max(...lines.map(([key]) => key.length)) + 1;

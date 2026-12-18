@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -230,5 +231,147 @@ func TestTheCompanionBuildCanBeServed(t *testing.T) {
 	}
 	if strings.Contains(body, "@@VJT_") {
 		t.Errorf("a placeholder is left in the rendered build")
+	}
+}
+
+// A browser writes an origin one way (new URL(...).origin), and the Companion compares the origin
+// written into the script with it, so the server writes it the same way.
+func TestTheOriginIsWrittenTheWayABrowserWritesIt(t *testing.T) {
+	for _, tc := range []struct {
+		scheme, host, want string
+	}{
+		{"https", "vjt.example:443", "https://vjt.example"},
+		{"http", "vjt.example:80", "http://vjt.example"},
+		{"https", "vjt.example:80", "https://vjt.example:80"},
+		{"http", "vjt.example:443", "http://vjt.example:443"},
+		{"https", "vjt.example:8443", "https://vjt.example:8443"},
+		{"https", "VJT.Example:08443", "https://vjt.example:8443"},
+		{"https", "[::1]:443", "https://[::1]"},
+		{"http", "[0:0:0:0:0:0:0:1]:8080", "http://[::1]:8080"},
+		{"https", "[2001:DB8:0:0:0:0:0:1]", "https://[2001:db8::1]"},
+		{"http", "192.168.1.5:8080", "http://192.168.1.5:8080"},
+		{"http", "10.0.0.5", "http://10.0.0.5"},
+	} {
+		r := request("ok.test", nil)
+		r.Host = tc.host
+		if tc.scheme == "https" {
+			r.TLS = &tls.ConnectionState{}
+		}
+		got, err := companion.OriginOf(r, false)
+		if err != nil || got.String() != tc.want {
+			t.Errorf("%s://%s = %q, %v; want %q", tc.scheme, tc.host, got.String(), err, tc.want)
+		}
+	}
+}
+
+func TestTheNormalisedHostStillGivesTheConnectName(t *testing.T) {
+	r := request("vjt.example:443", map[string]string{"X-Forwarded-Proto": "https"})
+	got, err := companion.OriginOf(r, true)
+	if err != nil || got.Hostname() != "vjt.example" {
+		t.Fatalf("hostname = %q, %v", got.Hostname(), err)
+	}
+	r = request("[0:0:0:0:0:0:0:1]:8080", nil)
+	got, _ = companion.OriginOf(r, false)
+	if got.Hostname() != "::1" {
+		t.Errorf("IPv6 hostname = %q, want ::1", got.Hostname())
+	}
+}
+
+func TestAHostABrowserWouldReadAsSomethingElseIsRefused(t *testing.T) {
+	for _, host := range []string{"vjt.example:0", "vjt.example:65536", "0x7f.1", "127.1", "10.0.0.256", "01.2.3.4", "123", "[::1]x", "[1.2.3.4]", "[fe80::1%25eth0]"} {
+		r := request("ok.test", nil)
+		r.Host = host
+		if got, err := companion.OriginOf(r, false); !errors.Is(err, companion.ErrInvalidOrigin) {
+			t.Errorf("host %q = %q, %v; want ErrInvalidOrigin", host, got.String(), err)
+		}
+	}
+}
+
+// versionLess orders versions as a userscript manager does: dot-separated parts, numbers by
+// value with a missing part as 0, and a "-rc.N" suffix below the same version without it.
+func versionLess(a, b string) bool {
+	split := func(v string) ([]int, string) {
+		core, pre, _ := strings.Cut(v, "-")
+		var parts []int
+		for _, p := range strings.Split(core, ".") {
+			n, _ := strconv.Atoi(p)
+			parts = append(parts, n)
+		}
+		return parts, pre
+	}
+	pa, prea := split(a)
+	pb, preb := split(b)
+	for i := 0; i < len(pa) || i < len(pb); i++ {
+		var x, y int
+		if i < len(pa) {
+			x = pa[i]
+		}
+		if i < len(pb) {
+			y = pb[i]
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	if (prea == "") != (preb == "") {
+		return prea != ""
+	}
+	return prea < preb
+}
+
+func TestADevBuildGrowsWithEveryBuildAndSitsBetweenReleases(t *testing.T) {
+	versionOf := func(version string, opts ...companion.Option) string {
+		t.Helper()
+		s, err := companion.New([]byte(template), version, opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Version()
+	}
+	release := versionOf("1.4.0")
+	dev1 := versionOf("dev+abc1234", companion.WithDevBuild("1.4.0", "1797575045"))
+	dev2 := versionOf("dev+def5678", companion.WithDevBuild("1.4.0", "1797661445"))
+	rc := versionOf("1.5.0-rc.1")
+	final := versionOf("1.5.0")
+	patch := versionOf("1.4.1")
+
+	if dev1 != "1.4.0.1797575045" {
+		t.Fatalf("dev version = %q, want 1.4.0.1797575045", dev1)
+	}
+	chain := []string{release, dev1, dev2, patch, rc, final}
+	for i := 0; i+1 < len(chain); i++ {
+		if !versionLess(chain[i], chain[i+1]) {
+			t.Errorf("%s must order below %s", chain[i], chain[i+1])
+		}
+	}
+	if !versionLess(rc, final) {
+		t.Errorf("a release candidate (%s) must order below its release (%s)", rc, final)
+	}
+}
+
+func TestADevBuildWithNoReleaseBeforeItOrNoBuildTimeIsNeverAnUpdate(t *testing.T) {
+	for name, opts := range map[string][]companion.Option{
+		"no release before it": {companion.WithDevBuild("", "1797575045")},
+		"release is not final": {companion.WithDevBuild("1.5.0-rc.1", "1797575045")},
+		"hostile release":      {companion.WithDevBuild("1.4.0\n// @grant GM_download", "1797575045")},
+	} {
+		s, err := companion.New([]byte(template), "dev+abc1234", opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.Version(); got != "0.0.0.1797575045" {
+			t.Errorf("%s: version = %q, want 0.0.0.1797575045", name, got)
+		}
+	}
+	for _, builtAt := range []string{"", "yesterday", "12", "1797575045\n// x"} {
+		s, _ := companion.New([]byte(template), "dev+abc1234", companion.WithDevBuild("1.4.0", builtAt))
+		if got := s.Version(); got != "0.0.0" {
+			t.Errorf("build time %q: version = %q, want 0.0.0", builtAt, got)
+		}
+	}
+	// A release ignores the dev options.
+	s, _ := companion.New([]byte(template), "1.4.0", companion.WithDevBuild("1.3.0", "1797575045"))
+	if s.Version() != "1.4.0" {
+		t.Errorf("release version = %q", s.Version())
 	}
 }

@@ -1,19 +1,24 @@
 // The panel: a word's Mined Sentences on MaruMori's own page, newest first, one at a time.
 //
-// It lives in a shadow root, so MaruMori's styles cannot reach it and its own cannot leak out
-// (MaruMori's class names are hashed and change with every deploy, so nothing here selects by
-// them). It is drawn by hand, with no framework, to keep the userscript small: `render()`
-// rebuilds the shadow root's content from the panel's state, and the media (blob URLs for the
-// Snapshot and the Voice Clip) live outside it, so a redraw never loads them again.
+// It lives in a closed shadow root, so MaruMori's styles cannot reach it and its own cannot
+// leak out, and MaruMori's scripts cannot reach into it (MaruMori's class names are hashed and
+// change with every deploy, so nothing here selects by them). It is drawn by hand, with no
+// framework, to keep the userscript small: `render()` rebuilds the shadow root's content from
+// the panel's state, and the media (blob URLs for the Snapshot and the Voice Clip) live outside
+// it, so a redraw never loads them again.
 //
 // Media come through the server API with the Device Token (serverApi.ts), only for the
 // sentence on show, and are given back (blob URLs revoked, audio stopped) when the sentence
-// or the word changes or the panel goes away.
+// or the word changes or the panel goes away. The server lists a word's sentences a page at a
+// time (200); the panel loads the next page when the Learner pages past the loaded ones.
+// Deleting needs a click the Learner made: a click a page script makes for them is ignored.
 
-import { highlightTargets, type InterfaceLanguage, type RubyText, type StringKey } from "@vjt/core";
+import { highlightTargets, type InterfaceLanguage, type StringKey } from "@vjt/core";
 import type { MinedSentence } from "@vjt/api-client";
+import { appendRuby } from "./rubyDom.ts";
 import { say, sayRuby } from "./settings.ts";
 import type { SentencesResult, ServerApi, Trouble } from "./serverApi.ts";
+import { THEME_STYLE } from "./styles.ts";
 import type { Theme } from "./theme.ts";
 
 /** The element the panel lives in, found by this id. */
@@ -31,27 +36,33 @@ export interface BlobUrls {
   revoke(url: string): void;
 }
 
+/** Why the panel has nothing to show that the Companion knew before asking the server. */
+export type PanelFailure = "not-served" | "insecure" | "failed" | "no-grant";
+
 export interface PanelOptions {
   doc: Document;
-  /** Null when this copy was not served by a server: the panel then only says so. */
+  /** Null when this copy cannot talk to a server: the panel then only says so. */
   api: ServerApi | null;
-  /** The server's origin, as written into the script (the Mining Library link goes there). */
+  /** The server's origin, as the Companion calls it (the Mining Library link goes there). */
   serverOrigin: string;
   language: InterfaceLanguage;
   theme: Theme;
-  /** The Learner wants to set the Device Token (the existing prompt). */
+  /** The Learner wants to set the Device Token. */
   onSetToken(): void;
-  /** For tests: stand-ins for the audio element and for blob URLs. */
+  /** For tests: stand-ins for the audio element and for blob URLs, and a shadow root they can look into. */
   createAudio?: (url: string) => PanelAudio;
   blobUrls?: BlobUrls;
+  shadowMode?: "open" | "closed";
+  /** For tests, whose events are never trusted: which events count as made by the Learner (default: isTrusted). */
+  isUserEvent?: (event: Event) => boolean;
 }
 
 export interface Panel {
   readonly host: HTMLElement;
   /** Loads and shows the sentences of a JMdict entry. The same entry again is left as it is unless `force`. */
   showWord(entSeq: number, force?: boolean): Promise<void>;
-  /** Says why there is nothing to show: this copy was not served by a server, or MaruMori's page could not be read. */
-  showFailure(failure: "not-served" | "failed"): void;
+  /** Says why there is nothing to show. */
+  showFailure(failure: PanelFailure): void;
   /** Forgets the word and gives back its media; the host stays where it is. */
   clear(): void;
   setLanguage(language: InterfaceLanguage): void;
@@ -60,38 +71,15 @@ export interface Panel {
   destroy(): void;
 }
 
-// The colours, in one place. They are CSS custom properties built from the browser's system
-// colours (which follow `color-scheme`) and are tinted over whatever MaruMori's page has
-// behind the panel, so the panel fits both its themes without a hardcoded colour. The theme
-// is MaruMori's own (the class on <html>), passed in as `data-theme` on the host.
+// The colours are in styles.ts. The theme is MaruMori's own (the class on <html>), passed in
+// as `data-theme` on the host.
 const STYLE = `
-  :host {
-    display: block; margin: 16px 0; font: inherit; color-scheme: light;
-    --vjt-fg: CanvasText;
-    --vjt-muted: color-mix(in srgb, CanvasText 62%, transparent);
-    --vjt-surface: color-mix(in srgb, CanvasText 5%, transparent);
-    --vjt-border: color-mix(in srgb, CanvasText 16%, transparent);
-    --vjt-accent: AccentColor;
-    --vjt-mark: color-mix(in srgb, AccentColor 32%, transparent);
-    --vjt-danger: color-mix(in srgb, red 78%, CanvasText);
-    --vjt-overlay: color-mix(in srgb, Canvas 82%, transparent);
-  }
-  :host([data-theme="dark"]) { color-scheme: dark; }
-  * { box-sizing: border-box; }
+  :host { display: block; margin: 16px 0; }
   .panel { color: var(--vjt-fg); font-size: 0.9375rem; line-height: 1.5; }
-  .quiet { margin: 0; color: var(--vjt-muted); font-size: 0.875rem; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
   h3 { margin: 0; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--vjt-muted); }
   .pager { display: flex; align-items: center; gap: 4px; color: var(--vjt-muted); font-size: 0.8125rem; }
   .card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--vjt-border); border-radius: 10px; background: var(--vjt-surface); }
-  button, a.link {
-    font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 6px;
-    padding: 2px 8px; cursor: pointer; text-decoration: none;
-  }
-  button:hover:not(:disabled), a.link:hover { background: var(--vjt-surface); border-color: var(--vjt-border); }
-  button:focus-visible, a.link:focus-visible { outline: 2px solid var(--vjt-accent); outline-offset: 1px; }
-  button:disabled { opacity: 0.4; cursor: default; }
-  a.link, button.link { color: var(--vjt-accent); }
   .thumb { align-self: flex-start; padding: 0; border: 1px solid var(--vjt-border); border-radius: 8px; overflow: hidden; line-height: 0; }
   .thumb img { display: block; width: 144px; height: 80px; object-fit: cover; }
   .thumb-note { color: var(--vjt-muted); font-size: 0.8125rem; }
@@ -103,17 +91,15 @@ const STYLE = `
   .translation { text-align: left; padding: 0; border-radius: 4px; color: var(--vjt-muted); font-style: italic; }
   .translation.blurred span { filter: blur(5px); user-select: none; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-  .danger { color: var(--vjt-danger); }
   .confirm { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--vjt-danger); border-radius: 8px; }
   .confirm p { margin: 0; }
   .confirm .buttons { display: flex; gap: 8px; }
-  .error { margin: 0; color: var(--vjt-danger); font-size: 0.8125rem; }
   .lightbox { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--vjt-overlay); }
   .lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; border: 1px solid var(--vjt-border); }
-  .lightbox button { position: absolute; top: 12px; right: 12px; background: var(--vjt-surface); border-color: var(--vjt-border); }
+  .lightbox button { position: absolute; top: 12px; right: 12px; background: var(--vjt-dialog); border-color: var(--vjt-border); }
 `;
 
-type Failure = Trouble["status"] | "not-served";
+type Failure = Trouble["status"] | PanelFailure;
 
 type Snapshot = { id: string; status: "loading" } | { id: string; status: "ready"; url: string } | { id: string; status: "error" };
 type Voice =
@@ -140,8 +126,12 @@ const TROUBLE_LINES: Record<Failure, StringKey> = {
   refused: "companion.tokenRefused",
   unreachable: "companion.unreachable",
   failed: "companion.failed",
+  "no-grant": "companion.noGrant",
   "not-served": "companion.notFromServer",
+  insecure: "companion.insecureOrigin",
 };
+
+type Params = Record<string, string | number>;
 
 export function createPanel(options: PanelOptions): Panel {
   const { doc, api, serverOrigin, onSetToken } = options;
@@ -152,9 +142,9 @@ export function createPanel(options: PanelOptions): Panel {
   const host = doc.createElement("div");
   host.id = PANEL_ID;
   host.dataset.theme = options.theme;
-  const root = host.attachShadow({ mode: "open" });
+  const root = host.attachShadow({ mode: options.shadowMode ?? "closed" });
   const style = doc.createElement("style");
-  style.textContent = STYLE;
+  style.textContent = THEME_STYLE + STYLE;
   const body = doc.createElement("div");
   body.className = "panel";
   root.append(style, body);
@@ -163,6 +153,10 @@ export function createPanel(options: PanelOptions): Panel {
   let view: { kind: "empty" } | { kind: "loading" } | { kind: "failure"; failure: Failure } | { kind: "sentences" } = { kind: "empty" };
   let entSeq: number | null = null;
   let sentences: MinedSentence[] = [];
+  /** How many the server has for the word in all, loaded or not. */
+  let total = 0;
+  let loadingMore = false;
+  let moreFailed = false;
   let index = 0;
   let revealed = false;
   let enlarged = false;
@@ -180,33 +174,28 @@ export function createPanel(options: PanelOptions): Panel {
   let stopKeys: (() => void) | null = null;
 
   // — Words. —
-  const t = (key: StringKey, params?: Record<string, string | number>) => say(language, key, params);
-  const appendRuby = (parent: Node, text: RubyText) => {
-    for (const segment of text) {
-      if (segment.ruby === undefined) {
-        parent.appendChild(doc.createTextNode(segment.text));
-      } else {
-        const ruby = doc.createElement("ruby");
-        ruby.append(doc.createTextNode(segment.text));
-        const reading = doc.createElement("rt");
-        reading.textContent = segment.ruby;
-        ruby.append(reading);
-        parent.appendChild(ruby);
-      }
-    }
-  };
+  const t = (key: StringKey, params?: Params) => say(language, key, params);
   /** An element whose text is a table entry (with furigana when the language has it). */
-  const textEl = <K extends keyof HTMLElementTagNameMap>(tag: K, key: StringKey, params?: Record<string, string | number>, className?: string) => {
+  const textEl = <K extends keyof HTMLElementTagNameMap>(tag: K, key: StringKey, params?: Params, className?: string) => {
     const el = doc.createElement(tag);
     if (className) el.className = className;
-    appendRuby(el, sayRuby(language, key, params));
+    appendRuby(doc, el, sayRuby(language, key, params));
     return el;
   };
-  const button = (key: StringKey, onClick: () => void, className = "", focusKey = key as string, params?: Record<string, string | number>) => {
-    const el = textEl("button", key, params, className);
+  /**
+   * Runs `onClick` for a click the Learner made, and ignores one a script of the page made
+   * (element.click() is not trusted). Used for the buttons that delete: a script of the page
+   * must not be able to delete a Learner's Mined Sentence by clicking for them.
+   */
+  const isUserEvent = options.isUserEvent ?? ((event: Event) => event.isTrusted);
+  const trusted = (onClick: () => void) => (event: Event) => {
+    if (isUserEvent(event)) onClick();
+  };
+  const button = (key: StringKey, onClick: () => void, className = "", focusKey: string = key, onlyTrusted = false) => {
+    const el = textEl("button", key, undefined, className);
     el.type = "button";
     el.dataset.focus = focusKey;
-    el.addEventListener("click", onClick);
+    el.addEventListener("click", onlyTrusted ? trusted(onClick) : () => onClick());
     return el;
   };
   /** A button whose label is a glyph and whose name is a table entry. */
@@ -218,7 +207,7 @@ export function createPanel(options: PanelOptions): Panel {
     el.dataset.focus = label;
     el.setAttribute("aria-label", t(label));
     el.disabled = disabled;
-    el.addEventListener("click", onClick);
+    el.addEventListener("click", () => onClick());
     return el;
   };
 
@@ -312,6 +301,43 @@ export function createPanel(options: PanelOptions): Panel {
     }
   };
 
+  // — Paging. —
+  const hasMoreToLoad = () => sentences.length < total;
+
+  function goTo(next: number) {
+    if (deleting === "busy" || next < 0 || next === index) return;
+    if (next < sentences.length) {
+      index = next;
+      enterSentence();
+    } else if (hasMoreToLoad()) {
+      void loadMore();
+    }
+  }
+
+  /** The Learner has paged past the sentences that are loaded: the next page of the server's list comes in. */
+  async function loadMore() {
+    if (!api || entSeq === null || loadingMore) return;
+    const run = wordRun;
+    loadingMore = true;
+    moreFailed = false;
+    render();
+    const result = await api.listMinedSentences(entSeq, sentences.length).catch((): SentencesResult => ({ status: "failed" }));
+    if (run !== wordRun) return;
+    loadingMore = false;
+    if (result.status === "ok" && result.sentences.length > 0) {
+      const known = new Set(sentences.map((s) => s.id));
+      sentences = [...sentences, ...result.sentences.filter((s) => !known.has(s.id))];
+      total = Math.max(result.total, sentences.length);
+      index = Math.min(index + 1, sentences.length - 1);
+      enterSentence();
+      return;
+    }
+    // An empty page means the server has no more than it showed: stop offering them.
+    if (result.status === "ok") total = sentences.length;
+    else moreFailed = true;
+    render();
+  }
+
   // — Deleting. —
   const confirmDelete = async () => {
     const sentence = current();
@@ -324,6 +350,9 @@ export function createPanel(options: PanelOptions): Panel {
       const at = sentences.findIndex((s) => s.id === sentence.id);
       if (at === -1) return;
       sentences = sentences.filter((s) => s.id !== sentence.id);
+      total = Math.max(total - 1, sentences.length);
+      // The sentence that follows the deleted one (the next older) takes its place; at the end, the one before.
+      if (at < index) index--;
       index = Math.min(index, Math.max(sentences.length - 1, 0));
       enterSentence();
       return;
@@ -336,7 +365,7 @@ export function createPanel(options: PanelOptions): Panel {
 
   // — Drawing. —
   const failureLine = (failure: Failure, className = "quiet") => {
-    const line = textEl("p", TROUBLE_LINES[failure], undefined, className);
+    const line = textEl("p", TROUBLE_LINES[failure], { origin: serverOrigin }, className);
     if (failure === "no-token" || failure === "refused") {
       line.append(doc.createTextNode(" "));
       line.append(button("companion.menuSetToken", onSetToken, "link"));
@@ -399,7 +428,7 @@ export function createPanel(options: PanelOptions): Panel {
     if (sentence.source !== "") {
       const source = doc.createElement("p");
       source.className = "source";
-      appendRuby(source, sayRuby(language, "mining.source", { source: sentence.source }));
+      appendRuby(doc, source, sayRuby(language, "mining.source", { source: sentence.source }));
       card.append(source);
     }
 
@@ -436,11 +465,17 @@ export function createPanel(options: PanelOptions): Panel {
       edit.rel = "noopener noreferrer";
       actions.append(
         edit,
-        button("mining.delete", () => {
-          deleting = "asking";
-          deleteFailure = null;
-          render();
-        }, "danger"),
+        button(
+          "mining.delete",
+          () => {
+            deleting = "asking";
+            deleteFailure = null;
+            render();
+          },
+          "danger",
+          "mining.delete",
+          true,
+        ),
       );
       card.append(actions);
     } else {
@@ -450,7 +485,7 @@ export function createPanel(options: PanelOptions): Panel {
       confirm.setAttribute("aria-label", t("mining.deleteTitle"));
       const buttons = doc.createElement("div");
       buttons.className = "buttons";
-      const yes = button("mining.delete", () => void confirmDelete(), "danger", "confirm-delete");
+      const yes = button("mining.delete", () => void confirmDelete(), "danger", "confirm-delete", true);
       const no = button("mining.deleteKeep", () => {
         deleting = "no";
         render();
@@ -518,19 +553,22 @@ export function createPanel(options: PanelOptions): Panel {
         }
         const header = doc.createElement("header");
         header.append(textEl("h3", "mining.sectionTitle"));
-        if (sentences.length > 1) {
+        if (total > 1) {
           const pager = doc.createElement("div");
           pager.className = "pager";
+          const busy = deleting === "busy";
           const count = doc.createElement("span");
-          appendRuby(count, sayRuby(language, "companion.pageOf", { n: index + 1, total: sentences.length }));
+          appendRuby(doc, count, sayRuby(language, "companion.pageOf", { n: index + 1, total }));
           pager.append(
-            iconButton("‹", "companion.prevSentence", () => goTo(index - 1), "", index === 0),
+            iconButton("‹", "companion.prevSentence", () => goTo(index - 1), "", index === 0 || busy),
             count,
-            iconButton("›", "companion.nextSentence", () => goTo(index + 1), "", index === sentences.length - 1),
+            iconButton("›", "companion.nextSentence", () => goTo(index + 1), "", busy || loadingMore || (index >= sentences.length - 1 && !hasMoreToLoad())),
           );
           header.append(pager);
         }
-        body.append(header, drawCard(sentence));
+        body.append(header);
+        if (moreFailed) body.append(textEl("p", "companion.failed", undefined, "error"));
+        body.append(drawCard(sentence));
         const lightbox = drawLightbox();
         if (lightbox) body.append(lightbox);
         break;
@@ -539,17 +577,14 @@ export function createPanel(options: PanelOptions): Panel {
     if (focused) body.querySelector<HTMLElement>(`[data-focus="${focused}"]`)?.focus();
   }
 
-  function goTo(next: number) {
-    if (next < 0 || next >= sentences.length || next === index) return;
-    index = next;
-    enterSentence();
-  }
-
   const forget = () => {
     wordRun++;
     releaseMedia();
     entSeq = null;
     sentences = [];
+    total = 0;
+    loadingMore = false;
+    moreFailed = false;
     index = 0;
     view = { kind: "empty" };
   };
@@ -577,6 +612,7 @@ export function createPanel(options: PanelOptions): Panel {
         return;
       }
       sentences = result.sentences;
+      total = Math.max(result.total, sentences.length);
       index = 0;
       view = sentences.length === 0 ? { kind: "empty" } : { kind: "sentences" };
       enterSentence();
