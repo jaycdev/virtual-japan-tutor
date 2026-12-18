@@ -18,7 +18,7 @@ import { parseInterfaceLanguage, type InterfaceLanguage } from "@vjt/core";
 import { isServedByServer } from "./config.ts";
 import type { Gm } from "./gm.ts";
 import { fetchWordFacts, parseWordPageUrl, type WordFacts, type WordPageUrl } from "./marumori/wordPage.ts";
-import { isPlaced, place, wordPagePlacement } from "./marumori/placement.ts";
+import { isPlaced, place, reviewInfoPlacement, wordPagePlacement } from "./marumori/placement.ts";
 import { isReviewPageUrl, readReviewQuestion, type ReviewQuestion } from "./marumori/reviewPage.ts";
 import { createReviewQueue, type Resolution, type ReviewQueue } from "./marumori/reviewQueue.ts";
 import { normalizeOrigin, serverOriginProblem } from "./origin.ts";
@@ -108,8 +108,9 @@ export function startCompanion(env: CompanionEnvironment): () => void {
       ...(env.isUserEvent ? { isUserEvent: env.isUserEvent } : {}),
     });
     // A word page wants the full card. A review starts compact, then takes the layout of the
-    // spot it is placed at (see placeOnReview).
-    panel.setLayout(mode.kind === "review" ? "compact" : "full");
+    // spot it is placed at (see placeOnReview). The default is for a panel not yet placed: one
+    // on the page keeps the layout its spot gave it.
+    if (!panel.host.isConnected) panel.setLayout(mode.kind === "review" ? "compact" : "full");
     return panel;
   };
 
@@ -337,10 +338,27 @@ export function startCompanion(env: CompanionEnvironment): () => void {
     maxWait ??= setTimeout(tick, OBSERVE_MAX_WAIT_MS);
   };
 
+  /**
+   * The Learner answering, when the page is already showing the info area: MaruMori disables the
+   * answer input and draws the info area in the same frame, so the panel is placed at once, in
+   * that frame, rather than popping in after the rest of it. Its Mined Sentences are already
+   * loaded when they are preloaded, so nothing here waits on a timer. When the input is disabled
+   * but the info area is not drawn yet, the panel waits for it like any other change: placed now,
+   * it would sit under Redo / Next and then jump.
+   */
+  const answeredWithInfoArea = (records: MutationRecord[]) =>
+    records.some((record) => record.type === "attributes" && record.attributeName === "disabled") &&
+    reviewInfoPlacement(doc) !== null;
+
+  const onPageChange = (records: MutationRecord[]) => {
+    if (mode.kind === "review" && answeredWithInfoArea(records)) tick();
+    else schedule();
+  };
+
   const startWatchingPage = (kind: "word" | "review") => {
     if (observer && observedKind === kind) return;
     observer?.disconnect();
-    observer = new MutationObserver(schedule);
+    observer = new MutationObserver(onPageChange);
     observedKind = kind;
     // The body, whose own node MaruMori's app never replaces. A word page changes by elements
     // coming and going. A review also changes in place: the question's text is replaced, and the

@@ -1196,6 +1196,61 @@ describe("preloading on a review", () => {
     });
   });
 
+  /**
+   * The Learner answers in place, as MaruMori's app does it: the answer input becomes disabled
+   * and the Redo / Next row and the info area are drawn, in one synchronous step.
+   */
+  const answerInPlace = (infoArea?: "meaning") => {
+    const answered = new DOMParser().parseFromString(
+      reviewPageHtml({ text: "熱気", answered: "correct", ...(infoArea ? { infoArea } : {}) }),
+      "text/html",
+    );
+    const rows = [...answered.querySelectorAll(".page_wrapper > .btns, .page_wrapper > .content_wrapper")];
+    const page = document.querySelector(".page_wrapper") as Element;
+    (document.querySelector("input.pan_input") as HTMLInputElement).disabled = true;
+    page.append(...rows.map((row) => document.importNode(row, true)));
+  };
+
+  it("places the panel in the info area in the very frame the Learner answers: no debounce, no compact card first", async () => {
+    question();
+    const { api } = setup();
+    await settle();
+    expect(listed(api)).toEqual([ENT_SEQ]);
+    expect(host()).toBeNull();
+
+    answerInPlace("meaning");
+    // Only microtasks run: not even the shortest debounce has passed.
+    await vi.advanceTimersByTimeAsync(0);
+    const panelHost = host();
+    expect(panelHost?.isConnected).toBe(true);
+    expect(panelHost?.parentElement?.classList.contains("right_big")).toBe(true);
+    expect(panelHost?.nextElementSibling?.classList.contains("story-edit-wrapper")).toBe(true);
+    expect(panelHost?.dataset.layout).toBe("column");
+    expect(sentenceText()).toBe("熱気の文。");
+    // The debounced look at the page that follows finds it in place and moves nothing.
+    await settle();
+    expect(host()).toBe(panelHost);
+    expect(panelHost?.dataset.layout).toBe("column");
+  });
+
+  it("does not place the panel early when the input is disabled but the info area is not drawn yet", async () => {
+    question();
+    const { api } = setup();
+    await settle();
+    expect(listed(api)).toEqual([ENT_SEQ]);
+
+    // The Redo / Next row is there, but no Meaning Story: placing now would put the panel under
+    // Redo / Next, only to move it into the info area a moment later.
+    answerInPlace();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host()).toBeNull();
+
+    // The usual debounced look at the page then applies, as before.
+    await settle();
+    expect(host()?.previousElementSibling?.classList.contains("btns")).toBe(true);
+    expect(host()?.dataset.layout).toBe("compact");
+  });
+
   it("does nothing before the answer with the setting off: the queue and the sentences wait for the answer, as before", async () => {
     question();
     const { api, maruMori } = setup({ store: { preloadMinedSentences: "0" } });
@@ -1351,6 +1406,31 @@ describe("the panel's layout", () => {
     expect(host()?.dataset.layout).toBe("column");
     expect(host()?.nextElementSibling?.classList.contains("story-edit-wrapper")).toBe(true);
     expect(host()?.parentElement?.classList.contains("right_big")).toBe(true);
+  });
+
+  it("is never the compact card while the panel is in a review's info area, not even for a moment", async () => {
+    goTo(REVIEW_PAGE);
+    document.body.innerHTML = reviewPageHtml({ text: "熱気", answered: "correct", infoArea: "meaning" });
+    const gm = fakeGm({ deviceToken: TOKEN });
+    gm.answer(threeAnswer());
+    // Every layout the panel has while it is on the page, as the page would have drawn it.
+    const seen: string[] = [];
+    const record = () => {
+      const panelHost = host();
+      if (panelHost?.isConnected) seen.push(panelHost.dataset.layout ?? "none");
+    };
+    const watch = new MutationObserver(record);
+    watch.observe(document, { attributes: true, attributeFilter: ["data-layout"], childList: true, subtree: true });
+    try {
+      ({ stop } = start(gm));
+      await settle();
+      await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+      await settle();
+    } finally {
+      watch.disconnect();
+    }
+    expect(seen.length).toBeGreaterThan(0);
+    expect(new Set(seen)).toEqual(new Set(["column"]));
   });
 });
 
