@@ -15,6 +15,10 @@ export type StudyListsState =
   | { status: "ready"; lists: MaruMoriStudyList[] }
   /** The Learner has no MaruMori key: the option is hidden entirely. */
   | { status: "notConnected" }
+  /** A key is stored but cannot be read: one quiet line says to enter it again in Settings. */
+  | { status: "keyUnreadable" }
+  /** MaruMori refused the key: one quiet line says to check it in Settings. */
+  | { status: "refused" }
   /** The lists could not be read: one quiet line, with a retry. */
   | { status: "failed" };
 
@@ -24,8 +28,8 @@ export interface StudyListsModel {
   loading: boolean;
   /** Fetches the lists unless they are already known. */
   ensure(): void;
-  /** Fetches the lists again. */
-  refresh(): void;
+  /** Fetches the lists again. Resolves to what was found; `null` when a newer fetch took over. */
+  refresh(): Promise<StudyListsState | null>;
 }
 
 const IDLE: StudyListsState = { status: "idle" };
@@ -38,28 +42,28 @@ export function useStudyLists(api: ScannerApi): StudyListsModel {
   const inFlight = useRef(false);
   const latest = useRef(0);
 
-  const refresh = useCallback(() => {
+  const refresh = useCallback(async () => {
     const mine = ++latest.current;
     inFlight.current = true;
     setLoading(true);
-    void api.listStudyLists().then((outcome) => {
-      if (mine !== latest.current) return;
-      inFlight.current = false;
-      setLoading(false);
-      const next: StudyListsState =
-        outcome.kind === "ok"
-          ? { status: "ready", lists: outcome.lists }
-          : outcome.kind === "notConnected"
-            ? { status: "notConnected" }
-            : { status: "failed" };
-      known.current = next.status;
-      setState(next);
-    });
+    const outcome = await api.listStudyLists();
+    if (mine !== latest.current) return null;
+    inFlight.current = false;
+    setLoading(false);
+    const next: StudyListsState =
+      outcome.kind === "ok"
+        ? { status: "ready", lists: outcome.lists }
+        : outcome.kind === "failed"
+          ? { status: "failed" }
+          : { status: outcome.kind };
+    known.current = next.status;
+    setState(next);
+    return next;
   }, [api]);
 
   const ensure = useCallback(() => {
     if (inFlight.current || known.current === "ready") return;
-    refresh();
+    void refresh();
   }, [refresh]);
 
   return { state, loading, ensure, refresh };

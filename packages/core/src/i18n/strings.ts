@@ -2146,6 +2146,35 @@ export const strings = {
     en: "The words could not be added to {list}. Open them on MaruMori to add them yourself:",
     ja: "{list}に語《ご》を追加《ついか》できませんでした。MaruMoriで開《ひら》いて、自分《じぶん》で追加《ついか》してください：",
   },
+  "scanner.pickerStudyListKeyUnreadable": {
+    en: "Your MaruMori key can't be read — enter it again in Settings",
+    ja: "MaruMoriのキーを読《よ》み取《と》れません。設定《せってい》で入力《にゅうりょく》し直《なお》してください",
+  },
+  "scanner.pickerStudyListRefused": {
+    en: "MaruMori refused your key — check it in Settings",
+    ja: "MaruMoriがキーを受《う》け付《つ》けませんでした。設定《せってい》で確《たし》かめてください",
+  },
+  "scanner.pickerStudyListKeyUnreadableAdd": {
+    en: "Your MaruMori key can't be read — enter it again in Settings. The words were not added; open them on MaruMori to add them yourself:",
+    ja: "MaruMoriのキーを読《よ》み取《と》れません。設定《せってい》で入力《にゅうりょく》し直《なお》してください。語《ご》は追加《ついか》されていません。MaruMoriで開《ひら》いて、自分《じぶん》で追加《ついか》してください：",
+  },
+  "scanner.pickerStudyListRefusedAdd": {
+    en: "MaruMori refused your key — check it in Settings. The words were not added; open them on MaruMori to add them yourself:",
+    ja: "MaruMoriがキーを受《う》け付《つ》けませんでした。設定《せってい》で確《たし》かめてください。語《ご》は追加《ついか》されていません。MaruMoriで開《ひら》いて、自分《じぶん》で追加《ついか》してください：",
+  },
+  "scanner.pickerStudyListMaybeAdded": {
+    en: "may already have been added — check on MaruMori",
+    ja: "すでに追加《ついか》されているかもしれません。MaruMoriで確《たし》かめてください",
+  },
+  "scanner.pickerStudyListEarlier": {
+    en: "Previous sentence: {sentence}",
+    ja: "前《まえ》の文《ぶん》：{sentence}",
+  },
+  "scanner.pickerStudyListEarlierAdding": {
+    en: "Still adding the previous sentence's words to {list}…",
+    ja: "前《まえ》の文《ぶん》の語《ご》を{list}に追加《ついか》しています…",
+  },
+  "scanner.pickerStudyListDismiss": { en: "Dismiss", ja: "閉《と》じる" },
   "scanner.pickerStudyListOpen": { en: "Open on MaruMori", ja: "MaruMoriで開《ひら》く" },
   "scanner.pickerStudyListOpenAria": { en: "Open {word} on MaruMori", ja: "{word}をMaruMoriで開《ひら》く" },
   "scanner.pickerStudyListOpenFailed": {

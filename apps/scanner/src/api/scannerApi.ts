@@ -59,8 +59,24 @@ export type StudyListsOutcome =
   | { kind: "ok"; lists: MaruMoriStudyList[] }
   /** 409 `marumori_not_connected`: the Learner has no MaruMori key, so the option is hidden. */
   | { kind: "notConnected" }
-  /** MaruMori failed (502 `marumori_*`), or the server could not be asked. Worth a retry. */
+  /** 409 `marumori_key_unreadable`: a key is stored but cannot be read; it must be entered again. */
+  | { kind: "keyUnreadable" }
+  /** 502 `marumori_auth`: MaruMori refused the key. */
+  | { kind: "refused" }
+  /** MaruMori failed (another 502 `marumori_*`), or the server could not be asked. Worth a retry. */
   | { kind: "failed" };
+
+/** Why adding Target Words failed as a whole, when the server said why. */
+export type StudyListAddFailure =
+  /** 409 `marumori_not_connected`. */
+  | "notConnected"
+  /** 409 `marumori_key_unreadable`. */
+  | "keyUnreadable"
+  /** 502 `marumori_auth`: MaruMori refused the key. */
+  | "refused"
+  /** 400 `invalid_list_key`: the list is not one of the Learner's vocabulary lists (any more). */
+  | "invalidList"
+  | "other";
 
 /**
  * How adding Target Words to a Study List ended. Per word, `added`, `not_found` or `failed`;
@@ -68,7 +84,7 @@ export type StudyListsOutcome =
  */
 export type StudyListAddOutcome =
   | { kind: "ok"; results: MaruMoriStudyListAddItem[] }
-  | { kind: "failed" };
+  | { kind: "failed"; reason: StudyListAddFailure };
 
 /** How a connection test ended. */
 export type ConnectionOutcome =
@@ -204,7 +220,10 @@ export function createScannerApi(invoke: Invoke, override?: RequestOverride) {
       try {
         const { data, error, response } = await client.GET("/mining/marumori/study-lists");
         if (data) return { kind: "ok", lists: data };
-        if (response.status === 409 && errorBody(error).code === "marumori_not_connected") return { kind: "notConnected" };
+        const code = errorBody(error).code;
+        if (response.status === 409 && code === "marumori_not_connected") return { kind: "notConnected" };
+        if (response.status === 409 && code === "marumori_key_unreadable") return { kind: "keyUnreadable" };
+        if (response.status === 502 && code === "marumori_auth") return { kind: "refused" };
         return { kind: "failed" };
       } catch {
         return { kind: "failed" };
@@ -217,12 +236,18 @@ export function createScannerApi(invoke: Invoke, override?: RequestOverride) {
      */
     async addToStudyList(listKey: string, targets: readonly MinedSentenceTarget[]): Promise<StudyListAddOutcome> {
       try {
-        const { data } = await client.POST("/mining/marumori/study-list-items", {
+        const { data, error, response } = await client.POST("/mining/marumori/study-list-items", {
           body: { listKey, targets: [...targets] },
         });
-        return data ? { kind: "ok", results: data.results } : { kind: "failed" };
+        if (data) return { kind: "ok", results: data.results };
+        const code = errorBody(error).code;
+        if (response.status === 409 && code === "marumori_not_connected") return { kind: "failed", reason: "notConnected" };
+        if (response.status === 409 && code === "marumori_key_unreadable") return { kind: "failed", reason: "keyUnreadable" };
+        if (response.status === 502 && code === "marumori_auth") return { kind: "failed", reason: "refused" };
+        if (response.status === 400 && code === "invalid_list_key") return { kind: "failed", reason: "invalidList" };
+        return { kind: "failed", reason: "other" };
       } catch {
-        return { kind: "failed" };
+        return { kind: "failed", reason: "other" };
       }
     },
 

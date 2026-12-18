@@ -4,7 +4,7 @@
 
 import type { MaruMoriStudyList, MinedSentenceTarget } from "@vjt/api-client";
 
-import type { StudyListAddOutcome } from "../api/scannerApi.ts";
+import type { StudyListAddFailure, StudyListAddOutcome } from "../api/scannerApi.ts";
 import type { StudyListChoice } from "../ipc/types.ts";
 
 /** MaruMori's website; the only one the Scanner opens (opener.rs checks it again). */
@@ -48,6 +48,8 @@ export interface StudyListProblem {
   entSeq: number;
   spelling: string;
   marumoriUrl: string;
+  /** The add timed out or was not confirmed: MaruMori may have written the word. */
+  maybeAdded: boolean;
 }
 
 export interface AdditionSummary {
@@ -57,6 +59,8 @@ export interface AdditionSummary {
   problems: StudyListProblem[];
   /** The call itself failed, so nothing is known about any word. */
   callFailed: boolean;
+  /** Why the call failed, when it did. */
+  failure: StudyListAddFailure | null;
 }
 
 /** MaruMori's dictionary search for a spelling: where a word can be found by hand. */
@@ -74,10 +78,12 @@ export function summarizeAddition(targets: readonly MinedSentenceTarget[], outco
     return {
       added: 0,
       callFailed: true,
+      failure: outcome.reason,
       problems: targets.map((target) => ({
         entSeq: target.entSeq,
         spelling: target.spelling,
         marumoriUrl: marumoriSearchUrl(target.spelling),
+        maybeAdded: false,
       })),
     };
   }
@@ -92,10 +98,11 @@ export function summarizeAddition(targets: readonly MinedSentenceTarget[], outco
         entSeq: target.entSeq,
         spelling: target.spelling,
         marumoriUrl: result?.marumoriUrl || marumoriSearchUrl(target.spelling),
+        maybeAdded: result?.status === "failed" && result.maybeAdded === true,
       });
     }
   }
-  return { added, problems, callFailed: false };
+  return { added, problems, callFailed: false, failure: null };
 }
 
 /** Adding the saved sentence's Target Words to the chosen list, as the picker shows it. */
@@ -109,4 +116,22 @@ export const IDLE_ADDITION: Addition = { status: "idle" };
 /** The Learner has something to do or read: the picker must not put itself away. */
 export function holdsPickerOpen(addition: Addition): boolean {
   return addition.status === "adding" || (addition.status === "done" && addition.problems.length > 0);
+}
+
+/**
+ * One saved sentence's words being added. It belongs to the capture the sentence came from, but
+ * outlives the editor of that capture: a new capture may replace the editor while the call is
+ * still running, and what comes of it is still the Learner's to see.
+ */
+export interface AdditionEntry {
+  id: number;
+  captureId: number;
+  /** The sentence the words came from, to say which one an earlier notice is about. */
+  sentence: string;
+  state: Addition;
+}
+
+/** An entry for a capture other than the one on screen that still needs the Learner's eyes. */
+export function isEarlierNotice(entry: AdditionEntry, captureId: number): boolean {
+  return entry.captureId !== captureId && holdsPickerOpen(entry.state);
 }

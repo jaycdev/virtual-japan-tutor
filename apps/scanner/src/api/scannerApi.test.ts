@@ -386,19 +386,36 @@ describe("the MaruMori Study Lists", () => {
     expect(JSON.parse(Buffer.from(call.args as Uint8Array).toString("utf8"))).toEqual({ listKey: "StudyLists/1", targets });
   });
 
-  it("fails as a whole on a refusal, a MaruMori that is not connected or a dead connection", async () => {
+  it("is key unreadable on a 409 marumori_key_unreadable and refused on a 502 marumori_auth", async () => {
+    const answer = (status: number, body: unknown) => createScannerApi(fakeInvoke(() => jsonReply(status, body))).listStudyLists();
+    expect(await answer(409, { code: "marumori_key_unreadable", message: "x" })).toEqual({ kind: "keyUnreadable" });
+    expect(await answer(502, { code: "marumori_auth", message: "x" })).toEqual({ kind: "refused" });
+    // Another 502 is only worth a retry.
+    expect(await answer(502, { code: "marumori_timeout", message: "x" })).toEqual({ kind: "failed" });
+  });
+
+  it("keeps maybeAdded on the words the server could not confirm", async () => {
+    const results = [{ entSeq: 1, spelling: "猫", status: "failed", marumoriUrl: "https://marumori.io/a", maybeAdded: true }];
+    const invoke = fakeInvoke(() => jsonReply(200, { results }));
+    expect(await createScannerApi(invoke).addToStudyList("k", [{ entSeq: 1, spelling: "猫" }])).toEqual({ kind: "ok", results });
+  });
+
+  it("fails as a whole with the reason the server gives, or a dead connection", async () => {
     const targets = [{ entSeq: 1, spelling: "猫" }];
     const answer = (status: number, body: unknown) =>
       createScannerApi(fakeInvoke(() => jsonReply(status, body))).addToStudyList("k", targets);
-    expect(await answer(400, { code: "invalid_list_key", message: "x" })).toEqual({ kind: "failed" });
-    expect(await answer(409, { code: "marumori_not_connected", message: "x" })).toEqual({ kind: "failed" });
-    expect(await answer(500, { code: "internal", message: "x" })).toEqual({ kind: "failed" });
+    expect(await answer(400, { code: "invalid_list_key", message: "x" })).toEqual({ kind: "failed", reason: "invalidList" });
+    expect(await answer(400, { code: "invalid_targets", message: "x" })).toEqual({ kind: "failed", reason: "other" });
+    expect(await answer(409, { code: "marumori_not_connected", message: "x" })).toEqual({ kind: "failed", reason: "notConnected" });
+    expect(await answer(409, { code: "marumori_key_unreadable", message: "x" })).toEqual({ kind: "failed", reason: "keyUnreadable" });
+    expect(await answer(502, { code: "marumori_auth", message: "x" })).toEqual({ kind: "failed", reason: "refused" });
+    expect(await answer(500, { code: "internal", message: "x" })).toEqual({ kind: "failed", reason: "other" });
     expect(
       await createScannerApi(
         fakeInvoke(() => {
           throw { kind: "network", message: "x" };
         }),
       ).addToStudyList("k", targets),
-    ).toEqual({ kind: "failed" });
+    ).toEqual({ kind: "failed", reason: "other" });
   });
 });

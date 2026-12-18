@@ -561,3 +561,198 @@ describe("adding the Target Words once the sentence is saved", () => {
     });
   });
 });
+
+describe("when the key is the problem", () => {
+  it("says a key that cannot be read must be entered again, instead of hiding the option", async () => {
+    setup({ script: { studyLists: jsonReply(409, { code: "marumori_key_unreadable", message: "cannot decrypt" }) } });
+    expect(await screen.findByText("Your MaruMori key can't be read — enter it again in Settings")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Study List/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load your MaruMori Study Lists")).not.toBeInTheDocument();
+  });
+
+  it("says a key MaruMori refused must be checked, on the list route", async () => {
+    const fake = setup({ script: { studyLists: jsonReply(502, { code: "marumori_auth", message: "rejected" }) } });
+    expect(await screen.findByText("MaruMori refused your key — check it in Settings")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Study List/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open settings" }));
+    expect(called(fake, "open_settings")).toHaveLength(1);
+  });
+
+  it("still hides the option for a Learner who has not connected MaruMori", async () => {
+    setup({ script: { studyLists: jsonReply(409, { code: "marumori_not_connected", message: "x" }) } });
+    await ready();
+    expect(screen.queryByTestId("study-list-failed")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Study List/ })).not.toBeInTheDocument();
+  });
+
+  it("offers the lists once the key is fixed and the Learner tries again", async () => {
+    let answer: ServerScript["studyLists"] = jsonReply(409, { code: "marumori_key_unreadable", message: "x" });
+    setup({
+      script: {
+        get studyLists() {
+          return answer;
+        },
+      },
+    });
+    await screen.findByText("Your MaruMori key can't be read — enter it again in Settings");
+    answer = jsonReply(200, LISTS);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await checkbox()).toBeInTheDocument();
+  });
+
+  async function saveWith(studyListAdd: ServerScript["studyListAdd"]) {
+    const fake = setup({ settings: remembering(true, NOUNS.key), script: { ...withLists(), studyListAdd } });
+    await checkbox();
+    await ready();
+    await pickAndSave("猫", "好き");
+    return fake;
+  }
+
+  it("says so on the add route when MaruMori refuses the key, with every word to open", async () => {
+    await saveWith(() => jsonReply(502, { code: "marumori_auth", message: "rejected" }));
+    const problems = await screen.findByTestId("study-list-problems");
+    expect(problems).toHaveTextContent("MaruMori refused your key — check it in Settings.");
+    expect(within(problems).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByTestId("saved")).toBeInTheDocument();
+  });
+
+  it("says so on the add route when the key cannot be read", async () => {
+    await saveWith(() => jsonReply(409, { code: "marumori_key_unreadable", message: "x" }));
+    const problems = await screen.findByTestId("study-list-problems");
+    expect(problems).toHaveTextContent("Your MaruMori key can't be read — enter it again in Settings.");
+    expect(within(problems).getAllByRole("listitem")).toHaveLength(2);
+  });
+});
+
+describe("words whose outcome is unknown", () => {
+  it("say they may already have been added and to check on MaruMori, apart from a plain failure", async () => {
+    const fake = setup({
+      settings: remembering(true, NOUNS.key),
+      script: {
+        ...withLists(),
+        studyListAdd: () =>
+          jsonReply(200, {
+            results: [
+              { ...CAT, status: "failed", marumoriUrl: catUrl, maybeAdded: true },
+              { ...LIKE, status: "failed", marumoriUrl: likeUrl },
+            ],
+          }),
+      },
+    });
+    await checkbox();
+    await ready();
+    await pickAndSave("猫", "好き");
+    const problems = await screen.findByTestId("study-list-problems");
+    const [maybe, plain] = within(problems).getAllByRole("listitem");
+    expect(maybe).toHaveTextContent("may already have been added — check on MaruMori");
+    expect(within(maybe!).getByRole("button", { name: "Open 猫 on MaruMori" })).toBeInTheDocument();
+    expect(plain).not.toHaveTextContent("may already have been added");
+    await userEvent.click(within(maybe!).getByRole("button", { name: "Open 猫 on MaruMori" }));
+    expect(called(fake, "open_marumori_url").map((call) => call.args)).toEqual([{ url: catUrl }]);
+  });
+});
+
+describe("a list that is not the Learner's any more", () => {
+  const invalid = () => jsonReply(400, { code: "invalid_list_key", message: "not one of your lists" });
+
+  function gone(lists: () => typeof LISTS): ServerScript {
+    return {
+      get studyLists() {
+        return jsonReply(200, lists());
+      },
+      studyListAdd: invalid,
+    };
+  }
+
+  it("fails the add for every word with links, asks for the lists again and forgets the list that is gone", async () => {
+    let current = LISTS;
+    const fake = setup({ settings: remembering(true, NOUNS.key), script: gone(() => current) });
+    await checkbox();
+    await ready();
+    current = [VERBS];
+    await pickAndSave("猫", "好き");
+    const problems = await screen.findByTestId("study-list-problems");
+    expect(problems).toHaveTextContent("The words could not be added to Nouns.");
+    expect(within(problems).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByTestId("saved")).toBeInTheDocument();
+    await waitFor(() => expect(listCalls(fake)).toHaveLength(2));
+    await waitFor(() => expect(remembered(fake).at(-1)).toEqual({ enabled: false, listKey: "" }));
+  });
+
+  it("keeps the remembered list when the lists are asked for again and it is still there", async () => {
+    const fake = setup({ settings: remembering(true, NOUNS.key), script: gone(() => LISTS) });
+    await checkbox();
+    await ready();
+    await pickAndSave("猫");
+    await screen.findByTestId("study-list-problems");
+    await waitFor(() => expect(listCalls(fake)).toHaveLength(2));
+    expect(remembered(fake)).toEqual([]);
+  });
+});
+
+describe("a new capture while words are still being added", () => {
+  const catAdded = (body: StudyListAddBody) =>
+    jsonReply(200, { results: body.targets.map((target) => item(target, "added", catUrl)) });
+
+  async function captureWhileAdding(answerTo: (resolve: (reply: Uint8Array) => void) => void) {
+    let answer: (reply: Uint8Array) => void = () => undefined;
+    let calls = 0;
+    const fake = setup({
+      settings: remembering(true, NOUNS.key),
+      script: {
+        ...withLists(),
+        studyListAdd: (body) => {
+          calls += 1;
+          // Only the first sentence's call is slow.
+          return calls === 1 ? new Promise<Uint8Array>((resolve) => (answer = resolve)) : catAdded(body);
+        },
+      },
+    });
+    await checkbox();
+    await ready();
+    await pickAndSave("猫");
+    await screen.findByTestId("study-list-adding");
+    fake.events.emit("capture-ready", { ...CAPTURE, id: 2 });
+    await waitFor(() => expect(called(fake, "get_capture_image").some((call) => (call.args as { id: number }).id === 2)).toBe(true));
+    await ready();
+    expect(screen.queryByTestId("saved")).not.toBeInTheDocument();
+    expect(await screen.findByTestId("study-list-earlier-adding")).toHaveTextContent(
+      "Still adding the previous sentence's words to Nouns",
+    );
+    answerTo((reply) => answer(reply));
+    return fake;
+  }
+
+  it("leaves no notice behind when the words are added", async () => {
+    await captureWhileAdding((resolve) => resolve(catAdded({ listKey: NOUNS.key, targets: [CAT] })));
+    await waitFor(() => expect(screen.queryByTestId("study-list-earlier")).not.toBeInTheDocument());
+  });
+
+  it("shows the words that were not added, with their links, above the new capture until dismissed", async () => {
+    const fake = await captureWhileAdding((resolve) => resolve(jsonReply(200, { results: [item(CAT, "not_found", likeUrl)] })));
+    const notice = await screen.findByTestId("study-list-earlier-problems");
+    expect(notice).toHaveTextContent("Previous sentence: 猫が好きです。");
+    expect(within(notice).getAllByRole("listitem")).toHaveLength(1);
+    // Above the new capture's own title.
+    expect(
+      notice.compareDocumentPosition(screen.getByRole("heading", { name: "Captured sentence" })) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await userEvent.click(within(notice).getByRole("button", { name: "Open 猫 on MaruMori" }));
+    expect(called(fake, "open_marumori_url").map((call) => call.args)).toEqual([{ url: likeUrl }]);
+    await userEvent.click(within(notice).getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByTestId("study-list-earlier")).not.toBeInTheDocument();
+  });
+
+  it("keeps the picker open after the new sentence is saved while the notice has not been dismissed", async () => {
+    const fake = await captureWhileAdding((resolve) => resolve(jsonReply(200, { results: [item(CAT, "failed", catUrl)] })));
+    const notice = await screen.findByTestId("study-list-earlier-problems");
+    await pickAndSave("猫");
+    expect(await screen.findByTestId("saved")).toBeInTheDocument();
+    expect(screen.getByTestId("study-list-earlier-problems")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, SAVED_CLOSE_DELAY_MS + 500));
+    expect(called(fake, "hide_window")).toHaveLength(0);
+    await userEvent.click(within(screen.getByTestId("study-list-earlier-problems")).getByRole("button", { name: "Dismiss" }));
+    expect(notice).not.toBeInTheDocument();
+    await waitFor(() => expect(called(fake, "hide_window")).toHaveLength(1), { timeout: SAVED_CLOSE_DELAY_MS + 2500 });
+  });
+});

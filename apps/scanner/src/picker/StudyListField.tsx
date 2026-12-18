@@ -6,6 +6,8 @@
 import { useT } from "@vjt/core";
 import { useId } from "react";
 
+import { useBridge } from "../app/bridge.tsx";
+
 import { T } from "../components/Text.tsx";
 import { Button, Note } from "../components/ui.tsx";
 import type { StudyListOption } from "./useStudyListOption.ts";
@@ -20,17 +22,31 @@ export interface StudyListFieldProps {
 
 export function StudyListField({ studyLists, option, disabled }: StudyListFieldProps) {
   const { tp } = useT();
+  const { commands } = useBridge();
   const checkboxId = useId();
   const selectId = useId();
   const { state, loading } = studyLists;
 
-  if (state.status === "failed") {
+  if (state.status === "failed" || state.status === "keyUnreadable" || state.status === "refused") {
+    // One quiet line, by what went wrong. A key that cannot be read or was refused is fixed in
+    // Settings; anything else is worth another try.
+    const line =
+      state.status === "keyUnreadable"
+        ? "scanner.pickerStudyListKeyUnreadable"
+        : state.status === "refused"
+          ? "scanner.pickerStudyListRefused"
+          : "scanner.pickerStudyListFailed";
     return (
-      <div className="flex flex-wrap items-center gap-3" data-testid="study-list-failed">
+      <div className="flex flex-wrap items-center gap-3" data-testid="study-list-failed" data-reason={state.status}>
         <p role="status" className="text-small text-muted-foreground">
-          <T k="scanner.pickerStudyListFailed" />
+          <T k={line} />
         </p>
-        <Button variant="outline" onClick={studyLists.refresh} disabled={loading}>
+        {state.status !== "failed" ? (
+          <Button variant="outline" onClick={() => void commands.openSettings()}>
+            <T k="scanner.pickerOpenSettings" />
+          </Button>
+        ) : null}
+        <Button variant="outline" onClick={() => void studyLists.refresh()} disabled={loading}>
           <T k="scanner.pickerStudyListRetry" />
         </Button>
       </div>
@@ -40,7 +56,7 @@ export function StudyListField({ studyLists, option, disabled }: StudyListFieldP
   if (state.status !== "ready" || option.lists === null) return null;
 
   const refresh = (
-    <Button variant="outline" onClick={studyLists.refresh} disabled={loading || disabled}>
+    <Button variant="outline" onClick={() => void studyLists.refresh()} disabled={loading || disabled}>
       <T k="scanner.pickerStudyListRefresh" />
     </Button>
   );

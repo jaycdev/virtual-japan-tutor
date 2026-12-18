@@ -17,13 +17,13 @@ import { readingNotice } from "./pickerState.ts";
 import { SaveFailureNotice } from "./SaveFailureNotice.tsx";
 import { SourceField } from "./SourceField.tsx";
 import { defaultSource, sourceMemoryChange, sourceSuggestions } from "./source.ts";
-import { holdsPickerOpen, UNCHECKED } from "./studyList.ts";
+import { holdsPickerOpen, IDLE_ADDITION, isEarlierNotice, UNCHECKED } from "./studyList.ts";
 import { StudyListField } from "./StudyListField.tsx";
-import { StudyListResult } from "./StudyListResult.tsx";
+import { EarlierAdditions, StudyListResult } from "./StudyListResult.tsx";
 import { TargetWords } from "./TargetWords.tsx";
 import type { PickerModel } from "./usePicker.ts";
 import { useSaveSentence } from "./useSaveSentence.ts";
-import { useStudyListAddition } from "./useStudyListAddition.ts";
+import type { StudyListAdditionModel } from "./useStudyListAddition.ts";
 import { useStudyListOption } from "./useStudyListOption.ts";
 import type { StudyListsModel } from "./useStudyLists.ts";
 import { VoiceEditor } from "./VoiceEditor.tsx";
@@ -37,12 +37,15 @@ export function CaptureEditor({
   picker,
   capture,
   studyLists,
+  additions,
   extension,
 }: {
   picker: PickerModel;
   capture: CaptureInfo;
   /** The Learner's MaruMori Study Lists, kept for the Scanner's session by the picker window. */
   studyLists: StudyListsModel;
+  /** The words being added to a Study List, for this capture and earlier ones; kept by the picker window. */
+  additions: StudyListAdditionModel;
   extension: PickerExtension | undefined;
 }) {
   const { t, tp } = useT();
@@ -71,8 +74,8 @@ export function CaptureEditor({
     settings.status === "ready" ? settings.view.settings.marumoriStudyList : UNCHECKED,
     commands,
   );
-  const addition = useStudyListAddition(picker.api);
-  const { run: addToStudyList } = addition;
+  const { run: addToStudyList, entries } = additions;
+  const captureId = capture.id;
   const targetList = studyListOption.selected;
   // Once the sentence is saved, the words go to the chosen list. The save does not wait for it
   // and does not depend on it: the call has its own states, which the "Saved" screen shows.
@@ -80,11 +83,19 @@ export function CaptureEditor({
     () => ({
       render: extension?.render,
       afterSave: async (saved) => {
-        if (targetList) void addToStudyList(targetList.key, targetList.title, saved.targets);
+        if (targetList) {
+          void addToStudyList({
+            captureId,
+            sentence: saved.sentence.text,
+            listKey: targetList.key,
+            listTitle: targetList.title,
+            targets: saved.targets,
+          });
+        }
         await extension?.afterSave?.(saved);
       },
     }),
-    [extension, targetList, addToStudyList],
+    [extension, targetList, addToStudyList, captureId],
   );
 
   const save = useSaveSentence({
@@ -155,7 +166,10 @@ export function CaptureEditor({
 
   // "Saved" is only a moment: the picker puts itself away and the Learner is back in the game.
   // It waits while the words are being added, and stays when a word needs the Learner's attention.
-  const holdOpen = holdsPickerOpen(addition.state);
+  // That includes words of an earlier sentence that still need the Learner (see below).
+  const addition = entries.find((entry) => entry.captureId === captureId)?.state ?? IDLE_ADDITION;
+  const earlier = entries.filter((entry) => isEarlierNotice(entry, captureId));
+  const holdOpen = holdsPickerOpen(addition) || earlier.length > 0;
   useEffect(() => {
     if (saveState.status !== "saved" || holdOpen) return;
     const timer = setTimeout(() => void commands.hideWindow(), SAVED_CLOSE_DELAY_MS);
@@ -173,6 +187,7 @@ export function CaptureEditor({
   if (saveState.status === "saved") {
     return (
       <main className="mx-auto flex max-w-2xl flex-col gap-4 p-6">
+        <EarlierAdditions entries={earlier} onDismiss={additions.dismiss} />
         <Notice tone="success" role="status" data-testid="saved">
           <p lang="ja" className="text-body">
             <TableText
@@ -182,7 +197,7 @@ export function CaptureEditor({
             />
           </p>
         </Notice>
-        <StudyListResult addition={addition.state} />
+        <StudyListResult addition={addition} />
         <div>
           <Button variant="outline" onClick={() => void commands.hideWindow()}>
             <T k="scanner.close" />
@@ -194,6 +209,7 @@ export function CaptureEditor({
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 p-6 pb-0">
+      <EarlierAdditions entries={earlier} onDismiss={additions.dismiss} />
       <h1 className="text-title font-semibold">
         <T k="scanner.pickerTitle" />
       </h1>
