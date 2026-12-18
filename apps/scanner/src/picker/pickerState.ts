@@ -119,6 +119,7 @@ export type ReadingNotice =
   | { kind: "notAssigned" }
   | { kind: "failed"; message: string }
   | { kind: "needsSetup" }
+  | { kind: "tokenUnreadable"; message: string }
   | { kind: "unauthorized" }
   | { kind: "unreachable" };
 
@@ -137,6 +138,8 @@ export function readingNotice(ocr: OcrState): ReadingNotice {
     case "notConfigured":
     case "noToken":
       return { kind: "needsSetup" };
+    case "tokenUnreadable":
+      return { kind: "tokenUnreadable", message: outcome.message };
     case "unauthorized":
     case "forbidden":
       return { kind: "unauthorized" };

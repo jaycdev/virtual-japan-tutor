@@ -139,6 +139,10 @@ describe("reading the text off the box", () => {
       ).readText(PNG);
     expect(await failWith({ kind: "notConfigured" })).toEqual({ kind: "notConfigured" });
     expect(await failWith({ kind: "noToken" })).toEqual({ kind: "noToken" });
+    expect(await failWith({ kind: "tokenUnreadable", message: "access denied" })).toEqual({
+      kind: "tokenUnreadable",
+      message: "access denied",
+    });
     expect(await failWith({ kind: "network", message: "could not connect" })).toEqual({ kind: "unreachable" });
   });
 
@@ -189,6 +193,10 @@ describe("testing the connection", () => {
     expect(await failWith({ kind: "network", message: "could not connect" })).toEqual({ kind: "unreachable" });
     expect(await failWith({ kind: "notConfigured" })).toEqual({ kind: "notConfigured" });
     expect(await failWith({ kind: "noToken" })).toEqual({ kind: "noToken" });
+    expect(await failWith({ kind: "tokenUnreadable", message: "access denied" })).toEqual({
+      kind: "tokenUnreadable",
+      message: "access denied",
+    });
   });
 });
 

@@ -14,7 +14,7 @@ use wasapi::{
     WasapiError, initialize_mta,
 };
 
-use super::convert::{SampleFormat, downmix_to_mono};
+use super::convert::{ChannelLayout, SampleFormat, append_packet};
 use super::recorder::{Backend, OpenError, Stream, StreamError};
 use super::{AudioDevice, DeviceChoice};
 
@@ -92,7 +92,10 @@ impl Backend for SoundCard {
             capture,
             event,
             format,
-            channels: usize::from(mix.get_nchannels()),
+            layout: ChannelLayout::from_mask(
+                mix.get_dwchannelmask(),
+                usize::from(mix.get_nchannels()),
+            ),
             rate: mix.get_samplespersec(),
             frame_bytes: mix.get_blockalign() as usize,
             bytes: Vec::new(),
@@ -115,7 +118,7 @@ struct Loopback {
     capture: AudioCaptureClient,
     event: Handle,
     format: SampleFormat,
-    channels: usize,
+    layout: ChannelLayout,
     rate: u32,
     frame_bytes: usize,
     /// One packet's bytes, kept between reads.
@@ -149,12 +152,18 @@ impl Stream for Loopback {
             if self.bytes.len() < needed {
                 self.bytes.resize(needed, 0);
             }
-            let (read, _) = self
+            let (read, info) = self
                 .capture
                 .read_from_device(&mut self.bytes[..needed])
                 .map_err(lost)?;
             let read_bytes = read as usize * self.frame_bytes;
-            downmix_to_mono(&self.bytes[..read_bytes], self.format, self.channels, out);
+            append_packet(
+                &self.bytes[..read_bytes],
+                info.flags.silent,
+                self.format,
+                &self.layout,
+                out,
+            );
             got |= read > 0;
         }
         Ok(got)

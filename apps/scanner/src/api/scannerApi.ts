@@ -20,6 +20,8 @@ export type OcrOutcome =
   /** The Scanner has no server address yet. */
   | { kind: "notConfigured" }
   | { kind: "noToken" }
+  /** The Credential Manager would not give the saved token up. */
+  | { kind: "tokenUnreadable"; message: string }
   /** 401: the token is wrong or revoked. */
   | { kind: "unauthorized" }
   /** 403: the token cannot use Mining. */
@@ -36,6 +38,7 @@ export type SaveOutcome =
   | { kind: "rejected"; status: number; code: string | undefined; message: string }
   | { kind: "notConfigured" }
   | { kind: "noToken" }
+  | { kind: "tokenUnreadable"; message: string }
   | { kind: "unauthorized" }
   | { kind: "forbidden" }
   | { kind: "unreachable" };
@@ -48,6 +51,7 @@ export type ConnectionOutcome =
   | { kind: "ok" }
   | { kind: "notConfigured" }
   | { kind: "noToken" }
+  | { kind: "tokenUnreadable"; message: string }
   | { kind: "unauthorized" }
   | { kind: "forbidden" }
   | { kind: "unreachable" }
@@ -75,9 +79,12 @@ function isJsonArray(text: unknown): boolean {
 }
 
 /** The outcomes for a request that never got an answer. */
-function transportOutcome(error: unknown): { kind: "notConfigured" | "noToken" | "unreachable" } {
+function transportOutcome(
+  error: unknown,
+): { kind: "notConfigured" | "noToken" | "unreachable" } | { kind: "tokenUnreadable"; message: string } {
   if (error instanceof TransportError) {
     if (error.failure === "notConfigured" || error.failure === "noToken") return { kind: error.failure };
+    if (error.failure === "tokenUnreadable") return { kind: "tokenUnreadable", message: error.message };
   }
   return { kind: "unreachable" };
 }

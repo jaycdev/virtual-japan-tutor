@@ -21,6 +21,8 @@ const SETTINGS: SettingsView = {
     rememberedSources: {},
   },
   hasToken: true,
+  tokenError: null,
+  loadError: null,
   hotkeyStatus: { selectBox: null, repeatBox: null },
 };
 
@@ -129,6 +131,12 @@ describe("the picker", () => {
     renderPicker({ ocr: jsonReply(502, { code: "ocr_timeout", message: "The provider took too long" }) });
     await waitFor(() => expect(screen.getByTestId("reading-notice")).toHaveTextContent(/The provider took too long/));
     expect(screen.getByRole("textbox")).toHaveValue("");
+  });
+
+  it("says when the Credential Manager would not give the token up, and offers the settings", async () => {
+    renderPicker({ ocr: { reject: { kind: "tokenUnreadable", message: "access denied" } } });
+    await waitFor(() => expect(screen.getByTestId("reading-notice")).toHaveTextContent("Windows Credential Manager (access denied)"));
+    expect(screen.getByRole("button", { name: "Open settings" })).toBeInTheDocument();
   });
 
   it("sends the Learner to the settings when the Scanner is not set up", async () => {

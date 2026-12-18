@@ -15,12 +15,16 @@ const CONFIGURED: SettingsView = {
     rememberedSources: {},
   },
   hasToken: true,
+  tokenError: null,
+  loadError: null,
   hotkeyStatus: { selectBox: null, repeatBox: null },
 };
 
 const FRESH: SettingsView = {
   settings: { ...CONFIGURED.settings, serverUrl: "" },
   hasToken: false,
+  tokenError: null,
+  loadError: null,
   hotkeyStatus: { selectBox: null, repeatBox: null },
 };
 
@@ -136,6 +140,53 @@ describe("the settings window", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await screen.findByText("Settings saved.");
     expect(called(fake, "save_settings")[0]!.args).toMatchObject({ token: { kind: "clear" } });
+  });
+
+  it("asks for the token again when the address moves and the saved token is kept", async () => {
+    const fake = renderSettings();
+    await ready();
+    const field = screen.getByLabelText("Server address");
+    await userEvent.clear(field);
+    await userEvent.type(field, "http://other:9090");
+    await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(await screen.findByText(/paste its Device Token again/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Device Token").getAttribute("aria-invalid")).toBe("true");
+    expect(called(fake, "save_settings")).toHaveLength(0);
+    // Pasting the token for the new address is what lets it through.
+    await userEvent.type(screen.getByLabelText("Device Token"), "vjt_other");
+    await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await screen.findByText("Settings saved.");
+    expect(called(fake, "save_settings")[0]!.args).toMatchObject({
+      settings: { serverUrl: "http://other:9090" },
+      token: { kind: "set", value: "vjt_other" },
+    });
+  });
+
+  it("shows Rust's refusal to carry the token to another address", async () => {
+    const error: SaveError = { kind: "invalid", detail: [{ field: "tokenNeeded" }] };
+    renderSettings({
+      save: () => {
+        throw error;
+      },
+    });
+    await ready();
+    await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(await screen.findByText(/paste its Device Token again/)).toBeInTheDocument();
+  });
+
+  it("says plainly that the settings file could not be read, and is no first run", async () => {
+    renderSettings({
+      view: { ...FRESH, loadError: "Access is denied. (os error 5)" },
+    });
+    await ready();
+    expect(screen.getByTestId("settings-unreadable")).toHaveTextContent("could not be read (Access is denied");
+    expect(screen.queryByText(/Enter the server address and paste a Device Token/)).toBeNull();
+  });
+
+  it("says when the saved token could not be read from the Credential Manager", async () => {
+    renderSettings({ view: { ...CONFIGURED, tokenError: "the credential store failed" } });
+    await ready();
+    expect(screen.getByTestId("token-unreadable")).toHaveTextContent(/could not be read from Windows Credential Manager/);
   });
 
   it("names a badly written address next to its field and saves nothing", async () => {

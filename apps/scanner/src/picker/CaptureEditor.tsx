@@ -241,7 +241,7 @@ export function CaptureEditor({
             <T k="scanner.pickerRetry" />
           </Button>
         ) : null}
-        {notice.kind === "needsSetup" || notice.kind === "unauthorized" ? (
+        {notice.kind === "needsSetup" || notice.kind === "unauthorized" || notice.kind === "tokenUnreadable" ? (
           <Button variant="outline" onClick={() => void commands.openSettings()}>
             <T k="scanner.pickerOpenSettings" />
           </Button>
@@ -344,6 +344,8 @@ function ReadingText({ kind }: { kind: ReturnType<typeof readingNotice> }) {
       return <TableText segments={t("scanner.pickerReadFailed", { message: kind.message })} />;
     case "needsSetup":
       return <T k="scanner.pickerNeedsSetup" />;
+    case "tokenUnreadable":
+      return <TableText segments={t("scanner.tokenUnreadable", { message: kind.message })} />;
     case "unauthorized":
       return <T k="scanner.pickerUnauthorized" />;
     case "unreachable":

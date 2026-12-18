@@ -1724,6 +1724,18 @@ export const strings = {
     ja: "トークンは保存《ほぞん》されています。置《お》き換《か》えるには、新《あたら》しいトークンを貼《は》り付《つ》けてください。",
   },
   "scanner.tokenNone": { en: "No token is saved yet.", ja: "トークンはまだ保存《ほぞん》されていません。" },
+  "scanner.tokenNeeded": {
+    en: "The server address changed, so paste its Device Token again. A saved token is only sent to the address it was saved with.",
+    ja: "サーバーのアドレスを変《か》えたので、デバイストークンをもう一度《いちど》貼《は》り付《つ》けてください。保存《ほぞん》したトークンは、保存《ほぞん》したときのアドレスにだけ送《おく》られます。",
+  },
+  "scanner.tokenUnreadable": {
+    en: "The saved Device Token could not be read from Windows Credential Manager ({message}). Paste it again in the settings and save.",
+    ja: "保存《ほぞん》したデバイストークンをWindowsの資格情報《しかくじょうほう》マネージャーから読《よ》み込《こ》めませんでした（{message}）。設定《せってい》でもう一度《いちど》貼《は》り付《つ》けて保存《ほぞん》してください。",
+  },
+  "scanner.settingsUnreadable": {
+    en: "The settings file could not be read ({message}). The Scanner has left it as it is and cannot save changes. Close any program that is using it, then start the Scanner again.",
+    ja: "設定《せってい》ファイルを読《よ》み込《こ》めませんでした（{message}）。スキャナーはファイルをそのままにしており、変更《へんこう》を保存《ほぞん》できません。ファイルを使《つか》っているプログラムを閉《と》じてから、スキャナーを起動《きどう》し直《なお》してください。",
+  },
   "scanner.tokenRemove": { en: "Remove the saved token", ja: "保存《ほぞん》したトークンを削除《さくじょ》する" },
   "scanner.tokenWillRemove": {
     en: "The saved token will be removed when you save.",

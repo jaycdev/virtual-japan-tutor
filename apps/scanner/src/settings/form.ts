@@ -2,7 +2,7 @@
 // values become the save, each problem becomes the sentence next to its field, and the
 // connection test is planned. No React here, so each rule has a test.
 
-import type { StringKey, InterfaceLanguage } from "@vjt/core";
+import type { InterfaceLanguage, StringKey, TranslateParams } from "@vjt/core";
 
 import type { ConnectionOutcome } from "../api/scannerApi.ts";
 import type { RequestOverride } from "../api/tauriFetch.ts";
@@ -53,8 +53,18 @@ export type BuiltSave =
   | { ok: true; settings: SettingsInput; token: TokenChange }
   | { ok: false; issues: SettingsIssue[] };
 
-/** The save for these values, or every problem with them. An empty address is allowed. */
-export function buildSave(values: FormValues): BuiltSave {
+/** What is saved now that decides whether the kept token may go with a new address. */
+export interface SavedCredentials {
+  serverUrl: string;
+  hasToken: boolean;
+}
+
+/**
+ * The save for these values, or every problem with them. An empty address is allowed. A token
+ * saved for one server is not carried to another: moving the address while keeping it asks for
+ * the token again (Rust refuses the same, so this is only the quicker answer).
+ */
+export function buildSave(values: FormValues, saved: SavedCredentials): BuiltSave {
   const issues: SettingsIssue[] = [];
   let serverUrl = "";
   if (values.serverUrl.trim() !== "") {
@@ -63,6 +73,15 @@ export function buildSave(values: FormValues): BuiltSave {
     else issues.push({ field: "serverUrl", reason: check.problem });
   }
   issues.push(...checkHotkeys(values.selectHotkey, values.repeatHotkey));
+  if (
+    serverUrl !== "" &&
+    saved.hasToken &&
+    saved.serverUrl !== "" &&
+    serverUrl !== saved.serverUrl &&
+    tokenChange(values).kind === "keep"
+  ) {
+    issues.push({ field: "tokenNeeded" });
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
@@ -78,6 +97,7 @@ export function buildSave(values: FormValues): BuiltSave {
 
 /** The problems found, by the field each belongs next to. */
 export interface FieldErrors {
+  token?: StringKey;
   serverUrl?: StringKey;
   selectHotkey?: StringKey;
   repeatHotkey?: StringKey;
@@ -117,6 +137,9 @@ export function fieldErrors(issues: readonly SettingsIssue[]): FieldErrors {
       case "sameHotkeys":
         errors.repeatHotkey = "scanner.hotkeySame";
         break;
+      case "tokenNeeded":
+        errors.token = "scanner.tokenNeeded";
+        break;
     }
   }
   return errors;
@@ -152,7 +175,7 @@ export function planTest(values: FormValues, saved: { serverUrl: string; hasToke
 }
 
 /** The sentence for how a connection test ended, with the parameters it needs. */
-export function testMessage(outcome: ConnectionOutcome): { key: StringKey; params?: { status: number } } {
+export function testMessage(outcome: ConnectionOutcome): { key: StringKey; params?: TranslateParams } {
   switch (outcome.kind) {
     case "ok":
       return { key: "scanner.testOk" };
@@ -160,6 +183,8 @@ export function testMessage(outcome: ConnectionOutcome): { key: StringKey; param
       return { key: "scanner.testNeedServer" };
     case "noToken":
       return { key: "scanner.testNeedToken" };
+    case "tokenUnreadable":
+      return { key: "scanner.tokenUnreadable", params: { message: outcome.message } };
     case "unauthorized":
       return { key: "scanner.testUnauthorized" };
     case "forbidden":

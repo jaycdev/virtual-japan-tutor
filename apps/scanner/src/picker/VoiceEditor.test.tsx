@@ -17,6 +17,8 @@ const SETTINGS: SettingsView = {
     rememberedSources: {},
   },
   hasToken: true,
+  tokenError: null,
+  loadError: null,
   hotkeyStatus: { selectBox: null, repeatBox: null },
 };
 
@@ -66,6 +68,19 @@ function encodeCalls(fake: ReturnType<typeof renderPicker>) {
   return fake.invoke.calls.filter((call) => call.command === "encode_voice_clip").map((call) => call.args);
 }
 
+/**
+ * Waits until the last cut is for `range`. The cut waits for the handles to rest (a quarter of
+ * a second of real time), so on a loaded machine an earlier range can be cut on the way; only
+ * where the handles came to rest matters, and nothing may be cut after it.
+ */
+async function expectFinalCut(fake: ReturnType<typeof renderPicker>, range: { id: number; startMs: number; endMs: number }) {
+  await waitFor(() => expect(encodeCalls(fake).at(-1)).toEqual(range));
+  const count = encodeCalls(fake).length;
+  // The cut that came last is final: give a stray later one time to show up.
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  expect(encodeCalls(fake)).toHaveLength(count);
+}
+
 async function editor() {
   return screen.findByTestId("voice-editor");
 }
@@ -107,16 +122,17 @@ describe("the Voice Clip editor", () => {
     const fake = renderPicker(capture());
     await editor();
     const start = screen.getByRole("slider", { name: "Start of the clip" });
-    start.focus();
-    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}");
-    expect(start).toHaveAttribute("aria-valuenow", "9700");
-    expect(screen.getByTestId("clip-length")).toHaveTextContent("2.7 s selected");
     const end = screen.getByRole("slider", { name: "End of the clip" });
-    end.focus();
-    await userEvent.keyboard("{ArrowRight}");
+    // All four presses in one go, so they are one move as far as the pause is concerned.
+    fireEvent.keyDown(start, { key: "ArrowLeft" });
+    fireEvent.keyDown(start, { key: "ArrowLeft" });
+    fireEvent.keyDown(start, { key: "ArrowLeft" });
+    fireEvent.keyDown(end, { key: "ArrowRight" });
+    expect(start).toHaveAttribute("aria-valuenow", "9700");
+    expect(screen.getByTestId("clip-length")).toHaveTextContent("2.8 s selected");
     expect(end).toHaveAttribute("aria-valuenow", "12500");
-    // One cut, for where they came to rest.
-    await waitFor(() => expect(encodeCalls(fake)).toEqual([{ id: 1, startMs: 9_700, endMs: 12_500 }]));
+    // The cut is for where they came to rest.
+    await expectFinalCut(fake, { id: 1, startMs: 9_700, endMs: 12_500 });
   });
 
   it("moves a second at a time with Shift, and to the ends with Home and End", async () => {
@@ -167,7 +183,7 @@ describe("the Voice Clip editor", () => {
     // Moving the pointer after letting go does nothing.
     fireEvent.pointerMove(end, { pointerId: 1, clientX: 500 });
     expect(end).toHaveAttribute("aria-valuenow", "17000");
-    await waitFor(() => expect(encodeCalls(fake)).toEqual([{ id: 1, startMs: 10_000, endMs: 17_000 }]));
+    await expectFinalCut(fake, { id: 1, startMs: 10_000, endMs: 17_000 });
   });
 
   it("does not move a handle for a pointer that is only passing over it", async () => {

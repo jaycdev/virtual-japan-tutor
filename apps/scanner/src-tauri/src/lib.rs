@@ -60,6 +60,7 @@ pub fn run() {
             let state = AppState::new(
                 SettingsFile::new(&config_dir),
                 TokenCache::new(Box::new(KeyringStore)),
+                &app.package_info().version.to_string(),
             );
             let (hotkeys, audio_device) = {
                 let settings = state.settings.lock().unwrap();

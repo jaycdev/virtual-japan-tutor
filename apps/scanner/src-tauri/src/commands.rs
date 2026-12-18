@@ -25,14 +25,22 @@ pub const EVENT_AUDIO_STATE: &str = "audio-state";
 pub struct SettingsView {
     pub settings: Settings,
     pub has_token: bool,
+    /// Why the Credential Manager could not be read, when it could not: a token may be
+    /// saved that the Scanner cannot see.
+    pub token_error: Option<String>,
     pub hotkey_status: HotkeyStatus,
+    /// Why the settings file could not be read, when it could not. The settings shown are
+    /// then only the defaults, and saving is refused so the real file is left alone.
+    pub load_error: Option<String>,
 }
 
 fn settings_view(state: &AppState) -> SettingsView {
     SettingsView {
         settings: state.settings.lock().unwrap().clone(),
         has_token: state.token.has(),
+        token_error: state.token.get().err().map(|e| e.to_string()),
         hotkey_status: state.hotkey_status.lock().unwrap().clone(),
+        load_error: state.settings_unreadable.lock().unwrap().clone(),
     }
 }
 
@@ -68,16 +76,33 @@ pub fn save_settings(
     settings: Settings,
     token: TokenChange,
 ) -> Result<SettingsView, SaveError> {
+    refuse_while_unreadable(&state)?;
     // The remembered Sources are the picker's: whatever the settings window holds of them is
     // only as fresh as when it opened, so keep the ones saved now.
-    let new = settings::validate(&settings)
-        .map_err(SaveError::Invalid)?
-        .keeping_sources_of(&state.settings.lock().unwrap());
+    let (new, old_server) = {
+        let current = state.settings.lock().unwrap();
+        let new = settings::validate(&settings)
+            .map_err(SaveError::Invalid)?
+            .keeping_sources_of(&current);
+        (new, current.server_url.clone())
+    };
+    // The saved token was saved for the saved address: moving to another server with it kept
+    // would send it somewhere it was never meant to go.
+    if settings::token_needed_again(
+        &old_server,
+        &new.server_url,
+        matches!(token, TokenChange::Keep),
+        state.token.has(),
+    ) {
+        return Err(SaveError::Invalid(vec![SettingsIssue::TokenNeeded]));
+    }
 
     // Hotkeys first: they are the part that can be refused by another program, and the only
-    // part that needs undoing. Re-registering an unchanged pair is skipped.
-    let previous = state.registered_hotkeys.lock().unwrap().clone();
-    let changed = previous.as_ref() != Some(&new.hotkeys);
+    // part that needs undoing. Registering a pair that is registered already is skipped; a
+    // pair Windows refused is not recorded as registered, so saving it again tries again.
+    let registered = state.registered_hotkeys.lock().unwrap().clone();
+    let previous = state.requested_hotkeys.lock().unwrap().clone();
+    let changed = hotkeys::needs_registering(registered.as_ref(), &new.hotkeys);
     if changed {
         let status = hotkeys::register_all(&app, &new.hotkeys);
         if !status.all_registered() {
@@ -116,12 +141,33 @@ pub fn save_settings(
     Ok(view)
 }
 
+/// Saving over a settings file that could not be read would destroy it, so nothing is saved
+/// until the Scanner has been restarted with the file readable.
+fn unreadable_message(state: &AppState) -> Option<String> {
+    state
+        .settings_unreadable
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|why| format!("the settings file could not be read, so it was left as it is: {why}"))
+}
+
+fn refuse_while_unreadable(state: &AppState) -> Result<(), SaveError> {
+    match unreadable_message(state) {
+        Some(message) => Err(SaveError::Storage(message)),
+        None => Ok(()),
+    }
+}
+
 /// Saves the settings with one change to the remembered Sources, then tells every window.
 fn change_remembered_sources(
     app: &AppHandle<Wry>,
     state: &AppState,
     change: impl FnOnce(&mut Settings) -> Result<(), SourceMemoryError>,
 ) -> Result<SettingsView, String> {
+    if let Some(message) = unreadable_message(state) {
+        return Err(message);
+    }
     let mut next = state.settings.lock().unwrap().clone();
     change(&mut next).map_err(|e| e.to_string())?;
     state
@@ -177,24 +223,25 @@ pub async fn api_request(
     let method = http::parse_method(&header("x-vjt-method").unwrap_or_default())?;
     let path = header("x-vjt-path").ok_or_else(|| ApiError::BadRequest("no path".into()))?;
 
-    let mut base = state.settings.lock().unwrap().server_url.clone();
-    let mut token: Option<String> = None;
-    if window.label() == app_windows::SETTINGS {
-        if let Some(typed) = header("x-vjt-base-url") {
-            base = settings::normalize_server_url(&typed)
-                .map_err(|_| ApiError::BadRequest("the server address is not valid".into()))?;
-        }
-        token = header("x-vjt-token")
-            .map(|t| crate::secrets::clean_token(&t).to_string())
-            .filter(|t| !t.is_empty());
-    }
-    if base.is_empty() {
-        return Err(ApiError::NotConfigured);
-    }
-    let token = match token {
-        Some(token) => token,
-        None => state.token.get().ok().flatten().ok_or(ApiError::NoToken)?,
+    // Only the settings window may aim a request elsewhere than the saved address, and the
+    // saved token only ever goes to the saved address (see `http::resolve_credentials`).
+    let (override_base, override_token) = if window.label() == app_windows::SETTINGS {
+        (
+            header("x-vjt-base-url"),
+            header("x-vjt-token")
+                .map(|t| crate::secrets::clean_token(&t).to_string())
+                .filter(|t| !t.is_empty()),
+        )
+    } else {
+        (None, None)
     };
+    let saved_base = state.settings.lock().unwrap().server_url.clone();
+    let (base, token) = http::resolve_credentials(
+        &saved_base,
+        override_base.as_deref(),
+        override_token.as_deref(),
+        || state.token.get(),
+    )?;
 
     let body = match request.body() {
         InvokeBody::Raw(bytes) => bytes.clone(),

@@ -38,7 +38,14 @@ export interface SettingsView {
   settings: Settings;
   /** Whether a Device Token is saved. The token itself never reaches a webview. */
   hasToken: boolean;
+  /** Why the Credential Manager could not be read, when it could not (a token may be saved). */
+  tokenError: string | null;
   hotkeyStatus: HotkeyStatus;
+  /**
+   * Why the settings file could not be read, when it could not. The settings shown are then
+   * only the defaults, and saving is refused so the real file is left as it is.
+   */
+  loadError: string | null;
 }
 
 /** What to do with the saved Device Token when saving. */
@@ -51,7 +58,9 @@ export type SettingsIssue =
   | { field: "serverUrl"; reason: UrlIssue }
   | { field: "selectHotkey"; reason: HotkeyIssue }
   | { field: "repeatHotkey"; reason: HotkeyIssue }
-  | { field: "sameHotkeys" };
+  | { field: "sameHotkeys" }
+  /** The address changed while the saved token was kept: it has to be entered again. */
+  | { field: "tokenNeeded" };
 
 export type SaveError =
   | { kind: "invalid"; detail: SettingsIssue[] }
@@ -152,5 +161,7 @@ export interface AudioDevice {
 export type ApiErrorPayload =
   | { kind: "notConfigured" }
   | { kind: "noToken" }
+  /** The Credential Manager would not give the token up; not the same as having none. */
+  | { kind: "tokenUnreadable"; message: string }
   | { kind: "badRequest"; message: string }
   | { kind: "network"; message: string };

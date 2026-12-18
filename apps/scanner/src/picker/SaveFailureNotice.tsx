@@ -22,6 +22,9 @@ export function SaveFailureNotice({ failure }: { failure: SaveFailure }) {
     case "noToken":
       text = <T k="scanner.pickerSaveNeedsSetup" />;
       break;
+    case "tokenUnreadable":
+      text = <TableText segments={t("scanner.tokenUnreadable", { message: failure.message })} />;
+      break;
     case "unauthorized":
       text = <T k="scanner.pickerSaveUnauthorized" />;
       break;

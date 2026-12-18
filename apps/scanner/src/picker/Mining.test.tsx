@@ -61,6 +61,8 @@ const SETTINGS: SettingsView = {
     rememberedSources: {},
   },
   hasToken: true,
+  tokenError: null,
+  loadError: null,
   hotkeyStatus: { selectBox: null, repeatBox: null },
 };
 
@@ -283,8 +285,10 @@ describe("picking Target Words", () => {
       },
     });
     const first = await screen.findByRole("button", { name: Array.from(many)[0]! });
-    fireEvent.click(first);
-    for (const surface of Array.from(many).slice(1, 50)) fireEvent.click(screen.getByRole("button", { name: surface }));
+    // One role query for all 51 words: a getByRole per click is quadratic in jsdom and
+    // ran past the timeout on CI.
+    const words = new Map(screen.getAllByRole("button").map((b) => [b.textContent, b]));
+    for (const surface of Array.from(many).slice(0, 50)) fireEvent.click(words.get(surface)!);
     expect(screen.getByRole("list", { name: "Target Words" }).children).toHaveLength(50);
     expect(screen.getByText(/at most 50 Target Words/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: Array.from(many)[50]! })).toBeDisabled();

@@ -54,6 +54,7 @@ function MsgText({ msg }: { msg: Msg }) {
 function toErrors(found: FieldErrors): Errors {
   const errors: Errors = {};
   if (found.serverUrl) errors.serverUrl = { key: found.serverUrl };
+  if (found.token) errors.token = { key: found.token };
   if (found.selectHotkey) errors.selectHotkey = { key: found.selectHotkey };
   if (found.repeatHotkey) errors.repeatHotkey = { key: found.repeatHotkey };
   return errors;
@@ -82,7 +83,8 @@ function SettingsForm({ initial }: { initial: SavedView }) {
     setSave({ status: "idle" });
   };
 
-  const needsSetup = saved.settings.serverUrl === "" || !saved.hasToken;
+  // An unreadable settings file is not a first run: the defaults shown are not the Learner's.
+  const needsSetup = !saved.loadError && (saved.settings.serverUrl === "" || !saved.hasToken);
   const inactive = useMemo(
     () =>
       refusedHotkeys(saved.hotkeyStatus, {
@@ -94,7 +96,7 @@ function SettingsForm({ initial }: { initial: SavedView }) {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const built = buildSave(values);
+    const built = buildSave(values, { serverUrl: saved.settings.serverUrl, hasToken: saved.hasToken });
     if (!built.ok) {
       setErrors(toErrors(fieldErrors(built.issues)));
       setSave({ status: "idle" });
@@ -147,6 +149,18 @@ function SettingsForm({ initial }: { initial: SavedView }) {
         </Note>
       </header>
 
+      {saved.loadError ? (
+        <Notice tone="warning" role="alert" data-testid="settings-unreadable">
+          <MsgText msg={{ key: "scanner.settingsUnreadable", params: { message: saved.loadError } }} />
+        </Notice>
+      ) : null}
+
+      {saved.tokenError ? (
+        <Notice tone="warning" role="alert" data-testid="token-unreadable">
+          <MsgText msg={{ key: "scanner.tokenUnreadable", params: { message: saved.tokenError } }} />
+        </Notice>
+      ) : null}
+
       {needsSetup ? (
         <Notice role="status">
           <T k="scanner.firstRun" />
@@ -181,7 +195,12 @@ function SettingsForm({ initial }: { initial: SavedView }) {
         </Field>
 
         <div className="flex flex-col gap-2">
-          <Field id="scanner-token" label={<T k="scanner.tokenLabel" />} hint={<T k="scanner.tokenHint" />}>
+          <Field
+            id="scanner-token"
+            label={<T k="scanner.tokenLabel" />}
+            hint={<T k="scanner.tokenHint" />}
+            error={errors.token ? <MsgText msg={errors.token} /> : undefined}
+          >
             {(control) => (
               <TextInput
                 {...control}

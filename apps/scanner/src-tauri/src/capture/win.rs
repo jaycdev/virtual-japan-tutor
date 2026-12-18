@@ -30,7 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::PWSTR;
 use windows_capture::capture::{Context, GraphicsCaptureApiHandler};
 use windows_capture::frame::Frame as WgcFrame;
-use windows_capture::graphics_capture_api::InternalCaptureControl;
+use windows_capture::graphics_capture_api::{GraphicsCaptureApi, InternalCaptureControl};
 use windows_capture::monitor::Monitor;
 use windows_capture::settings::{
     ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings,
@@ -105,18 +105,56 @@ impl GraphicsCaptureApiHandler for OneFrame {
     }
 }
 
+/// Which capture options this Windows can change. Hiding the cursor needs Windows 10 2004
+/// (build 19041) and dropping the yellow border needs build 20348 or Windows 11; on older
+/// builds asking for either makes the whole capture fail, so those options are left alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CaptureSupport {
+    cursor: bool,
+    border: bool,
+}
+
+impl CaptureSupport {
+    /// Asks Windows once per capture (the questions are cheap property lookups). A question
+    /// that cannot be answered counts as "not supported": the default always works.
+    fn probe() -> Self {
+        Self {
+            cursor: GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false),
+            border: GraphicsCaptureApi::is_border_settings_supported().unwrap_or(false),
+        }
+    }
+}
+
+/// The cursor and border settings to ask for: the quiet ones where they exist, the defaults
+/// where they do not.
+fn options_for(support: CaptureSupport) -> (CursorCaptureSettings, DrawBorderSettings) {
+    (
+        if support.cursor {
+            // The overlay's crosshair must not end up in the picture.
+            CursorCaptureSettings::WithoutCursor
+        } else {
+            CursorCaptureSettings::Default
+        },
+        if support.border {
+            // No yellow "being captured" frame around the game.
+            DrawBorderSettings::WithoutBorder
+        } else {
+            DrawBorderSettings::Default
+        },
+    )
+}
+
 /// Captures one frame of a monitor or a window (anything `windows-capture` can take).
 fn grab_one<T>(item: T) -> Result<Frame, CaptureError>
 where
     T: TryInto<windows_capture::settings::GraphicsCaptureItemType> + Send + 'static,
 {
     let (tx, rx) = mpsc::sync_channel(1);
+    let (cursor, border) = options_for(CaptureSupport::probe());
     let settings = Settings::new(
         item,
-        // The overlay's crosshair must not end up in the picture.
-        CursorCaptureSettings::WithoutCursor,
-        // No yellow "being captured" frame around the game.
-        DrawBorderSettings::WithoutBorder,
+        cursor,
+        border,
         SecondaryWindowSettings::Default,
         MinimumUpdateIntervalSettings::Default,
         DirtyRegionSettings::Default,
@@ -335,5 +373,53 @@ impl Screen for WindowsScreen {
     fn own_process_id(&self) -> u32 {
         // SAFETY: no arguments.
         unsafe { GetCurrentProcessId() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_modern_windows_gets_no_cursor_and_no_border() {
+        let support = CaptureSupport {
+            cursor: true,
+            border: true,
+        };
+        assert_eq!(
+            options_for(support),
+            (
+                CursorCaptureSettings::WithoutCursor,
+                DrawBorderSettings::WithoutBorder
+            )
+        );
+    }
+
+    #[test]
+    fn windows_10_22h2_has_the_cursor_option_but_not_the_border_one() {
+        // Build 19045: IsCursorCaptureEnabled exists, IsBorderRequired does not.
+        let support = CaptureSupport {
+            cursor: true,
+            border: false,
+        };
+        assert_eq!(
+            options_for(support),
+            (
+                CursorCaptureSettings::WithoutCursor,
+                DrawBorderSettings::Default
+            )
+        );
+    }
+
+    #[test]
+    fn an_old_windows_gets_the_defaults_for_both() {
+        let support = CaptureSupport {
+            cursor: false,
+            border: false,
+        };
+        assert_eq!(
+            options_for(support),
+            (CursorCaptureSettings::Default, DrawBorderSettings::Default)
+        );
     }
 }

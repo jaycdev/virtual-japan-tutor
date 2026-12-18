@@ -31,6 +31,18 @@ function commands(fake: ReturnType<typeof renderOverlay>, name: string) {
 }
 
 describe("the overlay", () => {
+  it("tells the tray its words in the saved language as soon as the Scanner starts", async () => {
+    const fake = fakeBridge((call) =>
+      call.command === "get_settings"
+        ? { ...SETTINGS, settings: { ...SETTINGS.settings, interfaceLanguage: "ja" } }
+        : undefined,
+    );
+    render(<App view="overlay" bridge={fake.bridge} />);
+    await waitFor(() => expect(commands(fake, "set_tray_labels").map((c) => c.args)).toContainEqual({
+      labels: expect.objectContaining({ settings: "設定…", quit: "終了" }),
+    }));
+  });
+
   it("tells the Learner what to do", async () => {
     renderOverlay();
     expect(await screen.findByText("Drag a box around the sentence. Esc cancels.")).toBeInTheDocument();

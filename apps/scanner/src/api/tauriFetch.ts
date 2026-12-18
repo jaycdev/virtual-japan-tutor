@@ -17,7 +17,7 @@ export interface RequestOverride {
   token?: string;
 }
 
-export type TransportFailure = "notConfigured" | "noToken" | "badRequest" | "network";
+export type TransportFailure = "notConfigured" | "noToken" | "tokenUnreadable" | "badRequest" | "network";
 
 /** The request never reached a server answer: not set up, or the connection failed. */
 export class TransportError extends Error {
@@ -37,6 +37,7 @@ function toTransportError(error: unknown): TransportError {
       case "notConfigured":
       case "noToken":
         return new TransportError(payload.kind);
+      case "tokenUnreadable":
       case "badRequest":
       case "network":
         return new TransportError(payload.kind, payload.message);

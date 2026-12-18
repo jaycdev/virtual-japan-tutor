@@ -19,7 +19,14 @@ export function viewFromSearch(search: string): ViewName {
 function Screen({ view }: { view: ViewName }): ReactNode {
   switch (view) {
     case "overlay":
-      return <OverlayView />;
+      // The overlay is made, hidden, when the Scanner starts, so it is the one window that is
+      // always there to tell the tray its words in the saved language before any other opens.
+      return (
+        <>
+          <TrayLabelSync />
+          <OverlayView />
+        </>
+      );
     case "picker":
       return (
         <>

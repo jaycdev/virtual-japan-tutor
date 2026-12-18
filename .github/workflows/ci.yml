@@ -249,6 +249,13 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         with:
           workspaces: apps/scanner/src-tauri
+          # The build goes to CARGO_TARGET_DIR (a short path, see above), not to
+          # apps/scanner/src-tauri/target, and the action only takes a target directory
+          # relative to its workspace. So it caches the registry here, and the real target
+          # directory as a plain extra directory (the action does not prune it, so the key
+          # still turns over with Cargo.lock).
+          cache-targets: false
+          cache-directories: C:\t
       # The Rust build embeds the built frontend (frontendDist), so build it, and the packages it uses, first.
       - name: Install and build the Scanner's frontend
         if: steps.changes.outputs.run == 'true'

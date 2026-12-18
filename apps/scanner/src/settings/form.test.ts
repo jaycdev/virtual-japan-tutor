@@ -12,8 +12,12 @@ const VIEW: SettingsView = {
     rememberedSources: {},
   },
   hasToken: true,
+  tokenError: null,
+  loadError: null,
   hotkeyStatus: { selectBox: null, repeatBox: null },
 };
+
+const SAVED = { serverUrl: "http://nas:8080", hasToken: true };
 
 function values(over: Partial<FormValues> = {}): FormValues {
   return { ...initialValues(VIEW), ...over };
@@ -53,7 +57,7 @@ describe("tokenChange", () => {
 
 describe("buildSave", () => {
   it("builds the settings with the address written canonically", () => {
-    const built = buildSave(values({ serverUrl: " HTTP://NAS:8080/ ", token: "t" }));
+    const built = buildSave(values({ serverUrl: " HTTP://NAS:8080/ ", token: "t" }), SAVED);
     expect(built).toEqual({
       ok: true,
       settings: {
@@ -67,17 +71,17 @@ describe("buildSave", () => {
   });
 
   it("carries the chosen audio device into the settings", () => {
-    const built = buildSave(values({ audioDevice: "{0.0.0.0}.{headset}" }));
+    const built = buildSave(values({ audioDevice: "{0.0.0.0}.{headset}" }), SAVED);
     expect(built.ok && built.settings.audioDevice).toBe("{0.0.0.0}.{headset}");
   });
 
   it("allows an empty address: not set up yet", () => {
-    const built = buildSave(values({ serverUrl: "  " }));
+    const built = buildSave(values({ serverUrl: "  " }), SAVED);
     expect(built.ok && built.settings.serverUrl).toBe("");
   });
 
   it("names every problem at once", () => {
-    const built = buildSave(values({ serverUrl: "nas:8080", selectHotkey: "S", repeatHotkey: "" }));
+    const built = buildSave(values({ serverUrl: "nas:8080", selectHotkey: "S", repeatHotkey: "" }), SAVED);
     expect(built).toEqual({
       ok: false,
       issues: [
@@ -89,8 +93,24 @@ describe("buildSave", () => {
   });
 
   it("refuses the same hotkey twice", () => {
-    const built = buildSave(values({ repeatHotkey: "Ctrl+Alt+S" }));
+    const built = buildSave(values({ repeatHotkey: "Ctrl+Alt+S" }), SAVED);
     expect(built).toEqual({ ok: false, issues: [{ field: "sameHotkeys" }] });
+  });
+
+  it("asks for the token again when the address moves and the saved token is kept", () => {
+    const built = buildSave(values({ serverUrl: "http://other:9090" }), SAVED);
+    expect(built).toEqual({ ok: false, issues: [{ field: "tokenNeeded" }] });
+  });
+
+  it("lets the address move with a token typed, or the old one removed", () => {
+    expect(buildSave(values({ serverUrl: "http://other:9090", token: "new" }), SAVED).ok).toBe(true);
+    expect(buildSave(values({ serverUrl: "http://other:9090", removeToken: true }), SAVED).ok).toBe(true);
+  });
+
+  it("does not ask when there was no address or no token before, or the address is cleared", () => {
+    expect(buildSave(values({ serverUrl: "http://other:9090" }), { serverUrl: "", hasToken: true }).ok).toBe(true);
+    expect(buildSave(values({ serverUrl: "http://other:9090" }), { ...SAVED, hasToken: false }).ok).toBe(true);
+    expect(buildSave(values({ serverUrl: "" }), SAVED).ok).toBe(true);
   });
 });
 
@@ -107,6 +127,9 @@ describe("fieldErrors", () => {
       selectHotkey: "scanner.hotkeyNeedsModifier",
       repeatHotkey: "scanner.hotkeyInvalid",
     });
+  });
+  it("puts the token-needed problem next to the token", () => {
+    expect(fieldErrors([{ field: "tokenNeeded" }])).toEqual({ token: "scanner.tokenNeeded" });
   });
   it("puts the two-the-same problem on the second hotkey", () => {
     expect(fieldErrors([{ field: "sameHotkeys" }])).toEqual({ repeatHotkey: "scanner.hotkeySame" });
@@ -153,6 +176,10 @@ describe("planTest", () => {
 describe("testMessage", () => {
   it("words each outcome", () => {
     expect(testMessage({ kind: "ok" })).toEqual({ key: "scanner.testOk" });
+    expect(testMessage({ kind: "tokenUnreadable", message: "denied" })).toEqual({
+      key: "scanner.tokenUnreadable",
+      params: { message: "denied" },
+    });
     expect(testMessage({ kind: "unauthorized" }).key).toBe("scanner.testUnauthorized");
     expect(testMessage({ kind: "forbidden" }).key).toBe("scanner.testForbidden");
     expect(testMessage({ kind: "unreachable" }).key).toBe("scanner.testUnreachable");

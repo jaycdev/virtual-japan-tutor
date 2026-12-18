@@ -217,6 +217,9 @@ pub enum SettingsIssue {
     RepeatHotkey(HotkeyIssue),
     /// Both hotkeys are the same keys.
     SameHotkeys,
+    /// The server address changed while the saved Device Token was kept: the token was not
+    /// saved for that address, so it has to be entered again.
+    TokenNeeded,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -261,6 +264,25 @@ impl From<HotkeyError> for HotkeyIssue {
             HotkeyError::RepeatedModifier(_) => HotkeyIssue::RepeatedModifier,
         }
     }
+}
+
+/// Whether two server addresses are the same address once both are written canonically.
+pub fn same_address(a: &str, b: &str) -> bool {
+    match (normalize_server_url(a), normalize_server_url(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Whether saving would send the kept Device Token to an address it was not saved for: a token
+/// is kept, there is one, and the address moves from one server to another. Setting the first
+/// address (none before) and clearing it are not moves.
+pub fn token_needed_again(old_url: &str, new_url: &str, token_kept: bool, has_token: bool) -> bool {
+    token_kept
+        && has_token
+        && !old_url.trim().is_empty()
+        && !new_url.trim().is_empty()
+        && !same_address(old_url, new_url)
 }
 
 /// Checks everything the Learner entered and returns the settings in canonical form, or every
@@ -314,19 +336,22 @@ impl SettingsFile {
         }
     }
 
-    /// Reads the settings. A missing file is the defaults. A file that cannot be read as
-    /// settings is moved aside (so the Learner's data is not silently overwritten) and the
-    /// defaults are used.
-    pub fn load(&self) -> Settings {
+    /// Reads the settings. A missing file is the defaults (a first run). A file that is there
+    /// but cannot be read at all (locked, no permission) is an error, not the defaults: the
+    /// caller must not go on as if it were a first run and then save over the real file. A
+    /// file that was read but is not settings is moved aside, so the Learner's data is not
+    /// silently overwritten, and the defaults are used.
+    pub fn load(&self) -> io::Result<Settings> {
         let text = match fs::read_to_string(&self.path) {
             Ok(text) => text,
-            Err(_) => return Settings::default(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Settings::default()),
+            Err(e) => return Err(e),
         };
         match serde_json::from_str::<Settings>(&text) {
-            Ok(settings) => settings,
+            Ok(settings) => Ok(settings),
             Err(_) => {
                 let _ = fs::rename(&self.path, self.path.with_extension("json.bad"));
-                Settings::default()
+                Ok(Settings::default())
             }
         }
     }
@@ -519,7 +544,7 @@ mod tests {
     fn the_file_round_trips_and_a_missing_file_is_the_defaults() {
         let dir = temp_dir("roundtrip");
         let file = SettingsFile::new(&dir);
-        assert_eq!(file.load(), Settings::default());
+        assert_eq!(file.load().unwrap(), Settings::default());
         let s = Settings {
             server_url: "https://vjt.example.com".into(),
             interface_language: InterfaceLanguage::Ja,
@@ -528,8 +553,21 @@ mod tests {
             remembered_sources: BTreeMap::from([("game".to_string(), "出典".to_string())]),
         };
         file.save(&s).unwrap();
-        assert_eq!(file.load(), s);
+        assert_eq!(file.load().unwrap(), s);
         assert!(!dir.join("settings.json.tmp").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_an_error_not_a_first_run() {
+        let dir = temp_dir("unreadable");
+        // A directory where the file should be: reading it fails, and it is not "not found".
+        fs::create_dir_all(dir.join("settings.json")).unwrap();
+        let file = SettingsFile::new(&dir);
+        let err = file.load().unwrap_err();
+        assert_ne!(err.kind(), io::ErrorKind::NotFound);
+        assert!(dir.join("settings.json").exists(), "left where it was");
+        assert!(!dir.join("settings.json.bad").exists());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -538,7 +576,7 @@ mod tests {
         let dir = temp_dir("corrupt");
         fs::write(dir.join("settings.json"), "{ not json").unwrap();
         let file = SettingsFile::new(&dir);
-        assert_eq!(file.load(), Settings::default());
+        assert_eq!(file.load().unwrap(), Settings::default());
         assert!(dir.join("settings.json.bad").exists());
         let _ = fs::remove_dir_all(&dir);
     }
@@ -631,12 +669,36 @@ mod tests {
         let mut s = Settings::default();
         s.remember_source("game", "Some Game").unwrap();
         file.save(&s).unwrap();
-        let mut back = file.load();
+        let mut back = file.load().unwrap();
         assert_eq!(back.remembered_sources["game"], "Some Game");
         back.forget_source("game").unwrap();
         file.save(&back).unwrap();
-        assert!(file.load().remembered_sources.is_empty());
+        assert!(file.load().unwrap().remembered_sources.is_empty());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_new_address_needs_the_token_again() {
+        let old = "http://nas:8080";
+        // Moving to another server with the saved token kept: ask for the token again.
+        assert!(token_needed_again(old, "http://other:8080", true, true));
+        assert!(token_needed_again(old, "https://nas:8080", true, true));
+        assert!(token_needed_again(old, "http://nas:8080/sub", true, true));
+        // The same address, however it is written, is no move.
+        assert!(!token_needed_again(old, "http://nas:8080", true, true));
+        assert!(!token_needed_again(old, "HTTP://NAS:8080/", true, true));
+        // A token typed, or removed, or none saved: nothing to keep.
+        assert!(!token_needed_again(old, "http://other:8080", false, true));
+        assert!(!token_needed_again(old, "http://other:8080", true, false));
+        // Setting the first address, or clearing it, is not a move.
+        assert!(!token_needed_again("", "http://other:8080", true, true));
+        assert!(!token_needed_again(old, "", true, true));
+    }
+
+    #[test]
+    fn the_token_needed_issue_serialises_by_name() {
+        let json = serde_json::to_value(SettingsIssue::TokenNeeded).unwrap();
+        assert_eq!(json, serde_json::json!({ "field": "tokenNeeded" }));
     }
 
     #[test]

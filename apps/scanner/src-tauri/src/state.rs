@@ -1,7 +1,7 @@
 //! The app's shared state, managed by Tauri and handed to every command.
 
-use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
@@ -79,14 +79,41 @@ impl StoredCapture {
     }
 }
 
+/// Holds a "busy" flag for as long as it lives. Dropping it lets go, so a capture that
+/// panics, or returns early, cannot leave the Scanner refusing every later capture.
+#[derive(Debug)]
+pub struct BusyGuard(Arc<AtomicBool>);
+
+impl BusyGuard {
+    /// Takes the flag, or `None` when something else already holds it.
+    pub fn acquire(flag: &Arc<AtomicBool>) -> Option<Self> {
+        if flag.swap(true, Ordering::SeqCst) {
+            None
+        } else {
+            Some(Self(Arc::clone(flag)))
+        }
+    }
+}
+
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 pub struct AppState {
     pub settings_file: SettingsFile,
     pub settings: Mutex<Settings>,
     pub token: TokenCache,
     pub http: reqwest::Client,
     pub hotkey_status: Mutex<HotkeyStatus>,
-    /// The hotkeys that are really registered right now (canonical text).
+    /// The pair of hotkeys that is registered right now, only when Windows took both of them:
+    /// a pair it refused is not recorded here, so saving the same keys again tries again.
     pub registered_hotkeys: Mutex<Option<crate::settings::Hotkeys>>,
+    /// The pair most recently asked for, taken or not: what a failed save puts back.
+    pub requested_hotkeys: Mutex<Option<crate::settings::Hotkeys>>,
+    /// Why the settings file could not be read at startup, if it could not.
+    pub settings_unreadable: Mutex<Option<String>>,
     /// The last box the Learner drew, in physical virtual-desktop pixels.
     pub last_box: Mutex<Option<Rect>>,
     pub last_capture: Mutex<Option<StoredCapture>>,
@@ -95,27 +122,35 @@ pub struct AppState {
     pub capture_counter: Mutex<u64>,
     /// True while the overlay is up.
     pub overlay_open: AtomicBool,
-    /// True while a capture is being taken and encoded; a second hotkey press waits it out.
-    pub capturing: AtomicBool,
+    /// True while a capture is being taken and encoded; a second hotkey press is dropped.
+    /// Held through a [`BusyGuard`], which lets go however the capture ends.
+    pub capturing: Arc<AtomicBool>,
     pub audio: AudioBuffer,
 }
 
 impl AppState {
-    pub fn new(settings_file: SettingsFile, token: TokenCache) -> Self {
-        let settings = settings_file.load();
+    pub fn new(settings_file: SettingsFile, token: TokenCache, app_version: &str) -> Self {
+        // A file that is there but cannot be read is not a first run: keep the defaults in
+        // memory, say why, and refuse to save over the real file.
+        let (settings, unreadable) = match settings_file.load() {
+            Ok(settings) => (settings, None),
+            Err(e) => (Settings::default(), Some(e.to_string())),
+        };
         Self {
             settings_file,
             settings: Mutex::new(settings),
+            settings_unreadable: Mutex::new(unreadable),
             token,
-            http: crate::http::build_client(),
+            http: crate::http::build_client(app_version),
             hotkey_status: Mutex::new(HotkeyStatus::default()),
             registered_hotkeys: Mutex::new(None),
+            requested_hotkeys: Mutex::new(None),
             last_box: Mutex::new(None),
             last_capture: Mutex::new(None),
             last_failure: Mutex::new(None),
             capture_counter: Mutex::new(0),
             overlay_open: AtomicBool::new(false),
-            capturing: AtomicBool::new(false),
+            capturing: Arc::new(AtomicBool::new(false)),
             audio: AudioBuffer::default(),
         }
     }
