@@ -101,6 +101,9 @@ export function openTokenDialog({ doc, language, theme, shadowMode = "closed", i
       if (isUserEvent(event)) finish(input.value.trim());
     });
     cancel.addEventListener("click", () => finish(null));
+    // A click inside the shadow root reaches the host retargeted to the host, so the form
+    // keeps its clicks to itself and only a click on the backdrop closes the dialog.
+    form.addEventListener("click", (event) => event.stopPropagation());
     host.addEventListener("click", (event) => {
       if (event.target === host) finish(null);
     });
