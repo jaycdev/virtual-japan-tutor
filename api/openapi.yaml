@@ -585,6 +585,76 @@ paths:
                   $ref: "#/components/schemas/MinedSource"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /mining/marumori/study-lists:
+    get:
+      operationId: listMaruMoriStudyLists
+      summary: The Learner's MaruMori Study Lists that take vocabulary
+      x-device-scope: mining:write
+      description: >
+        The lists the Scanner's "Add to MaruMori Study List" option offers (ADR 0018): the
+        Learner's own Study Lists on MaruMori, in MaruMori's order, with the lists MaruMori
+        ships to everyone (the main course, the grammar course, the graveyard) and grammar
+        lists left out. The server reads them with the Learner's stored MaruMori API key, which
+        never leaves it. With no usable key the answer is 409 `marumori_not_connected`, and
+        clients hide the option; a MaruMori failure is 502 with a `marumori_*` code. Scope
+        `mining:write`.
+      responses:
+        "200":
+          description: The Study Lists, possibly none
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MaruMoriStudyList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/MaruMoriNotConnected"
+        "502":
+          $ref: "#/components/responses/MaruMoriFailed"
+  /mining/marumori/study-list-items:
+    post:
+      operationId: addToMaruMoriStudyList
+      summary: Add Target Words to a MaruMori Study List
+      x-device-scope: mining:write
+      description: >
+        Adds Target Words to one of the Learner's MaruMori Study Lists, only when the Learner
+        asked for it (ADR 0018). For each word the server searches MaruMori's public dictionary
+        for its spelling and keeps the result whose JMdict `ent_seq` equals `entSeq` (an exact
+        match, never a guess from the text), then the form with the mined spelling, or the main
+        form when none has it. The words found are added in one call with the Learner's MaruMori
+        API key. The answer is always 200 with one result per word, in the order sent: a word
+        MaruMori has no matching result for is `not_found`, and one whose search or add failed
+        is `failed`; neither fails the rest. Every result carries `marumoriUrl`, where the
+        Learner can open the word and add it by hand: its MaruMori page when it was found, else
+        the dictionary search for its spelling. With no usable MaruMori key the answer is 409
+        `marumori_not_connected` and nothing is sent. Scope `mining:write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MaruMoriStudyListAddRequest"
+      responses:
+        "200":
+          description: What happened to each word
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaruMoriStudyListAddResult"
+        "400":
+          description: >
+            `invalid_list_key` (empty, or over 100 characters) or `invalid_targets` (none, more
+            than 50, or one without an `entSeq` or a spelling of 1 to 100 characters)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/MaruMoriNotConnected"
   /grammar/points:
     get:
       operationId: listGrammarPoints
@@ -2135,6 +2205,26 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    MaruMoriNotConnected:
+      description: >
+        The Learner has no MaruMori API key, or the stored one cannot be read (code
+        `marumori_not_connected`). Clients detect this code and hide the option to add to a
+        MaruMori Study List.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MaruMoriFailed:
+      description: >
+        MaruMori failed. `code` says how, mapped from the MaruMori adapter's error kinds:
+        `marumori_auth` (the key was rejected), `marumori_unsupported` (an endpoint is gone),
+        `marumori_rate_limited`, `marumori_timeout`, `marumori_unreachable`,
+        `marumori_rejected` (the request was refused) or `marumori_failed` (anything else).
+        `message` is readable. The request can simply be repeated.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     MinedSentenceInvalid:
       description: >
         The request is refused, and nothing is saved. `code` says why: `bad_request` (not
@@ -3583,6 +3673,61 @@ components:
           description: The Source, or empty for the sentences that have none.
         count:
           type: integer
+    MaruMoriStudyList:
+      type: object
+      description: One of the Learner's MaruMori Study Lists.
+      required: [key, title]
+      properties:
+        key:
+          type: string
+          description: MaruMori's key of the list, what `listKey` takes.
+        title:
+          type: string
+    MaruMoriStudyListAddRequest:
+      type: object
+      required: [listKey, targets]
+      properties:
+        listKey:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The `key` of a list from `listMaruMoriStudyLists`.
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: The Target Words to add, as a Mined Sentence carries them.
+          items:
+            $ref: "#/components/schemas/MinedSentenceTarget"
+    MaruMoriStudyListAddResult:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          description: One result per Target Word, in the order sent.
+          items:
+            $ref: "#/components/schemas/MaruMoriStudyListAddItem"
+    MaruMoriStudyListAddItem:
+      type: object
+      required: [entSeq, spelling, status, marumoriUrl]
+      properties:
+        entSeq:
+          type: integer
+          format: int64
+        spelling:
+          type: string
+        status:
+          type: string
+          enum: [added, not_found, failed]
+          description: >
+            `added`: the word is on the list. `not_found`: MaruMori has no search result with
+            this `entSeq`. `failed`: the search or the add failed.
+        marumoriUrl:
+          type: string
+          description: >
+            Where to open the word on MaruMori: its page when the search found it, else the
+            dictionary search for its spelling.
     MinedSentenceEdit:
       type: object
       description: Fields left out are kept.

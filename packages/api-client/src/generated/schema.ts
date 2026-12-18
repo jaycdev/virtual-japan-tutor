@@ -324,6 +324,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mining/marumori/study-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Learner's MaruMori Study Lists that take vocabulary
+         * @description The lists the Scanner's "Add to MaruMori Study List" option offers (ADR 0018): the Learner's own Study Lists on MaruMori, in MaruMori's order, with the lists MaruMori ships to everyone (the main course, the grammar course, the graveyard) and grammar lists left out. The server reads them with the Learner's stored MaruMori API key, which never leaves it. With no usable key the answer is 409 `marumori_not_connected`, and clients hide the option; a MaruMori failure is 502 with a `marumori_*` code. Scope `mining:write`.
+         */
+        get: operations["listMaruMoriStudyLists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mining/marumori/study-list-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Target Words to a MaruMori Study List
+         * @description Adds Target Words to one of the Learner's MaruMori Study Lists, only when the Learner asked for it (ADR 0018). For each word the server searches MaruMori's public dictionary for its spelling and keeps the result whose JMdict `ent_seq` equals `entSeq` (an exact match, never a guess from the text), then the form with the mined spelling, or the main form when none has it. The words found are added in one call with the Learner's MaruMori API key. The answer is always 200 with one result per word, in the order sent: a word MaruMori has no matching result for is `not_found`, and one whose search or add failed is `failed`; neither fails the rest. Every result carries `marumoriUrl`, where the Learner can open the word and add it by hand: its MaruMori page when it was found, else the dictionary search for its spelling. With no usable MaruMori key the answer is 409 `marumori_not_connected` and nothing is sent. Scope `mining:write`.
+         */
+        post: operations["addToMaruMoriStudyList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/grammar/points": {
         parameters: {
             query?: never;
@@ -1911,6 +1951,34 @@ export interface components {
             source: string;
             count: number;
         };
+        /** @description One of the Learner's MaruMori Study Lists. */
+        MaruMoriStudyList: {
+            /** @description MaruMori's key of the list, what `listKey` takes. */
+            key: string;
+            title: string;
+        };
+        MaruMoriStudyListAddRequest: {
+            /** @description The `key` of a list from `listMaruMoriStudyLists`. */
+            listKey: string;
+            /** @description The Target Words to add, as a Mined Sentence carries them. */
+            targets: components["schemas"]["MinedSentenceTarget"][];
+        };
+        MaruMoriStudyListAddResult: {
+            /** @description One result per Target Word, in the order sent. */
+            results: components["schemas"]["MaruMoriStudyListAddItem"][];
+        };
+        MaruMoriStudyListAddItem: {
+            /** Format: int64 */
+            entSeq: number;
+            spelling: string;
+            /**
+             * @description `added`: the word is on the list. `not_found`: MaruMori has no search result with this `entSeq`. `failed`: the search or the add failed.
+             * @enum {string}
+             */
+            status: "added" | "not_found" | "failed";
+            /** @description Where to open the word on MaruMori: its page when the search found it, else the dictionary search for its spelling. */
+            marumoriUrl: string;
+        };
         /** @description Fields left out are kept. */
         MinedSentenceEdit: {
             /** @description The new text, trimmed, 1 to 200 characters. */
@@ -2057,6 +2125,24 @@ export interface components {
         };
         /** @description The OCR provider failed. `code` says how, mapped from the AI Provider error kinds: `ocr_auth` (key rejected), `ocr_unsupported` (no chat endpoint, or the model is unknown to it), `ocr_rate_limited`, `ocr_timeout`, `ocr_unreachable`, `ocr_rejected` (the request was refused, often because the model does not accept images) or `ocr_failed` (anything else). `message` is readable. The request can simply be repeated. */
         OcrFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The Learner has no MaruMori API key, or the stored one cannot be read (code `marumori_not_connected`). Clients detect this code and hide the option to add to a MaruMori Study List. */
+        MaruMoriNotConnected: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description MaruMori failed. `code` says how, mapped from the MaruMori adapter's error kinds: `marumori_auth` (the key was rejected), `marumori_unsupported` (an endpoint is gone), `marumori_rate_limited`, `marumori_timeout`, `marumori_unreachable`, `marumori_rejected` (the request was refused) or `marumori_failed` (anything else). `message` is readable. The request can simply be repeated. */
+        MaruMoriFailed: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2745,6 +2831,64 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listMaruMoriStudyLists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Study Lists, possibly none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaruMoriStudyList"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["MaruMoriNotConnected"];
+            502: components["responses"]["MaruMoriFailed"];
+        };
+    };
+    addToMaruMoriStudyList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaruMoriStudyListAddRequest"];
+            };
+        };
+        responses: {
+            /** @description What happened to each word */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaruMoriStudyListAddResult"];
+                };
+            };
+            /** @description `invalid_list_key` (empty, or over 100 characters) or `invalid_targets` (none, more than 50, or one without an `entSeq` or a spelling of 1 to 100 characters) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["MaruMoriNotConnected"];
         };
     };
     listGrammarPoints: {

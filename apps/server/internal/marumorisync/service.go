@@ -70,10 +70,12 @@ type Service struct {
 	box         *secrets.Box
 	ref         Reference
 	newUpstream func(baseURL, apiKey string) (Upstream, error)
-	grammar     GrammarObserver
-	baseURL     string
-	clock       func() time.Time
-	log         *slog.Logger
+	// newStudyLists builds the client Study Lists use (see studylists.go); nil when unset.
+	newStudyLists func(baseURL, apiKey string) (StudyListUpstream, error)
+	grammar       GrammarObserver
+	baseURL       string
+	clock         func() time.Time
+	log           *slog.Logger
 }
 
 // GrammarObserver turns the confirmed MaruMori grammar observations of a Sync

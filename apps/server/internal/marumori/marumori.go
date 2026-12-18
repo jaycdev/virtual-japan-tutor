@@ -12,7 +12,8 @@
 // /srs/grammar-lessons and /srs/grammar-reviews. The kanji/vocabulary /srs/* endpoints
 // are not called: they repeat the full item content, and the known lists already carry
 // everything Sync needs. Study-list endpoints would write to the Learner's MaruMori
-// account and are out of scope (ADR-0002: MaruMori is a source, not a target).
+// account and are out of scope, except for the one write ADR-0018 allows: adding a Mined
+// Sentence's Target Words to a Study List the Learner chose (see studylist.go).
 package marumori
 
 import (
@@ -22,6 +23,10 @@ import (
 
 // KnownDefaultBaseURL is MaruMori's public API (issue #5).
 const KnownDefaultBaseURL = "https://public-api.marumori.io"
+
+// KnownDefaultSearchBaseURL is MaruMori's website, whose public dictionary search finds a
+// word's form IDs (issue #154, docs/adr/0018). It needs no key and is never sent one.
+const KnownDefaultSearchBaseURL = "https://marumori.io"
 
 // KnownItem is one entry of a /known/* list. The Level filter (SRS level 1+ = Known)
 // is applied by the caller, not here: level 0 entries are reported so Sync can count

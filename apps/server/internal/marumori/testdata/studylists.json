@@ -1,0 +1,46 @@
+{
+  "success": true,
+  "studyLists": [
+    {
+      "_id": "StudyLists/PL-1",
+      "_key": "PL-1",
+      "_rev": "_hxSPQHO---",
+      "category": 0,
+      "counts": "{\"coverage\":{\"knownOnly\":0,\"studied\":3271,\"total\":3271},\"lessons\":10}",
+      "description": "All unlockable items found and unlocked as you progress through the main course of MaruMori.",
+      "headerImage": "https://data.marumori.io/main-course/main-study-list-banner.jpg",
+      "isMainStudyList": false,
+      "slug": "marumori-main-course",
+      "title": "MaruMori Main Course",
+      "userKey": "1"
+    },
+    {
+      "_id": "StudyLists/MM-Grammar",
+      "_key": "MM-Grammar",
+      "category": 0,
+      "description": "Every grammar point.",
+      "isGrammar": true,
+      "slug": "marumori-grammar",
+      "title": "MaruMori Grammar",
+      "userKey": "1"
+    },
+    {
+      "_id": "StudyLists/255724217",
+      "_key": "255724217",
+      "category": 0,
+      "counts": "{\"total\":12}",
+      "description": "Words from my manga.",
+      "isGrammar": false,
+      "title": "Manga words",
+      "userKey": "119430214"
+    },
+    {
+      "_id": "StudyLists/280518421",
+      "_key": "280518421",
+      "category": 0,
+      "isGrammar": false,
+      "title": "Mined",
+      "userKey": 119430214
+    }
+  ]
+}

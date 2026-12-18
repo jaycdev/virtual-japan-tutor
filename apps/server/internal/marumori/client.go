@@ -1,6 +1,7 @@
 package marumori
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,7 @@ const (
 // use; Sync calls its methods in sequence, so upstream calls are never fanned out.
 type Client struct {
 	base        string
+	searchBase  string
 	key         string
 	http        *http.Client
 	timeout     time.Duration
@@ -57,6 +59,16 @@ func WithBackoff(base, maxDelay time.Duration) Option {
 	return func(c *Client) { c.backoffBase, c.backoffMax = base, maxDelay }
 }
 
+// WithSearchBaseURL points the public dictionary search (ADR 0018) somewhere else, for
+// tests; the default is MaruMori's website. That host never receives the API key.
+func WithSearchBaseURL(baseURL string) Option {
+	return func(c *Client) {
+		if base, err := NormalizeBaseURL(baseURL); err == nil && strings.TrimSpace(baseURL) != "" {
+			c.searchBase = base
+		}
+	}
+}
+
 // WithHTTPClient replaces the HTTP client (its own Timeout should stay unset).
 func WithHTTPClient(h *http.Client) Option { return func(c *Client) { c.http = h } }
 
@@ -79,6 +91,7 @@ func New(baseURL, apiKey string, opts ...Option) (*Client, error) {
 	}
 	c := &Client{
 		base:        base,
+		searchBase:  KnownDefaultSearchBaseURL,
 		key:         apiKey,
 		http:        &http.Client{},
 		timeout:     DefaultTimeout,
@@ -375,9 +388,27 @@ func isJLPTLevel(s string) bool {
 // Retry-After); 401/403 and other 4xx answers are returned at once. out receives only
 // the fields the package declares, so upstream content never survives decoding.
 func (c *Client) getJSON(ctx context.Context, path string, out any) error {
+	return c.send(ctx, call{method: http.MethodGet, url: c.base + path, path: path, auth: true, retryable: (*Error).retryable}, out)
+}
+
+// call is one upstream request. The URL is complete, auth says whether the Learner's
+// API key goes with it (the public dictionary search must never get it), and retryable
+// decides which failures are tried again: a write is only retried when MaruMori says it
+// did not process it.
+type call struct {
+	method    string
+	url       string
+	path      string // for logs: never the query, never a key
+	auth      bool
+	body      []byte
+	retryable func(*Error) bool
+}
+
+func (c *Client) send(ctx context.Context, cl call, out any) error {
+	path := cl.path
 	var lastErr error
 	for attempt := 1; attempt <= c.maxAttempts; attempt++ {
-		err := c.attempt(ctx, path, out)
+		err := c.attempt(ctx, cl, out)
 		if err == nil {
 			return nil
 		}
@@ -386,7 +417,7 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 		}
 		lastErr = err
 		var le *Error
-		if !errors.As(err, &le) || !le.retryable() || attempt == c.maxAttempts {
+		if !errors.As(err, &le) || !cl.retryable(le) || attempt == c.maxAttempts {
 			return err
 		}
 		wait := le.RetryAfter
@@ -408,17 +439,26 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 	return lastErr
 }
 
-func (c *Client) attempt(ctx context.Context, path string, out any) error {
+func (c *Client) attempt(ctx context.Context, cl call, out any) error {
 	actx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(actx, http.MethodGet, c.base+path, nil)
+	var body io.Reader
+	if cl.body != nil {
+		body = bytes.NewReader(cl.body)
+	}
+	req, err := http.NewRequestWithContext(actx, cl.method, cl.url, body)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "virtual-japan-tutor")
-	req.Header.Set("Authorization", "Bearer "+c.key)
+	if cl.body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if cl.auth {
+		req.Header.Set("Authorization", "Bearer "+c.key)
+	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {

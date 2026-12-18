@@ -26,6 +26,7 @@ import (
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/practice"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/readaloud"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/story"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/studylist"
 )
 
 // Pinger reports whether the database is reachable.
@@ -62,6 +63,9 @@ var deviceRoutes = map[string]auth.Scope{
 	"GET /mining/sentences/{id}/voice-clip":   auth.ScopeMiningRead,
 	"GET /mining/sources":                     auth.ScopeMiningRead,
 	"DELETE /mining/sentences/{id}":           auth.ScopeMiningDelete,
+
+	"GET /mining/marumori/study-lists":       auth.ScopeMiningWrite,
+	"POST /mining/marumori/study-list-items": auth.ScopeMiningWrite,
 }
 
 // DefaultMaxBodyBytes is the request body cap when WithMaxBodyBytes is not used.
@@ -81,6 +85,7 @@ type server struct {
 	story        *story.Service
 	readAloud    *readaloud.Service
 	mining       *mining.Service
+	studyLists   *studylist.Service
 	dictionary   *dictionary.Service
 	itemLists    *itemlist.Service
 	companion    *companion.Script

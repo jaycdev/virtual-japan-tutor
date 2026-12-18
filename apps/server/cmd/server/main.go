@@ -38,6 +38,7 @@ import (
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/refdata"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/secrets"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/story"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/studylist"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/webui"
 )
 
@@ -97,6 +98,9 @@ func run(args []string) error {
 		func(baseURL, apiKey string) (marumorisync.Upstream, error) { return marumori.New(baseURL, apiKey) },
 		marumorisync.WithBaseURL(cfg.MaruMoriBaseURL),
 		marumorisync.WithGrammarObserver(knownGrammar),
+		marumorisync.WithStudyLists(func(baseURL, apiKey string) (marumorisync.StudyListUpstream, error) {
+			return marumori.New(baseURL, apiKey)
+		}),
 	)
 	// Mastery and the Focus Set (issue #7): read-only over the knowledge state
 	// and the signals; scoring weights and rotation knobs come from config.
@@ -136,6 +140,11 @@ func run(args []string) error {
 		story.NewMasteryFocus(pool, focus), story.NewPostgresStore(pool)), storySvc,
 		miningStore, itemListSvc, miningStore)
 
+	// Adding Target Words to a MaruMori Study List (issue #154, ADR 0018): only on request,
+	// with the Learner's stored MaruMori key; the words are found through MaruMori's
+	// public dictionary search.
+	studyListSvc := studylist.NewService(maru)
+
 	// The grammar store doubles as the JMdict-backed dictionary the example
 	// validator checks words against.
 	grammarStore := grammar.NewPostgresStore(pool)
@@ -158,7 +167,7 @@ func run(args []string) error {
 		slog.Info("story background generation enabled", "interval", cfg.StoryInterval)
 	}
 
-	apiOpts := []httpapi.Option{httpapi.WithAIProviders(ai), httpapi.WithMaruMori(maru), httpapi.WithGrammar(grammarStore, grammarGen), httpapi.WithKnownGrammar(knownGrammar), httpapi.WithFocusSet(focus), httpapi.WithPractice(practiceSvc), httpapi.WithStory(storySvc), httpapi.WithReadAloud(readAloudSvc), httpapi.WithMining(miningSvc), httpapi.WithDictionary(dictionarySvc), httpapi.WithItemLists(itemListSvc), httpapi.WithMaxBodyBytes(cfg.MaxBodyBytes)}
+	apiOpts := []httpapi.Option{httpapi.WithAIProviders(ai), httpapi.WithMaruMori(maru), httpapi.WithGrammar(grammarStore, grammarGen), httpapi.WithKnownGrammar(knownGrammar), httpapi.WithFocusSet(focus), httpapi.WithPractice(practiceSvc), httpapi.WithStory(storySvc), httpapi.WithReadAloud(readAloudSvc), httpapi.WithMining(miningSvc), httpapi.WithStudyLists(studyListSvc), httpapi.WithDictionary(dictionarySvc), httpapi.WithItemLists(itemListSvc), httpapi.WithMaxBodyBytes(cfg.MaxBodyBytes)}
 	// The MaruMori Companion (issue #153): the built userscript, served with this server's address
 	// written in. The server image sets COMPANION_SCRIPT; without it the route answers 404.
 	if cfg.CompanionScript != "" {
