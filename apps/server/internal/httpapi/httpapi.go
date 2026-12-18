@@ -15,6 +15,7 @@ import (
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/api"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/auth"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/buildinfo"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/companion"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/dictionary"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/grammar"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/itemlist"
@@ -39,8 +40,9 @@ const pingTimeout = 2 * time.Second
 // listed here (and opts out with `security: []` in api/openapi.yaml; a test keeps the
 // two in agreement). Keys are Go ServeMux patterns, "METHOD /path".
 var publicRoutes = map[string]bool{
-	"GET /health":      true,
-	"POST /auth/login": true,
+	"GET /health":            true,
+	"POST /auth/login":       true,
+	"GET /companion.user.js": true,
 }
 
 // deviceRoutes are the only routes a Device Token (ADR 0021) can reach, each with the scope
@@ -81,6 +83,8 @@ type server struct {
 	mining       *mining.Service
 	dictionary   *dictionary.Service
 	itemLists    *itemlist.Service
+	companion    *companion.Script
+	trustProxy   bool
 	maxBody      int64
 }
 
@@ -134,7 +138,7 @@ func New(db Pinger, authn *auth.Service, opts ...Option) http.Handler {
 			writeError(w, http.StatusBadRequest, "bad_request", "Malformed request")
 		},
 	})
-	return s.limitBody(inner)
+	return s.limitBody(s.withRequestOrigin(inner))
 }
 
 // limitBody caps every request body, public routes included, before anything decodes it.

@@ -245,10 +245,13 @@ export { MAX_TARGET_WORDS, canPick, isPicked, sameTarget, targetFor, togglePick,
 // Connected devices (issue #151, ADR 0021): the Device Token list, the one-time
 // secret of a token just made, and the words for what a token can do.
 export {
+  COMPANION_SCOPES,
+  COMPANION_SCRIPT_PATH,
   DEVICE_NAME_MAX_LENGTH,
   SCANNER_SCOPES,
   deviceAbilityKeys,
   deviceDate,
+  isCompanionToken,
   isValidDeviceName,
 } from "./devices/deviceTokens.ts";
 export { useDeviceTokens } from "./devices/useDeviceTokens.ts";

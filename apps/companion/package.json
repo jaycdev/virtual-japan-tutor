@@ -1,0 +1,24 @@
+{
+  "name": "@vjt/companion",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The MaruMori Companion: a userscript for Tampermonkey. The build is one self-contained file, which the server serves at /companion.user.js with its own address written in.",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vjt/api-client": "workspace:*",
+    "@vjt/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "jsdom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "^8.3.5",
+    "vitest": "catalog:"
+  }
+}

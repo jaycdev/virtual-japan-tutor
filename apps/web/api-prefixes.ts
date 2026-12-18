@@ -21,4 +21,6 @@ export const API_PREFIXES = [
   "dictionary",
   "device-tokens",
   "mining",
+  // The MaruMori Companion's userscript, so the install link works in development too.
+  "companion.user.js",
 ];

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { deviceAbilityKeys, deviceDate, isValidDeviceName, SCANNER_SCOPES } from "./deviceTokens.ts";
+import {
+  COMPANION_SCOPES,
+  deviceAbilityKeys,
+  deviceDate,
+  isCompanionToken,
+  isValidDeviceName,
+  SCANNER_SCOPES,
+} from "./deviceTokens.ts";
 
 describe("deviceAbilityKeys", () => {
   it("names each scope in plain words, in the token's own order", () => {
@@ -15,6 +22,19 @@ describe("deviceAbilityKeys", () => {
 describe("the Scanner's token", () => {
   it("asks for mining:write and mining:read, and nothing that deletes", () => {
     expect([...SCANNER_SCOPES].sort()).toEqual(["mining:read", "mining:write"]);
+  });
+});
+
+describe("the Companion's token", () => {
+  it("asks for mining:read and mining:delete, and nothing that writes", () => {
+    expect([...COMPANION_SCOPES].sort()).toEqual(["mining:delete", "mining:read"]);
+  });
+
+  it("is told from a Scanner's by being able to delete without writing", () => {
+    expect(isCompanionToken(COMPANION_SCOPES)).toBe(true);
+    expect(isCompanionToken(SCANNER_SCOPES)).toBe(false);
+    expect(isCompanionToken(["mining:read"])).toBe(false);
+    expect(isCompanionToken(["mining:write", "mining:read", "mining:delete"])).toBe(false);
   });
 });
 

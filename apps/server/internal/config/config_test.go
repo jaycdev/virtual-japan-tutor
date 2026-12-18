@@ -65,6 +65,26 @@ func TestLoadWebDir(t *testing.T) {
 	}
 }
 
+func TestLoadCompanionSettings(t *testing.T) {
+	cfg, err := config.Load(env(map[string]string{"DATABASE_URL": "postgres://x"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CompanionScript != "" || cfg.TrustProxyHeaders {
+		t.Fatalf("defaults = %q, %v; want no script and no trust in forwarded headers", cfg.CompanionScript, cfg.TrustProxyHeaders)
+	}
+	cfg, err = config.Load(env(map[string]string{"DATABASE_URL": "postgres://x", "COMPANION_SCRIPT": "/srv/companion.user.js", "TRUST_PROXY_HEADERS": "true"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CompanionScript != "/srv/companion.user.js" || !cfg.TrustProxyHeaders {
+		t.Fatalf("got %q, %v", cfg.CompanionScript, cfg.TrustProxyHeaders)
+	}
+	if _, err := config.Load(env(map[string]string{"DATABASE_URL": "postgres://x", "TRUST_PROXY_HEADERS": "maybe"})); err == nil || !strings.Contains(err.Error(), "TRUST_PROXY_HEADERS") {
+		t.Fatalf("err = %v, want one naming TRUST_PROXY_HEADERS", err)
+	}
+}
+
 func TestLoadHTTPTimeoutDefaults(t *testing.T) {
 	cfg, err := config.Load(env(map[string]string{"DATABASE_URL": "postgres://x"}))
 	if err != nil {

@@ -12,6 +12,17 @@ import type { RubyText } from "../i18n/ruby.ts";
 /** What "Add Scanner" asks for: it reads text and saves Mined Sentences, and reads them back. */
 export const SCANNER_SCOPES: readonly DeviceTokenScope[] = ["mining:write", "mining:read"];
 
+/** What "Install Companion" asks for: it reads Mined Sentences on MaruMori's pages and deletes one when asked. */
+export const COMPANION_SCOPES: readonly DeviceTokenScope[] = ["mining:read", "mining:delete"];
+
+/** Where the server serves the MaruMori Companion's userscript, on its own origin. */
+export const COMPANION_SCRIPT_PATH = "/companion.user.js";
+
+/** Whether a token is a Companion's (it can delete) rather than a Scanner's: the two kinds never share scopes. */
+export function isCompanionToken(scopes: readonly string[]): boolean {
+  return scopes.includes("mining:delete") && !scopes.includes("mining:write");
+}
+
 /** The server's limit on a device's name. */
 export const DEVICE_NAME_MAX_LENGTH = 60;
 

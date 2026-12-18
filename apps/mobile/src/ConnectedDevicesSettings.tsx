@@ -23,7 +23,7 @@ import { InlineError, Skeleton, SkeletonBar } from "./state/states.tsx";
 
 /**
  * Connected devices (issue #151, ADR 0021), on the #50 hub: the Device Tokens
- * that let the Scanner (and, later, the MaruMori Companion) into the account.
+ * that let the Scanner and the MaruMori Companion into the account (Android only adds a Scanner).
  * Same rules as web: the list says what each device can do and when it was last
  * used, "Add Scanner" makes a token and shows its secret once, and Revoke cuts
  * a device off at once after a confirmation. The secret lives in
@@ -125,8 +125,8 @@ export function ConnectedDevicesSettings({ client }: { client: ApiClient }) {
       )}
 
       <T k="devices.addHeading" className="text-small font-semibold uppercase text-muted-foreground" />
-      {/* One block per kind of device. "Install Companion" (issue #153) adds a
-          second one beside this: it calls devices.create with its own scopes. */}
+      {/* Only the Scanner is added here. The MaruMori Companion needs Tampermonkey, which Android
+          does not run, so "Install Companion" is on the web app; its tokens still show in the list. */}
       <T k="devices.scannerNote" className="text-small text-muted-foreground" />
       <Field
         label={<T k="devices.nameLabel" className="text-small text-muted-foreground" />}

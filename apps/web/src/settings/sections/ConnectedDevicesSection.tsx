@@ -1,14 +1,16 @@
 // Connected devices (issue #151, ADR 0021): the Device Tokens that let the
-// Scanner (and, later, the MaruMori Companion) into the account. The list shows
-// what each can do and when it was last used, "Add Scanner" makes a token and
-// shows its secret once, and Revoke cuts a device off at once. The secret lives
+// Scanner and the MaruMori Companion into the account. The list shows what each
+// can do and when it was last used, "Add Scanner" and "Install Companion" make a
+// token and show its secret once, and Revoke cuts a device off at once. The secret lives
 // in useDeviceTokens' state only: dismissing it, revoking its token or leaving
 // the page drops it, and nothing here writes it to storage.
 import type { DeviceToken } from "@vjt/api-client";
 import {
+  COMPANION_SCRIPT_PATH,
   DEVICE_NAME_MAX_LENGTH,
   deviceAbilityKeys,
   deviceDate,
+  isCompanionToken,
   isValidDeviceName,
   useDeviceTokens,
   useT,
@@ -29,6 +31,7 @@ export function ConnectedDevicesSection() {
   const { tp, language } = useT();
   const devices = useDeviceTokens(client);
   const [name, setName] = useState<string | null>(null);
+  const [companionName, setCompanionName] = useState<string | null>(null);
   const [save, setSave] = useState<SaveState>({ kind: "idle" });
   const [confirmingRevoke, setConfirmingRevoke] = useState<string | null>(null);
 
@@ -43,6 +46,7 @@ export function ConnectedDevicesSection() {
   const busy = save.kind === "saving";
   // The name starts as the translated default and is the Learner's once they type.
   const scannerName = name ?? tp("devices.defaultScannerName");
+  const companionDeviceName = companionName ?? tp("devices.defaultCompanionName");
 
   const addScanner = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -51,6 +55,15 @@ export function ConnectedDevicesSection() {
     const res = await devices.addScanner(scannerName);
     setSave(res.ok ? { kind: "idle" } : { kind: "error", message: res.message });
     if (res.ok) setName(null);
+  };
+
+  const installCompanion = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy || !isValidDeviceName(companionDeviceName)) return;
+    setSave({ kind: "saving" });
+    const res = await devices.addCompanion(companionDeviceName);
+    setSave(res.ok ? { kind: "idle" } : { kind: "error", message: res.message });
+    if (res.ok) setCompanionName(null);
   };
 
   const revoke = async (token: DeviceToken) => {
@@ -74,7 +87,7 @@ export function ConnectedDevicesSection() {
         </Subheading>
         {tokens.length === 0 ? (
           <p className="text-body text-muted-foreground">
-            <T k="devices.empty" />
+            <T k="devices.emptyWeb" />
           </p>
         ) : (
           <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
@@ -136,8 +149,7 @@ export function ConnectedDevicesSection() {
         <Subheading>
           <T k="devices.addHeading" />
         </Subheading>
-        {/* One form per kind of device. "Install Companion" (issue #153) adds a
-            second one beside this: it calls devices.create with its own scopes. */}
+        {/* One form per kind of device. */}
         <form className="flex flex-col gap-4" onSubmit={(event) => void addScanner(event)} noValidate>
           <Note>
             <T k="devices.scannerNote" />
@@ -158,6 +170,26 @@ export function ConnectedDevicesSection() {
             </Button>
           </div>
         </form>
+        <form className="flex flex-col gap-4" onSubmit={(event) => void installCompanion(event)} noValidate>
+          <Note>
+            <T k="devices.companionNote" />
+          </Note>
+          <TextField
+            id="companion-name"
+            label={<T k="devices.companionNameLabel" />}
+            hint={<T k="devices.nameHint" />}
+            autoComplete="off"
+            maxLength={DEVICE_NAME_MAX_LENGTH}
+            value={companionDeviceName}
+            disabled={busy}
+            onChange={(event) => setCompanionName(event.target.value)}
+          />
+          <div>
+            <Button type="submit" disabled={busy || !isValidDeviceName(companionDeviceName)}>
+              {busy ? <T k="devices.adding" /> : <T k="devices.installCompanion" />}
+            </Button>
+          </div>
+        </form>
       </div>
 
       <SaveStatus state={save} />
@@ -174,6 +206,7 @@ function NewToken({ created, onDone }: { created: CreatedDeviceToken; onDone: ()
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   // The panel appears where the Learner's click was not: bring them to it.
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const forCompanion = isCompanionToken(created.deviceToken.scopes);
   useEffect(() => headingRef.current?.focus(), []);
 
   const copyToken = async () => {
@@ -194,7 +227,7 @@ function NewToken({ created, onDone }: { created: CreatedDeviceToken; onDone: ()
         <T k="devices.tokenOnce" />
       </p>
       <Note>
-        <T k="devices.tokenWhere" />
+        <T k={forCompanion ? "devices.tokenWhereCompanion" : "devices.tokenWhere"} />
       </Note>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="new-token">
@@ -228,6 +261,20 @@ function NewToken({ created, onDone }: { created: CreatedDeviceToken; onDone: ()
           </p>
         ) : null}
       </div>
+      {forCompanion ? (
+        <div className="flex flex-col gap-1">
+          {/* The server this page came from serves the script, with its own address written in. */}
+          <a
+            href={`${window.location.origin}${COMPANION_SCRIPT_PATH}`}
+            className="text-body font-medium text-primary underline underline-offset-4"
+          >
+            <T k="devices.companionInstallLink" />
+          </a>
+          <p className="text-small text-muted-foreground">
+            <T k="devices.companionInstallNote" />
+          </p>
+        </div>
+      ) : null}
     </section>
   );
 }

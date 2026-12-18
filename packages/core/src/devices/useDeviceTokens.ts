@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useInterfaceLanguage } from "../i18n/context.ts";
 import { apiFailure, renderFailure, UNREACHABLE_FAILURE, type Failure } from "../i18n/failure.ts";
 import type { ActionResult } from "../useAiSettings.ts";
-import { SCANNER_SCOPES } from "./deviceTokens.ts";
+import { COMPANION_SCOPES, SCANNER_SCOPES } from "./deviceTokens.ts";
 
 export type DeviceTokensState =
   | { status: "loading" }
@@ -39,6 +39,8 @@ export interface DeviceTokens {
   create(name: string, scopes: readonly DeviceTokenScope[]): Promise<ActionResult>;
   /** The Scanner's token: `create` with the scopes the Scanner needs. */
   addScanner(name: string): Promise<ActionResult>;
+  /** The MaruMori Companion's token: `create` with the scopes the Companion needs. */
+  addCompanion(name: string): Promise<ActionResult>;
   /** Deletes the token; the device using it is refused from its next request. */
   revoke(id: string): Promise<ActionResult>;
   /** Forgets the secret. After this the token cannot be shown again. */
@@ -104,6 +106,7 @@ export function useDeviceTokens(client: ApiClient): DeviceTokens {
   );
 
   const addScanner = useCallback((name: string) => create(name, SCANNER_SCOPES), [create]);
+  const addCompanion = useCallback((name: string) => create(name, COMPANION_SCOPES), [create]);
 
   const revoke = useCallback(
     async (id: string): Promise<ActionResult> => {
@@ -128,5 +131,5 @@ export function useDeviceTokens(client: ApiClient): DeviceTokens {
     return { status: "error", message: renderFailure(language, held.failure) };
   }, [held, language]);
 
-  return { state, created, reload, create, addScanner, revoke, dismissCreated };
+  return { state, created, reload, create, addScanner, addCompanion, revoke, dismissCreated };
 }

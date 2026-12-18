@@ -156,6 +156,28 @@ only the clip you chose is sent.
 
 To build it from source instead, see [Building the Scanner](#building-the-scanner).
 
+### MaruMori Companion (browser)
+
+The **MaruMori Companion** is a userscript for [Tampermonkey](https://www.tampermonkey.net/) (Chrome, Edge, Firefox)
+that shows your Mined Sentences on MaruMori's own pages for a word. Your server serves it, with its own address
+already written in, so you never type a URL.
+
+1. Install the Tampermonkey extension in your browser.
+2. In the web app, open **Settings > Connected devices** and choose **Install Companion**. Copy the token it shows
+   (shown once; you can revoke it from the same list), then follow the **Install the Companion script** link and
+   confirm in Tampermonkey. The script is also at `/companion.user.js` on your server.
+3. On a MaruMori page, open Tampermonkey's menu and choose **Set Device Token**, and paste the token. It is kept by
+   Tampermonkey for this script, in this browser only. Its token can only read and delete Mined Sentences
+   ([ADR-0021](docs/adr/0021-connected-devices-use-scoped-device-tokens.md)).
+
+The script updates itself when you update the server. It calls only your server, from the browser, through
+Tampermonkey, so the server needs no extra CORS settings.
+
+**Behind a reverse proxy.** The address written into the script is the one your browser used to fetch it. When a
+proxy terminates HTTPS in front of the server, set `TRUST_PROXY_HEADERS=true` in `.env` (and make sure the proxy
+sets `X-Forwarded-Proto` and `X-Forwarded-Host`), or the script is written with the server's internal `http://`
+address. Leave it `false` otherwise: anyone can send those headers.
+
 ### Keeping it safe and up to date
 
 - The server speaks plain HTTP. Put it behind a reverse proxy with HTTPS before exposing it beyond your LAN.
@@ -176,6 +198,7 @@ To build it from source instead, see [Building the Scanner](#building-the-scanne
 | `apps/web`            | Vite + React SPA (React Router, Tailwind 4, shadcn/ui)                  |
 | `apps/mobile`         | Expo + TypeScript (phone-only Android app)                              |
 | `apps/scanner`        | Tauri 2 + React + Rust (the Windows Scanner)                            |
+| `apps/companion`      | The MaruMori Companion: one userscript file (Vite library build)        |
 | `packages/api-client` | `@vjt/api-client`: TS types + client generated from the spec            |
 | `packages/core`       | `@vjt/core`: UI-agnostic hooks/state shared by the web and mobile apps  |
 | `packages/design`     | `@vjt/design`: design tokens, generated into web and native CSS         |
@@ -399,6 +422,12 @@ Web: `pnpm --filter @vjt/web dev` runs the Vite dev server on `http://localhost:
 `VJT_API_ORIGIN` (default `http://localhost:8080`), so log in against the `go run` server above. `pnpm --filter @vjt/web build`
 produces `apps/web/dist`, which the server image bakes and serves at `/` (`WEB_DIR`); `internal/webui` keeps deep links
 working the same way. The phone app (`apps/mobile`) has no web build.
+
+Companion: `pnpm --filter @vjt/companion build` produces `apps/companion/dist/companion.user.js`, a template that keeps
+`@@VJT_SERVER_ORIGIN@@`, `@@VJT_SERVER_HOST@@` and `@@VJT_VERSION@@` where the server writes its own address and
+version (`internal/companion`). The image bakes it and serves it at `/companion.user.js` (`COMPANION_SCRIPT`). To try it
+locally, set `COMPANION_SCRIPT` to that file and open `http://localhost:8080/companion.user.js` in a browser with
+Tampermonkey. The Vite dev server proxies the route too.
 
 Android: `pnpm --filter @vjt/mobile android` (set `EXPO_PUBLIC_API_URL`; defaults to `http://10.0.2.2:8080`, the
 host as seen from the Android emulator). `pnpm --filter @vjt/mobile start` runs Metro for an already-installed app.

@@ -1,6 +1,6 @@
 // Connected devices (issue 151): the Device Tokens listed in plain words, "Add
-// Scanner" showing its secret once, copying it, revoking with a confirmation, and
-// the failures the server can answer with.
+// Scanner" and "Install Companion" showing their secret once, copying it, revoking
+// with a confirmation, and the failures the server can answer with.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -54,9 +54,11 @@ describe("Settings › Connected devices", () => {
     expect(companion.textContent).toContain("Last used: never");
   });
 
-  it("says so when there are no devices, and offers to add a Scanner", async () => {
+  it("says so when there are no devices, and offers to add a Scanner or install the Companion", async () => {
     renderDevices();
-    expect(await screen.findByText("No devices are connected yet. Add a Scanner below.")).toBeTruthy();
+    expect(await screen.findByText("No devices are connected yet. Add a Scanner or install the Companion below.")).toBeTruthy();
+    expect((screen.getByLabelText("Companion name") as HTMLInputElement).value).toBe("MaruMori Companion");
+    expect(screen.getByRole("button", { name: "Install Companion" })).toBeTruthy();
     expect((screen.getByLabelText("Device name") as HTMLInputElement).value).toBe("Scanner");
     expect(screen.getByRole("button", { name: "Add Scanner" })).toBeTruthy();
   });
@@ -84,6 +86,53 @@ describe("Settings › Connected devices", () => {
     expect(screen.queryByLabelText("Token")).toBeNull();
     expect(document.body.textContent).not.toContain("secret-dev-1");
     expect(screen.getByText("Living room", { selector: "span" })).toBeTruthy();
+  });
+
+  it("installs the Companion: a token that can read and delete, shown once, with how to paste it and where to install the script", async () => {
+    const state = renderDevices();
+    await screen.findByRole("button", { name: "Install Companion" });
+    fireEvent.click(screen.getByRole("button", { name: "Install Companion" }));
+
+    await waitFor(() => {
+      const post = state.writes.find((w) => w.method === "POST" && w.path === "/device-tokens");
+      expect(post?.body).toEqual({ name: "MaruMori Companion", scopes: ["mining:read", "mining:delete"] });
+    });
+    expect(((await screen.findByLabelText("Token")) as HTMLInputElement).value).toBe("secret-dev-1");
+    expect(screen.getByRole("heading", { name: "Token for MaruMori Companion" })).toBeTruthy();
+    // It says to paste the token into the Companion, never the Scanner.
+    expect(screen.getByText(/Paste it into the Companion/)).toBeTruthy();
+    expect(screen.queryByText("Paste it into the Scanner’s settings.")).toBeNull();
+    // The script comes from this very server, and Tampermonkey is named as the requirement.
+    const install = screen.getByRole("link", { name: "Install the Companion script" }) as HTMLAnchorElement;
+    expect(install.href).toBe(`${window.location.origin}/companion.user.js`);
+    expect(screen.getByText(/Needs the Tampermonkey browser extension/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide the token" }));
+    expect(screen.queryByLabelText("Token")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Install the Companion script" })).toBeNull();
+    expect(document.body.textContent).not.toContain("secret-dev-1");
+  });
+
+  it("names the Companion as the Learner types, and will not install one without a name", async () => {
+    const state = renderDevices();
+    await screen.findByRole("button", { name: "Install Companion" });
+    fireEvent.change(screen.getByLabelText("Companion name"), { target: { value: "Laptop Firefox" } });
+    // The Scanner's own name is its own.
+    expect((screen.getByLabelText("Device name") as HTMLInputElement).value).toBe("Scanner");
+    fireEvent.click(screen.getByRole("button", { name: "Install Companion" }));
+    expect(await screen.findByRole("heading", { name: "Token for Laptop Firefox" })).toBeTruthy();
+    expect(state.devices[0]?.name).toBe("Laptop Firefox");
+
+    fireEvent.change(screen.getByLabelText("Companion name"), { target: { value: "  " } });
+    expect((screen.getByRole("button", { name: "Install Companion" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("gives a Scanner's token no install link", async () => {
+    renderDevices();
+    await screen.findByRole("button", { name: "Add Scanner" });
+    fireEvent.click(screen.getByRole("button", { name: "Add Scanner" }));
+    await screen.findByLabelText("Token");
+    expect(screen.queryByRole("link", { name: "Install the Companion script" })).toBeNull();
   });
 
   it("does not bring the token back after leaving the section and returning", async () => {

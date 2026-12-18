@@ -129,6 +129,20 @@ describe("useDeviceTokens", () => {
     expect(second.result.current.created).toBeNull();
   });
 
+  it("adds a Companion with mining:read and mining:delete, and keeps the secret once", async () => {
+    const { client, writes } = server([]);
+    const { result } = renderHook(() => useDeviceTokens(client), { wrapper });
+    await waitFor(() => expect(result.current.state.status).toBe("ready"));
+    await act(async () => {
+      expect(await result.current.addCompanion(" MaruMori Companion ")).toEqual({ ok: true });
+    });
+    expect(writes).toEqual([
+      { method: "POST", path: "/device-tokens", body: { name: "MaruMori Companion", scopes: ["mining:read", "mining:delete"] } },
+    ]);
+    expect(result.current.created?.token).toBe("secret-token-value");
+    expect(result.current.created?.deviceToken.scopes).toEqual(["mining:read", "mining:delete"]);
+  });
+
   it("can make a token with other scopes, so a second kind of device slots in", async () => {
     const { client, writes } = server([]);
     const { result } = renderHook(() => useDeviceTokens(client), { wrapper });

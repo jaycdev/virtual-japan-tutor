@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companion.user.js": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The MaruMori Companion userscript, with this server's address written in
+         * @description The MaruMori Companion (ADR 0021) as a userscript for Tampermonkey, with the address of the server it was fetched from written into its `@connect`, `@updateURL` and `@downloadURL` lines and into the script itself, and the server's version as its `@version`. Public, because Tampermonkey fetches it directly and again on every update check; it never carries a token (the Learner pastes a Device Token into the Companion once). The address comes from the request's own scheme and Host. `X-Forwarded-Proto` and `X-Forwarded-Host` count only when the server is told to trust them (`TRUST_PROXY_HEADERS`). Revalidated on each use (`Cache-Control: no-cache`, with an `ETag`), so an update is seen as soon as the server has one. Not found when the server was started without the built script (`companion_unavailable`).
+         */
+        get: operations["getCompanionScript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -2168,6 +2188,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    getCompanionScript: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The userscript */
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/javascript; charset=utf-8": string;
+                };
+            };
+            /** @description The copy the caller already has is current */
+            304: {
+                headers: {
+                    "Cache-Control": string;
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request's host is not one an address can be made from (code `invalid_host`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This server has no Companion to serve (code `companion_unavailable`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

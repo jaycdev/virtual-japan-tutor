@@ -8,7 +8,7 @@ info:
 servers:
   - url: http://localhost:8080
 # Authenticated by default: every operation requires a bearer session token unless it
-# explicitly opts out with `security: []` (only /health and /auth/login do).
+# explicitly opts out with `security: []` (only /health, /auth/login and /companion.user.js do).
 #
 # A Device Token (ADR 0021) is a second kind of bearer token. It may reach only the routes
 # that opt in with `x-device-scope: <scope>` on the operation; every other route is
@@ -36,6 +36,67 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /companion.user.js:
+    get:
+      operationId: getCompanionScript
+      security: []
+      summary: The MaruMori Companion userscript, with this server's address written in
+      description: >
+        The MaruMori Companion (ADR 0021) as a userscript for Tampermonkey, with the address of
+        the server it was fetched from written into its `@connect`, `@updateURL` and
+        `@downloadURL` lines and into the script itself, and the server's version as its
+        `@version`. Public, because Tampermonkey fetches it directly and again on every update
+        check; it never carries a token (the Learner pastes a Device Token into the Companion
+        once). The address comes from the request's own scheme and Host. `X-Forwarded-Proto` and
+        `X-Forwarded-Host` count only when the server is told to trust them
+        (`TRUST_PROXY_HEADERS`). Revalidated on each use (`Cache-Control: no-cache`, with an
+        `ETag`), so an update is seen as soon as the server has one. Not found when the server
+        was started without the built script (`companion_unavailable`).
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The userscript
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            text/javascript; charset=utf-8:
+              schema:
+                type: string
+        "304":
+          description: The copy the caller already has is current
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+            ETag:
+              required: true
+              schema:
+                type: string
+        "400":
+          description: The request's host is not one an address can be made from (code `invalid_host`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: This server has no Companion to serve (code `companion_unavailable`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /auth/login:
     post:
       operationId: login

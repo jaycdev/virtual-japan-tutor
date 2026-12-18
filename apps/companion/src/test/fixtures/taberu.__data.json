@@ -1,0 +1,91 @@
+{
+  "type": "data",
+  "nodes": [
+    {
+      "type": "data",
+      "data": [
+        {
+          "user": -1,
+          "locked": 1,
+          "notLoggedIn": 2
+        },
+        true,
+        true
+      ],
+      "uses": {
+        "url": 1
+      }
+    },
+    null,
+    null,
+    {
+      "type": "data",
+      "data": [
+        {
+          "vocabulary": 1
+        },
+        {
+          "_key": 2,
+          "_id": 3,
+          "id": 4,
+          "allKanji": 5,
+          "allKana": 8,
+          "forms": 10,
+          "currentForm": 23
+        },
+        "37438",
+        "Vocabulary/37438",
+        "1358280",
+        [
+          6,
+          7
+        ],
+        "食べる",
+        "喰べる",
+        [
+          9
+        ],
+        "たべる",
+        [
+          11,
+          15,
+          19
+        ],
+        {
+          "_key": 12,
+          "_id": 13,
+          "form": 9,
+          "main": 14
+        },
+        "43114843",
+        "VocabularyForms/43114843",
+        false,
+        {
+          "_key": 16,
+          "_id": 17,
+          "form": 7,
+          "main": 18
+        },
+        "31337134",
+        "VocabularyForms/31337134",
+        false,
+        {
+          "_key": 20,
+          "_id": 21,
+          "form": 6,
+          "main": 22
+        },
+        "31337133",
+        "VocabularyForms/31337133",
+        true,
+        {
+          "_key": 20,
+          "_id": 21,
+          "form": 6,
+          "main": 24
+        },
+        true
+      ]
+    }
+  ]
+}

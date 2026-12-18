@@ -20,6 +20,8 @@ import (
 
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/aiprovider"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/auth"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/buildinfo"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/companion"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/config"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/db"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/dictionary"
@@ -156,7 +158,20 @@ func run(args []string) error {
 		slog.Info("story background generation enabled", "interval", cfg.StoryInterval)
 	}
 
-	api := httpapi.New(pool, svc, httpapi.WithAIProviders(ai), httpapi.WithMaruMori(maru), httpapi.WithGrammar(grammarStore, grammarGen), httpapi.WithKnownGrammar(knownGrammar), httpapi.WithFocusSet(focus), httpapi.WithPractice(practiceSvc), httpapi.WithStory(storySvc), httpapi.WithReadAloud(readAloudSvc), httpapi.WithMining(miningSvc), httpapi.WithDictionary(dictionarySvc), httpapi.WithItemLists(itemListSvc), httpapi.WithMaxBodyBytes(cfg.MaxBodyBytes))
+	apiOpts := []httpapi.Option{httpapi.WithAIProviders(ai), httpapi.WithMaruMori(maru), httpapi.WithGrammar(grammarStore, grammarGen), httpapi.WithKnownGrammar(knownGrammar), httpapi.WithFocusSet(focus), httpapi.WithPractice(practiceSvc), httpapi.WithStory(storySvc), httpapi.WithReadAloud(readAloudSvc), httpapi.WithMining(miningSvc), httpapi.WithDictionary(dictionarySvc), httpapi.WithItemLists(itemListSvc), httpapi.WithMaxBodyBytes(cfg.MaxBodyBytes)}
+	// The MaruMori Companion (issue #153): the built userscript, served with this server's address
+	// written in. The server image sets COMPANION_SCRIPT; without it the route answers 404.
+	if cfg.CompanionScript != "" {
+		script, err := companion.Load(cfg.CompanionScript, buildinfo.Version)
+		if err != nil {
+			return err
+		}
+		apiOpts = append(apiOpts, httpapi.WithCompanion(script, cfg.TrustProxyHeaders))
+		slog.Info("serving the MaruMori Companion", "script", cfg.CompanionScript, "trust_proxy_headers", cfg.TrustProxyHeaders)
+	} else {
+		slog.Info("COMPANION_SCRIPT not set: /companion.user.js is not served")
+	}
+	api := httpapi.New(pool, svc, apiOpts...)
 	handler := api
 	if cfg.WebDir != "" {
 		if handler, err = webui.Handler(cfg.WebDir, api); err != nil {

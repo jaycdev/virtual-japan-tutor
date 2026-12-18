@@ -1636,6 +1636,11 @@ export const strings = {
     en: "No devices are connected yet. Add a Scanner below.",
     ja: "接続済《せつぞくず》みのデバイスはまだありません。下《した》でスキャナーを追加《ついか》してください。",
   },
+  // The web app's version of the line above: only it can install the Companion.
+  "devices.emptyWeb": {
+    en: "No devices are connected yet. Add a Scanner or install the Companion below.",
+    ja: "接続済《せつぞくず》みのデバイスはまだありません。下《した》でスキャナーを追加《ついか》するか、コンパニオンをインストールしてください。",
+  },
   "devices.canDo": { en: "Can:", ja: "できること：" },
   "devices.scopeRead": { en: "see Mined Sentences", ja: "採集《さいしゅう》した文《ぶん》を見《み》る" },
   "devices.scopeWrite": {
@@ -1685,6 +1690,50 @@ export const strings = {
     ja: "コピーできませんでした。トークンを選択《せんたく》して手《て》でコピーしてください。",
   },
   "devices.tokenHide": { en: "Hide the token", ja: "トークンを隠《かく》す" },
+  "devices.companionNote": {
+    en: "The MaruMori Companion shows a word’s Mined Sentences on MaruMori’s own pages. It runs in your browser and needs the Tampermonkey extension.",
+    ja: "MaruMoriコンパニオンは、MaruMoriのページに単語《たんご》の採集《さいしゅう》した文《ぶん》を表示《ひょうじ》します。ブラウザーで動《うご》き、拡張機能《かくちょうきのう》のTampermonkeyが必要《ひつよう》です。",
+  },
+  "devices.companionNameLabel": { en: "Companion name", ja: "コンパニオンの名前《なまえ》" },
+  "devices.defaultCompanionName": { en: "MaruMori Companion", ja: "MaruMoriコンパニオン" },
+  "devices.installCompanion": { en: "Install Companion", ja: "コンパニオンをインストール" },
+  "devices.tokenWhereCompanion": {
+    en: "Paste it into the Companion: install the script below, then open Tampermonkey’s menu on a MaruMori page and choose “Set Device Token”.",
+    ja: "コンパニオンに貼《は》り付《つ》けてください。下《した》のスクリプトをインストールし、MaruMoriのページでTampermonkeyのメニューから「デバイストークンを設定《せってい》」を選《えら》びます。",
+  },
+  "devices.companionInstallLink": { en: "Install the Companion script", ja: "コンパニオンのスクリプトをインストール" },
+  "devices.companionInstallNote": {
+    en: "Needs the Tampermonkey browser extension, which asks you to confirm the install.",
+    ja: "ブラウザー拡張機能《かくちょうきのう》のTampermonkeyが必要《ひつよう》です。インストールの確認《かくにん》が表示《ひょうじ》されます。",
+  },
+  // — The MaruMori Companion (issue #153, ADR 0021) —
+  // The Companion runs on MaruMori's own pages and reads this table through @vjt/core.
+  "companion.menuSetToken": { en: "Set Device Token", ja: "デバイストークンを設定《せってい》" },
+  "companion.tokenPrompt": {
+    en: "Paste the Device Token you made in Settings > Connected devices.",
+    ja: "設定《せってい》の「接続済《せつぞくず》みデバイス」で作《つく》ったデバイストークンを貼《は》り付《つ》けてください。",
+  },
+  "companion.minedCount": { en: "Mined Sentences: {count}", ja: "採集《さいしゅう》した文《ぶん》：{count}" },
+  "companion.needsToken": {
+    en: "Companion: add your Device Token",
+    ja: "コンパニオン：デバイストークンを追加《ついか》してください",
+  },
+  "companion.tokenRefused": {
+    en: "Companion: your server refused the token. Set a new one.",
+    ja: "コンパニオン：サーバーがトークンを受《う》け付《つ》けませんでした。新《あたら》しいトークンを設定《せってい》してください。",
+  },
+  "companion.unreachable": {
+    en: "Companion: cannot reach your server",
+    ja: "コンパニオン：サーバーに接続《せつぞく》できません",
+  },
+  "companion.failed": {
+    en: "Companion: could not load Mined Sentences",
+    ja: "コンパニオン：採集《さいしゅう》した文《ぶん》を読《よ》み込《こ》めませんでした",
+  },
+  "companion.notFromServer": {
+    en: "Companion: install this script from your server’s Connected devices page",
+    ja: "コンパニオン：このスクリプトは、サーバーの「接続済《せつぞくず》みデバイス」のページからインストールしてください",
+  },
   // — The Windows Scanner (issue #152, ADR 0020) —
   // The Scanner has its own Interface Language choice and reads this table like the apps do.
   "scanner.settingsTitle": { en: "Scanner settings", ja: "スキャナーの設定《せってい》" },
