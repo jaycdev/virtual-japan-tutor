@@ -12,11 +12,23 @@ export interface ReviewPageOptions {
   answered?: boolean | "correct" | "incorrect";
   /** Leave off the plain class names that only describe the layout (the item text's own stays), as a redeploy might. */
   plainClasses?: boolean;
+  /**
+   * What the answered page's info area shows besides its tabs (none by default): the "Primary"
+   * tab's two columns, the right one starting with the "Meaning Story" section ("meaning"), or
+   * another tab's content, with no such heading ("other").
+   */
+  infoArea?: "meaning" | "other";
 }
+
+const story = (title: string) => `
+  <div class="story-edit-wrapper svelte-dabc">
+    <div class="story-title-wrapper svelte-eabc"><div class="title"><h4>${title}</h4></div><button class="button">EDIT</button></div>
+    <p>Placeholder story.</p>
+  </div>`;
 
 /** The review page's question block, answer row and info area. */
 export function reviewPageHtml(options: ReviewPageOptions = {}): string {
-  const { type = "Vocabulary", text = "食べる", asked = "Meaning", answered = false, plainClasses = true } = options;
+  const { type = "Vocabulary", text = "食べる", asked = "Meaning", answered = false, plainClasses = true, infoArea } = options;
   const state = answered === true ? "correct" : answered === false ? "" : answered;
   const c = (names: string) => (plainClasses ? names : "");
   const wrapperClasses = `${asked.toLowerCase()} ${type.toLowerCase()} input-wrapper ${state}`.trim();
@@ -46,6 +58,16 @@ export function reviewPageHtml(options: ReviewPageOptions = {}): string {
              </div>
              <div class="${c("content_wrapper")} svelte-cabc">
                <div class="side-menu"><button>Primary</button><button>Used In</button><button>Composition</button><button>Sentences</button><button>Extra Info</button></div>
+               ${
+                 infoArea === "meaning"
+                   ? `<div class="content-wrapper svelte-fabc"><div class="full_wrap svelte-gabc">
+                        <div class="left_big svelte-habc"><h4>Meaning</h4><h4>Reading</h4></div>
+                        <div class="right_big svelte-iabc">${story("Meaning Story")}${story("Reading Story")}</div>
+                      </div></div>`
+                   : infoArea === "other"
+                     ? `<div class="content-wrapper svelte-fabc"><div class="full_wrap svelte-gabc"><div class="right_big svelte-iabc"><h4>Related Items</h4><div></div></div></div></div>`
+                     : ""
+               }
              </div>`
           : ""
       }

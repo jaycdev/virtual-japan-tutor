@@ -29,6 +29,7 @@ export const BASE_STYLE = `
     --vjt-purple-soft: var(--purple-transparent, color-mix(in srgb, purple 14%, transparent));
     --vjt-white: var(--always-white, white);
     --vjt-skeleton: var(--light-gray, color-mix(in srgb, CanvasText 12%, transparent));
+    --vjt-button: var(--lighter-gray, color-mix(in srgb, CanvasText 8%, Canvas));
     --vjt-xs: var(--text-xs, 0.75rem);
     --vjt-sm: var(--text-sm, 0.875rem);
     --vjt-base: var(--text-base, 1rem);

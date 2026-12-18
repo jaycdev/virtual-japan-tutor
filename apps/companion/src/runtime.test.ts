@@ -460,6 +460,49 @@ describe("a review page", () => {
     expect(host()?.nextElementSibling?.classList.contains("content_wrapper")).toBe(true);
   });
 
+  it("moves the panel between the info area and the Redo / Next row as Meaning Story comes and goes, without moving it needlessly", async () => {
+    question({ answered: "correct" });
+    const gm = fakeGm({ deviceToken: TOKEN });
+    gm.answer(threeAnswer());
+    ({ stop } = start(gm));
+    await settle();
+    expect(host()?.previousElementSibling?.classList.contains("btns")).toBe(true);
+    expect(host()?.dataset.layout).toBe("compact");
+
+    // The info area renders: the panel goes to the top of its right column.
+    const withInfo = new DOMParser().parseFromString(
+      reviewPageHtml({ text: "熱気", answered: "correct", infoArea: "meaning" }),
+      "text/html",
+    );
+    const info = withInfo.querySelector(".content-wrapper") as Element;
+    (document.querySelector(".content_wrapper") as HTMLElement).append(document.importNode(info, true));
+    await settle();
+    const panelHost = host();
+    expect(panelHost?.parentElement?.classList.contains("right_big")).toBe(true);
+    expect(panelHost?.nextElementSibling?.classList.contains("story-edit-wrapper")).toBe(true);
+    expect(panelHost?.dataset.layout).toBe("column");
+
+    // Further redraws of the page leave it where it is.
+    let moves = 0;
+    const watcher = new MutationObserver((records) => {
+      if (records.some((record) => [...record.addedNodes, ...record.removedNodes].includes(panelHost as Node))) moves++;
+    });
+    watcher.observe(document.body, { childList: true, subtree: true });
+    document.body.append(document.createElement("div"));
+    await settle();
+    watcher.disconnect();
+    expect(moves).toBe(0);
+    expect(host()).toBe(panelHost);
+
+    // The Learner switches to another info tab: no Meaning Story, so back under Redo / Next.
+    document.querySelector(".content-wrapper")?.replaceChildren(
+      Object.assign(document.createElement("h4"), { textContent: "Related Items" }),
+    );
+    await settle();
+    expect(host()?.previousElementSibling?.classList.contains("btns")).toBe(true);
+    expect(host()?.dataset.layout).toBe("compact");
+  });
+
   it("shows it for an incorrect answer too, and again for the same word asked for its reading", async () => {
     question({ answered: "incorrect" });
     const gm = fakeGm({ deviceToken: TOKEN });
@@ -738,6 +781,18 @@ describe("the panel's layout", () => {
     await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
     await settle();
     expect(host()?.dataset.layout).toBe("full");
+  });
+
+  it("is the column layout in a review's info area, before Meaning Story", async () => {
+    goTo(REVIEW_PAGE);
+    document.body.innerHTML = reviewPageHtml({ text: "熱気", answered: "correct", infoArea: "meaning" });
+    const gm = fakeGm({ deviceToken: TOKEN });
+    gm.answer(threeAnswer());
+    ({ stop } = start(gm));
+    await settle();
+    expect(host()?.dataset.layout).toBe("column");
+    expect(host()?.nextElementSibling?.classList.contains("story-edit-wrapper")).toBe(true);
+    expect(host()?.parentElement?.classList.contains("right_big")).toBe(true);
   });
 });
 

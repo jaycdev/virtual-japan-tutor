@@ -9,11 +9,13 @@
 //     chips that say what kind of item it is and what is asked (".item_type_value":
 //     "Vocabulary" or "Kanji", then "Meaning" or "Reading");
 //   - after answering, "Redo" and "Next" buttons (a ".btns" row) appear below the question,
-//     then the info area with its tabs.
+//     then the info area with its tabs; its right column (".right_big") starts with the
+//     "Meaning Story" section (".story-edit-wrapper", an h4 heading), where the panel goes.
 //
 // Where a plain class is missing, the text of the buttons and chips stands in for it.
 
-import type { Placement } from "./placement.ts";
+import type { PanelLayout } from "../panel.ts";
+import { reviewInfoPlacement, type Placement } from "./placement.ts";
 
 /** The review page's address: /study-lists/reviews, whatever its query string. */
 export function isReviewPageUrl(href: string): boolean {
@@ -39,8 +41,13 @@ export interface ReviewQuestion {
   answered: boolean;
   /** Names the question: the same one is the same text, type and kind of question. */
   identity: string;
-  /** Where the panel goes: after the answer row once answered (or before answering if shown early). */
+  /**
+   * Where the panel goes: once answered, before "Meaning Story" in the info area, else after the
+   * answer row; before answering (if shown early), after the question block.
+   */
   placement: Placement | null;
+  /** The panel's layout at that spot: "column" in the info area's right column, else "compact". */
+  layout: PanelLayout;
 }
 
 const clean = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
@@ -92,6 +99,7 @@ export function readReviewQuestion(doc: Document): ReviewQuestion | null {
 
   const answered = input.disabled;
   const row = answered ? answerRow(block) : null;
-  const placement: Placement = row ? { how: "after", ref: row } : { how: "after", ref: block };
-  return { type, text, asked, answered, identity: `${type}|${text}|${asked}`, placement };
+  const info = answered ? reviewInfoPlacement(doc) : null;
+  const placement: Placement = info ?? (row ? { how: "after", ref: row } : { how: "after", ref: block });
+  return { type, text, asked, answered, identity: `${type}|${text}|${asked}`, placement, layout: info ? "column" : "compact" };
 }

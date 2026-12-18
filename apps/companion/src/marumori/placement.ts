@@ -33,10 +33,10 @@ const HEADING = "h1, h2, h3, h4, h5, h6";
 
 const clean = (text: string | null): string => (text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 
-/** The h3 heading with this text, if the page has one. */
-function findHeading(doc: Document, text: string): Element | null {
+/** The heading (an h3 unless `selector` says otherwise) with this text, if the page has one. */
+function findHeading(doc: Document, text: string, selector = "h3"): Element | null {
   const wanted = text.toLowerCase();
-  return [...doc.querySelectorAll("h3")].find((heading) => clean(heading.textContent) === wanted) ?? null;
+  return [...doc.querySelectorAll(selector)].find((heading) => clean(heading.textContent) === wanted) ?? null;
 }
 
 /**
@@ -65,4 +65,17 @@ export function wordPagePlacement(doc: Document): Placement {
   const definitions = findHeading(doc, "Definitions");
   if (definitions) return { how: "after", ref: sectionOf(definitions) };
   return { how: "append", ref: doc.querySelector("main, [role='main']") ?? doc.querySelector("#svelte") ?? doc.body };
+}
+
+/**
+ * The panel's place in a review's info area (shown once a question is answered): its own
+ * section just before "Meaning Story", at the top of the right column. Null when the heading
+ * is not there (another tab is selected, MaruMori renamed it, the area has not drawn yet).
+ * Its heading is an h4 there, but any level counts; the section is MaruMori's own story block
+ * (".story-edit-wrapper") when that plain class is there, else found like a word page's.
+ */
+export function reviewInfoPlacement(doc: Document): Placement | null {
+  const meaning = findHeading(doc, "Meaning Story", HEADING);
+  if (!meaning) return null;
+  return { how: "before", ref: meaning.closest(".story-edit-wrapper") ?? sectionOf(meaning) };
 }

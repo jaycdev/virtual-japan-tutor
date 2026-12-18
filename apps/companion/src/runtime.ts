@@ -17,7 +17,7 @@ import { isServedByServer } from "./config.ts";
 import { GmUnavailableError, type Gm, type MenuCommandId } from "./gm.ts";
 import { fetchWordFacts, parseWordPageUrl, type WordFacts, type WordPageUrl } from "./marumori/wordPage.ts";
 import { isPlaced, place, wordPagePlacement } from "./marumori/placement.ts";
-import { isReviewPageUrl, readReviewQuestion } from "./marumori/reviewPage.ts";
+import { isReviewPageUrl, readReviewQuestion, type ReviewQuestion } from "./marumori/reviewPage.ts";
 import { createReviewQueue, type Resolution, type ReviewQueue } from "./marumori/reviewQueue.ts";
 import { normalizeOrigin, serverOriginProblem } from "./origin.ts";
 import { createPanel, type BlobUrls, type Panel, type PanelAudio, type PanelFailure } from "./panel.ts";
@@ -95,7 +95,8 @@ export function startCompanion(env: CompanionEnvironment): () => void {
       ...(env.shadowMode ? { shadowMode: env.shadowMode } : {}),
       ...(env.isUserEvent ? { isUserEvent: env.isUserEvent } : {}),
     });
-    // A review wants the compact card under its answer; a word page, the full one.
+    // A word page wants the full card. A review starts compact, then takes the layout of the
+    // spot it is placed at (see placeOnReview).
     panel.setLayout(mode.kind === "review" ? "compact" : "full");
     return panel;
   };
@@ -236,6 +237,13 @@ export function startCompanion(env: CompanionEnvironment): () => void {
     }, REVIEW_RETRY_MS);
   };
 
+  /** Puts the panel at the question's spot, in the layout that spot wants. Nothing moves if it is already there. */
+  const placeOnReview = (question: ReviewQuestion) => {
+    const panelNow = getPanel();
+    panelNow.setLayout(question.layout);
+    if (question.placement) place(panelNow.host, question.placement);
+  };
+
   const keepOnReviewPage = async (mine: number) => {
     await settingsLoaded;
     if (mine !== visit) return;
@@ -254,7 +262,8 @@ export function startCompanion(env: CompanionEnvironment): () => void {
         // The queue is not even read: nothing could be shown from it.
         const panelNow = getPanel();
         showUnusable(panelNow);
-        place(panelNow.host, question.placement ?? { how: "append", ref: doc.body });
+        if (question.placement) placeOnReview(question);
+        else place(panelNow.host, { how: "append", ref: doc.body });
         return;
       }
       const result = await questionResolved(question.text, identity);
@@ -266,11 +275,11 @@ export function startCompanion(env: CompanionEnvironment): () => void {
       if (result.status === "none") return;
       shownEntSeq = result.entSeq;
       const again = readReviewQuestion(doc);
-      if (again?.identity === identity && again.placement) place(getPanel().host, again.placement);
+      if (again?.identity === identity && again.placement) placeOnReview(again);
       await getPanel().showWord(result.entSeq);
       return;
     }
-    if ((shownEntSeq !== null || unusable !== null) && question.placement) place(getPanel().host, question.placement);
+    if ((shownEntSeq !== null || unusable !== null) && question.placement) placeOnReview(question);
   };
 
   // — Watching the page. —

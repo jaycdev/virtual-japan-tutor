@@ -62,6 +62,30 @@ describe("a question that has been answered", () => {
   });
 });
 
+describe("where the panel goes and in which layout", () => {
+  it("is before Meaning Story in the info area once answered, as the column layout", () => {
+    const question = show({ answered: "correct", infoArea: "meaning" });
+    expect(question?.layout).toBe("column");
+    expect(question?.placement?.how).toBe("before");
+    expect(question?.placement?.ref.querySelector("h4")?.textContent).toBe("Meaning Story");
+  });
+
+  it("falls back to after the Redo / Next row, compact, when the heading is not there", () => {
+    for (const infoArea of [undefined, "other"] as const) {
+      const question = show({ answered: "correct", ...(infoArea ? { infoArea } : {}) });
+      expect(question?.layout).toBe("compact");
+      expect(question?.placement?.how).toBe("after");
+      expect(question?.placement?.ref.classList.contains("btns")).toBe(true);
+    }
+  });
+
+  it("stays after the question block, compact, before answering", () => {
+    const question = show({ infoArea: "meaning" });
+    expect(question?.layout).toBe("compact");
+    expect(question?.placement).toEqual({ how: "after", ref: document.getElementById("question") });
+  });
+});
+
 describe("what the item is", () => {
   it("is a kanji item when the chip says Kanji", () => {
     expect(show({ type: "Kanji", text: "食" })).toMatchObject({ type: "kanji", text: "食" });

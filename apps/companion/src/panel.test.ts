@@ -613,6 +613,24 @@ describe("the look", () => {
     t.panel.setLayout("full");
     expect(t.panel.host.dataset.layout).toBe("full");
   });
+
+  it("has a column layout for a review's info area: a Snapshot of 40% of the card, 220px to 320px, stacked on a narrow screen", () => {
+    const t = setup();
+    t.panel.setLayout("column");
+    expect(t.panel.host.dataset.layout).toBe("column");
+    const style = css();
+    expect(style).toContain(':host([data-layout="column"])');
+    expect(style).toContain("width: clamp(220px, 40%, 320px)");
+    // Below 560px every layout's Snapshot is the card's full width again.
+    const narrow = style.slice(style.indexOf("@media (max-width: 560px)"));
+    expect(narrow).toMatch(/data-layout="column"\]\) \.thumb[^}]*width: 100%/);
+    expect(narrow).toMatch(/data-layout="compact"\]\) \.thumb[^}]*width: 100%/);
+    // The heading matches MaruMori's review headings beside it ("Meaning Story": 20px, 500, measured live).
+    expect(style).toMatch(/data-layout="column"\]\) h3 \{[^}]*font-size: 20px[^}]*font-weight: 500/);
+    // ...and like the rest of that column it is unboxed, with EDIT-style buttons.
+    expect(style).toMatch(/data-layout="column"\]\) \.card \{[^}]*background: none/);
+    expect(style).toMatch(/data-layout="column"\]\) \.actions \.pill \{[^}]*border-radius: 10px[^}]*background: var\(--vjt-button\)/);
+  });
 });
 
 describe("the section", () => {

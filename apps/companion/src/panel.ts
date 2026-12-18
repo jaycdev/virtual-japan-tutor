@@ -24,8 +24,11 @@ import { BASE_STYLE } from "./styles.ts";
 /** The element the panel lives in, found by this id. */
 export const PANEL_ID = "vjt-companion-panel";
 
-/** "full": the Snapshot beside the sentence. "compact": narrower and stacked, to sit under a review answer. */
-export type PanelLayout = "full" | "compact";
+/**
+ * "full": the Snapshot beside the sentence (a word page). "compact": narrower, to sit under a
+ * review answer. "column": fills a column of a review's info area, with a bigger Snapshot.
+ */
+export type PanelLayout = "full" | "compact" | "column";
 
 /** What the panel plays a Voice Clip through. */
 export interface PanelAudio {
@@ -68,7 +71,7 @@ export interface Panel {
   /** Forgets the word and gives back its media; the host stays where it is. */
   clear(): void;
   setLanguage(language: InterfaceLanguage): void;
-  /** How much room the panel takes: "full" on a word page, "compact" under a review answer. */
+  /** How much room the panel takes: "full" on a word page, "column" in a review's info area, "compact" under its answer. */
   setLayout(layout: PanelLayout): void;
   /** Gives everything back and takes the host off the page. */
   destroy(): void;
@@ -79,9 +82,10 @@ export interface Panel {
 // whole window, and cropping it to a strip cuts off the dialogue box at its bottom. Only a
 // narrow screen stacks the card, and then the Snapshot keeps its full 16:9 shape.
 const COMPACT = ':host([data-layout="compact"])';
+const COLUMN = ':host([data-layout="column"])';
 const STACKED = `
   .card { flex-direction: column; align-items: stretch; gap: 16px; padding: 16px; }
-  .thumb, .thumb-skeleton { width: 100%; }
+  .thumb, .thumb-skeleton, ${COMPACT} .thumb, ${COMPACT} .thumb-skeleton, ${COLUMN} .thumb, ${COLUMN} .thumb-skeleton { width: 100%; }
   .sentence { font-size: var(--vjt-lg); }
 `;
 
@@ -89,6 +93,8 @@ const STYLE = `
   :host { display: block; margin: 32px 0; }
   /* As wide as MaruMori's answer box on a review page (700px, measured live). */
   ${COMPACT} { width: 100%; max-width: 700px; margin: 16px auto; }
+  /* In the right column of a review's info area: the column's width, and a story section's spacing below. */
+  ${COLUMN} { margin: 0 0 24px; }
   .panel { color: var(--vjt-text); font-size: var(--vjt-base); line-height: 1.5; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
   .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
@@ -140,6 +146,26 @@ const STYLE = `
   ${COMPACT} .card { gap: 16px; padding: 16px; }
   ${COMPACT} .thumb, ${COMPACT} .thumb-skeleton { width: 140px; }
   ${COMPACT} .sentence { font-size: var(--vjt-lg); }
+  /* Full-size heading and card; the Snapshot is 40% of the card, between 220px and 320px (16:9 shows whole). */
+  ${COLUMN} .thumb, ${COLUMN} .thumb-skeleton { width: clamp(220px, 40%, 320px); }
+  /* MaruMori's review headings beside it ("Meaning Story") are 20px, 500, 28px high, 10px above their content. */
+  ${COLUMN} h3 { font-size: 20px; font-weight: 500; line-height: 28px; }
+  ${COLUMN} .origin { font-size: 0.88em; }
+  /* The rest of that column is unboxed: content sits on the page, small dark EDIT-style
+     buttons (10px corners, 5px padding) beside the title, body text in the muted colour. */
+  ${COLUMN} { margin: 0 0 20px; }
+  ${COLUMN} .head { justify-content: flex-start; gap: 20px; margin-bottom: 10px; }
+  ${COLUMN} .card { padding: 10px 0 0; border-radius: 0; background: none; }
+  ${COLUMN} .pager .round, ${COLUMN} .actions .pill {
+    width: auto; height: auto; padding: 5px 8px; border-radius: 10px; color: var(--vjt-text); background: var(--vjt-button);
+    font-size: var(--vjt-base); font-weight: 400;
+  }
+  ${COLUMN} .pager .round { padding: 5px; }
+  ${COLUMN} .pager .round svg { width: 18px; height: 18px; }
+  ${COLUMN} .pager .round:hover:not(:disabled), ${COLUMN} .actions .pill:hover:not(:disabled) { color: var(--vjt-title); background: var(--vjt-button); }
+  ${COLUMN} .actions .pill.red { color: var(--vjt-red); }
+  ${COLUMN} .source.pill { padding: 0; border-radius: 0; color: var(--vjt-text); background: none; font-size: var(--vjt-base); font-weight: 400; }
+  ${COLUMN} .translation { color: var(--vjt-text); font-weight: 400; }
   @media (max-width: 560px) { ${STACKED} }
 `;
 

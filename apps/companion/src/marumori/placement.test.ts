@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { wordPageHtml } from "../test/marumoriDom.ts";
-import { isPlaced, place, wordPagePlacement } from "./placement.ts";
+import { reviewPageHtml } from "../test/marumoriDom.ts";
+import { isPlaced, place, reviewInfoPlacement, wordPagePlacement } from "./placement.ts";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -38,6 +39,53 @@ describe("the word page's placement", () => {
   it("falls back to the body of a page with nothing recognisable", () => {
     document.body.innerHTML = "<p>nothing</p>";
     expect(wordPagePlacement(document)).toEqual({ how: "append", ref: document.body });
+  });
+});
+
+describe("the review info area's placement", () => {
+  const review = (infoArea?: "meaning" | "other") => {
+    document.body.innerHTML = reviewPageHtml({ answered: true, ...(infoArea ? { infoArea } : {}) });
+  };
+
+  it("is its own section just before Meaning Story, at the top of the right column", () => {
+    review("meaning");
+    const placement = reviewInfoPlacement(document);
+    expect(placement?.how).toBe("before");
+    expect(placement?.ref.classList.contains("story-edit-wrapper")).toBe(true);
+    expect(placement?.ref.querySelector("h4")?.textContent).toBe("Meaning Story");
+    expect(placement?.ref.parentElement?.classList.contains("right_big")).toBe(true);
+    expect(placement?.ref.previousElementSibling).toBeNull();
+  });
+
+  it("finds the section without MaruMori's plain class names, by the heading's text at any level", () => {
+    document.body.innerHTML = "<div><div><h5>  meaning   STORY </h5></div><p>x</p></div><div><h5>Reading Story</h5></div>";
+    const placement = reviewInfoPlacement(document);
+    expect(placement?.how).toBe("before");
+    expect(placement?.ref.textContent).toContain("meaning");
+    expect(placement?.ref.textContent).not.toContain("Reading Story");
+  });
+
+  it("is null when the heading is not there: another tab, a rename, or no info area yet", () => {
+    review("other");
+    expect(reviewInfoPlacement(document)).toBeNull();
+    review();
+    expect(reviewInfoPlacement(document)).toBeNull();
+    document.body.innerHTML = reviewPageHtml({ answered: true, infoArea: "meaning" }).replace("Meaning Story", "Meaning Tale");
+    expect(reviewInfoPlacement(document)).toBeNull();
+  });
+
+  it("puts the panel at the top of the right column, and still counts it as placed there", () => {
+    review("meaning");
+    const host = document.createElement("div");
+    const spot = reviewInfoPlacement(document);
+    expect(spot).not.toBeNull();
+    if (!spot) return;
+    place(host, spot);
+    expect(host.parentElement?.classList.contains("right_big")).toBe(true);
+    expect(host.nextElementSibling?.classList.contains("story-edit-wrapper")).toBe(true);
+    // With the panel there, the spot is still the same one.
+    const again = reviewInfoPlacement(document);
+    expect(again && isPlaced(host, again)).toBe(true);
   });
 });
 
