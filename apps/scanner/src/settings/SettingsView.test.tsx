@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { App, viewFromSearch } from "../app/App.tsx";
-import type { SaveError, SettingsView } from "../ipc/types.ts";
+import type { AudioDevice, AudioState, SaveError, SettingsView } from "../ipc/types.ts";
 import { fakeBridge, jsonReply, type InvokeCall } from "../test/fakeRust.ts";
 
 const CONFIGURED: SettingsView = {
@@ -11,6 +11,7 @@ const CONFIGURED: SettingsView = {
     serverUrl: "http://nas:8080",
     interfaceLanguage: "en",
     hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
+    audioDevice: "",
   },
   hasToken: true,
   hotkeyStatus: { selectBox: null, repeatBox: null },
@@ -28,13 +29,30 @@ interface Options {
   save?: (call: InvokeCall) => unknown;
   /** What api_request answers. */
   api?: Uint8Array | { reject: unknown };
+  audio?: AudioState;
+  devices?: AudioDevice[];
 }
 
-function renderSettings({ view = CONFIGURED, save, api = jsonReply(200, []) }: Options = {}) {
+const HEADSET: AudioDevice = { id: "{0.0.0.0}.{headset}", name: "Headset (USB Audio)", isDefault: false };
+const SPEAKERS: AudioDevice = { id: "{0.0.0.0}.{speakers}", name: "Speakers (Realtek)", isDefault: true };
+
+function renderSettings({
+  view = CONFIGURED,
+  save,
+  api = jsonReply(200, []),
+  audio = { paused: false, status: "recording" },
+  devices = [SPEAKERS, HEADSET],
+}: Options = {}) {
   const fake = fakeBridge((call) => {
     switch (call.command) {
       case "get_settings":
         return view;
+      case "get_audio_state":
+        return audio;
+      case "list_audio_devices":
+        return devices;
+      case "set_audio_paused":
+        return { ...audio, paused: (call.args as { paused: boolean }).paused };
       case "save_settings":
         return save ? save(call) : { ...view, settings: (call.args as { settings: SettingsView["settings"] }).settings };
       case "api_request":
@@ -282,5 +300,81 @@ describe("Test connection", () => {
     await ready();
     const result = await runTest();
     expect(within(result).getByText(/Cannot reach the server/)).toBeInTheDocument();
+  });
+});
+
+describe("the audio section", () => {
+  it("says the buffer is recording and lists the output devices", async () => {
+    renderSettings();
+    await ready();
+    expect(await screen.findByText(/Recording: the last 30 seconds of sound are kept/)).toBeInTheDocument();
+    const select = screen.getByLabelText("Output device to record");
+    await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(3));
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Default output device",
+      "Speakers (Realtek)",
+      "Headset (USB Audio)",
+    ]);
+    expect(select).toHaveValue("");
+  });
+
+  it("says when the buffer is paused and offers to resume it", async () => {
+    const fake = renderSettings({ audio: { paused: true, status: "paused" } });
+    await ready();
+    expect(await screen.findByText(/Paused. No sound is kept until you resume/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(called(fake, "set_audio_paused")[0]!.args).toEqual({ paused: false });
+  });
+
+  it("pauses the buffer from the settings too", async () => {
+    const fake = renderSettings();
+    await ready();
+    await userEvent.click(await screen.findByRole("button", { name: "Pause" }));
+    expect(called(fake, "set_audio_paused")[0]!.args).toEqual({ paused: true });
+  });
+
+  it("warns when there is no output device", async () => {
+    renderSettings({ audio: { paused: false, status: "noDevice" }, devices: [] });
+    await ready();
+    expect(await screen.findByTestId("audio-status")).toHaveTextContent(/No audio output device found/);
+  });
+
+  it("follows the buffer when the recorder finds or loses a device", async () => {
+    const fake = renderSettings({ audio: { paused: false, status: "noDevice" } });
+    await ready();
+    await screen.findByText(/No audio output device found/);
+    await waitFor(() => expect(fake.events.listenerCount("audio-state")).toBe(1));
+    fake.events.emit("audio-state", { paused: false, status: "recording" });
+    expect(await screen.findByText(/Recording: the last 30 seconds/)).toBeInTheDocument();
+  });
+
+  it("saves the chosen device", async () => {
+    const fake = renderSettings();
+    await ready();
+    const select = screen.getByLabelText("Output device to record");
+    await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(3));
+    await userEvent.selectOptions(select, HEADSET.id);
+    await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await screen.findByText("Settings saved.");
+    expect(called(fake, "save_settings")[0]!.args).toMatchObject({ settings: { audioDevice: HEADSET.id } });
+  });
+
+  it("keeps a saved device that is not connected selectable, and says so", async () => {
+    renderSettings({ view: { ...CONFIGURED, settings: { ...CONFIGURED.settings, audioDevice: "{gone}" } } });
+    await ready();
+    const select = screen.getByLabelText("Output device to record");
+    await waitFor(() => expect(within(select).getByRole("option", { name: "Saved device (not connected)" })).toBeInTheDocument());
+    expect(select).toHaveValue("{gone}");
+  });
+
+  it("goes back to the default device", async () => {
+    const fake = renderSettings({ view: { ...CONFIGURED, settings: { ...CONFIGURED.settings, audioDevice: HEADSET.id } } });
+    await ready();
+    const select = screen.getByLabelText("Output device to record");
+    await waitFor(() => expect(select).toHaveValue(HEADSET.id));
+    await userEvent.selectOptions(select, "");
+    await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await screen.findByText("Settings saved.");
+    expect(called(fake, "save_settings")[0]!.args).toMatchObject({ settings: { audioDevice: "" } });
   });
 });

@@ -15,6 +15,8 @@ export interface Settings {
   serverUrl: string;
   interfaceLanguage: InterfaceLanguage;
   hotkeys: Hotkeys;
+  /** The output device whose sound is recorded, by its Windows id; empty is the default device. */
+  audioDevice: string;
 }
 
 /** Why a hotkey is not registered, per hotkey; `null` means it is. */
@@ -56,6 +58,27 @@ export interface WindowMeta {
   process: string;
 }
 
+/** What the audio buffer is doing. */
+export type AudioStatus = "recording" | "paused" | "noDevice";
+
+/** A range of a capture's sound, in milliseconds from the start of the sound. */
+export interface VoiceRange {
+  startMs: number;
+  endMs: number;
+}
+
+/** What the picker is told about a capture's sound (audio/mod.rs `AudioInfo`). */
+export interface AudioInfo {
+  /** The buffer's state at the capture; says why there may be no sound. */
+  status: AudioStatus;
+  /** How much sound was frozen, up to 30 s. */
+  durationMs: number;
+  /** The waveform: peaks from 0 to 255 evenly across the whole duration; empty without sound. */
+  peaks: number[];
+  /** The stretch of voice found, or `null` when nothing sounds like voice. */
+  selection: VoiceRange | null;
+}
+
 /** What the picker is told about a capture; the pictures are fetched apart as bytes. */
 export interface CaptureInfo {
   id: number;
@@ -66,6 +89,7 @@ export interface CaptureInfo {
   snapshotHeight: number;
   snapshotSource: SnapshotSource;
   window: WindowMeta | null;
+  audio: AudioInfo;
 }
 
 export interface CaptureFailure {
@@ -80,6 +104,8 @@ export interface CaptureView {
 
 export interface TrayLabels {
   tooltip: string;
+  tooltipPaused: string;
+  tooltipNoDevice: string;
   settings: string;
   lastCapture: string;
   pauseAudio: string;
@@ -102,6 +128,15 @@ export interface CssSize {
 
 export interface AudioState {
   paused: boolean;
+  status: AudioStatus;
+}
+
+/** An output device that can be recorded. */
+export interface AudioDevice {
+  id: string;
+  name: string;
+  /** Whether Windows plays through it by default now. */
+  isDefault: boolean;
 }
 
 /** The error `api_request` rejects with (http.rs `ApiError`). */

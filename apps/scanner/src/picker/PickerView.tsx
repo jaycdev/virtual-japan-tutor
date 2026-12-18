@@ -9,6 +9,7 @@ import { Button, Note, Notice, TextArea } from "../components/ui.tsx";
 import { displayHotkey } from "../settings/validate.ts";
 import { readingNotice } from "./pickerState.ts";
 import { usePicker } from "./usePicker.ts";
+import { VoiceEditor } from "./VoiceEditor.tsx";
 
 export interface PickerViewProps {
   /**
@@ -138,6 +139,14 @@ export function PickerView({ renderActions }: PickerViewProps) {
           </Button>
         ) : null}
       </div>
+
+      <VoiceEditor
+        audio={capture.audio}
+        choice={picker.voiceChoice}
+        voice={picker.voice}
+        onRange={picker.selectVoiceRange}
+        onNoAudio={picker.setNoAudio}
+      />
 
       {picker.result && renderActions ? renderActions(picker.result) : null}
     </main>

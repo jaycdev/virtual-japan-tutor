@@ -77,8 +77,7 @@ impl Default for Hotkeys {
 
 /// Everything the Learner can set, except the Device Token.
 ///
-/// Later steps add their own fields (the audio device); `default` keeps an older file
-/// loading after the struct grows.
+/// `default` keeps an older file loading after the struct grows.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -86,6 +85,9 @@ pub struct Settings {
     pub server_url: String,
     pub interface_language: InterfaceLanguage,
     pub hotkeys: Hotkeys,
+    /// The output device whose sound is recorded, by the id Windows gives it. Empty is the
+    /// default output device, followed when it changes.
+    pub audio_device: String,
 }
 
 impl Settings {
@@ -283,6 +285,7 @@ mod tests {
         assert_eq!(s.interface_language, InterfaceLanguage::En);
         assert_eq!(s.hotkeys.select_box, "Ctrl+Alt+S");
         assert_eq!(s.hotkeys.repeat_box, "Ctrl+Alt+D");
+        assert_eq!(s.audio_device, "", "the default output device");
     }
 
     #[test]
@@ -294,6 +297,7 @@ mod tests {
                 select_box: "Ctrl+Alt+S".into(),
                 repeat_box: "Alt+F2".into(),
             },
+            audio_device: "{0.0.0.00000000}.{abc}".into(),
         };
         let json: serde_json::Value = serde_json::to_value(&s).unwrap();
         assert_eq!(
@@ -301,7 +305,8 @@ mod tests {
             serde_json::json!({
                 "serverUrl": "http://192.168.1.20:8080",
                 "interfaceLanguage": "ja-furigana",
-                "hotkeys": { "selectBox": "Ctrl+Alt+S", "repeatBox": "Alt+F2" }
+                "hotkeys": { "selectBox": "Ctrl+Alt+S", "repeatBox": "Alt+F2" },
+                "audioDevice": "{0.0.0.00000000}.{abc}"
             })
         );
         let back: Settings = serde_json::from_value(json).unwrap();
@@ -440,6 +445,7 @@ mod tests {
             server_url: "https://vjt.example.com".into(),
             interface_language: InterfaceLanguage::Ja,
             hotkeys: Hotkeys::default(),
+            audio_device: String::new(),
         };
         file.save(&s).unwrap();
         assert_eq!(file.load(), s);

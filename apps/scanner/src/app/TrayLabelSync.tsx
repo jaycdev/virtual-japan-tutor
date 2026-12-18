@@ -15,6 +15,8 @@ export function TrayLabelSync() {
     void commands
       .setTrayLabels({
         tooltip: tp("scanner.trayTooltip"),
+        tooltipPaused: tp("scanner.trayTooltipPaused"),
+        tooltipNoDevice: tp("scanner.trayTooltipNoDevice"),
         settings: tp("scanner.traySettings"),
         lastCapture: tp("scanner.trayLastCapture"),
         pauseAudio: tp("scanner.trayPauseAudio"),

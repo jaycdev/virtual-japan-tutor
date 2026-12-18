@@ -3,11 +3,26 @@
 // can fail. The text box is the Learner's: reading never overwrites what they typed.
 
 import type { OcrOutcome } from "../api/scannerApi.ts";
-import type { CaptureFailure, CaptureInfo } from "../ipc/types.ts";
+import { defaultRange } from "../audio/voiceRange.ts";
+import type { CaptureFailure, CaptureInfo, VoiceRange } from "../ipc/types.ts";
 
 export type OcrState =
   | { status: "reading" }
   | { status: "done"; outcome: OcrOutcome };
+
+/** What the Learner has chosen for the Voice Clip. */
+export interface VoiceChoice {
+  /** Save without a Voice Clip. On at first when no voice was found. */
+  noAudio: boolean;
+  /** The range on the waveform; `null` when there is nothing to pick from. */
+  range: VoiceRange | null;
+}
+
+/** The choice a new capture starts with: the voice that was found, or no audio. */
+export function initialVoice(capture: CaptureInfo): VoiceChoice {
+  const found = capture.audio.selection;
+  return { noAudio: found === null, range: found };
+}
 
 export interface PickerState {
   /** False until the first answer from Rust. */
@@ -19,6 +34,7 @@ export interface PickerState {
   text: string;
   /** Whether the Learner has typed in the box for this capture. */
   edited: boolean;
+  voice: VoiceChoice;
 }
 
 export const initialPickerState: PickerState = {
@@ -28,6 +44,7 @@ export const initialPickerState: PickerState = {
   ocr: { status: "reading" },
   text: "",
   edited: false,
+  voice: { noAudio: true, range: null },
 };
 
 export type PickerAction =
@@ -36,7 +53,9 @@ export type PickerAction =
   | { type: "captureFailed"; failure: CaptureFailure }
   | { type: "readStarted"; id: number }
   | { type: "readFinished"; id: number; outcome: OcrOutcome }
-  | { type: "edit"; text: string };
+  | { type: "edit"; text: string }
+  | { type: "voiceRange"; range: VoiceRange }
+  | { type: "voiceNoAudio"; noAudio: boolean };
 
 /** The text a finished read puts in the box. */
 export function textOf(outcome: OcrOutcome): string {
@@ -45,7 +64,15 @@ export function textOf(outcome: OcrOutcome): string {
 
 function withCapture(state: PickerState, capture: CaptureInfo): PickerState {
   if (state.capture?.id === capture.id) return { ...state, loaded: true, failure: null };
-  return { loaded: true, capture, failure: null, ocr: { status: "reading" }, text: "", edited: false };
+  return {
+    loaded: true,
+    capture,
+    failure: null,
+    ocr: { status: "reading" },
+    text: "",
+    edited: false,
+    voice: initialVoice(capture),
+  };
 }
 
 export function pickerReducer(state: PickerState, action: PickerAction): PickerState {
@@ -71,6 +98,15 @@ export function pickerReducer(state: PickerState, action: PickerAction): PickerS
     }
     case "edit":
       return { ...state, text: action.text, edited: true };
+    case "voiceRange":
+      // Dragging a handle means the Learner wants a clip.
+      return { ...state, voice: { noAudio: false, range: action.range } };
+    case "voiceNoAudio": {
+      if (action.noAudio || !state.capture) return { ...state, voice: { ...state.voice, noAudio: action.noAudio } };
+      // Wanting audio again with no range yet (nothing was found): start from the last seconds.
+      const range = state.voice.range ?? defaultRange(state.capture.audio.durationMs);
+      return { ...state, voice: range ? { noAudio: false, range } : state.voice };
+    }
   }
 }
 

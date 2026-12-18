@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 
 use serde::Serialize;
 
-use crate::audio::AudioBuffer;
+use crate::audio::{self, AudioBuffer, AudioInfo, FrozenAudio};
 use crate::capture::{CaptureData, SnapshotSource, WindowMeta};
 use crate::geometry::Rect;
 use crate::secrets::TokenCache;
@@ -44,6 +44,8 @@ pub struct CaptureInfo {
     pub snapshot_source: SnapshotSource,
     /// The window under the box: its title and process name (the Source default).
     pub window: Option<WindowMeta>,
+    /// The sound of the 30 s before the capture: its waveform and the voice found on it.
+    pub audio: AudioInfo,
 }
 
 /// The last capture, pictures included.
@@ -51,10 +53,13 @@ pub struct StoredCapture {
     pub info: CaptureInfo,
     pub box_png: Vec<u8>,
     pub snapshot_webp: Vec<u8>,
+    /// The frozen sound, mono at 48 kHz; the Voice Clip is cut from it.
+    pub audio_samples: Vec<f32>,
 }
 
 impl StoredCapture {
-    pub fn new(id: u64, captured_at_ms: u64, data: CaptureData) -> Self {
+    pub fn new(id: u64, captured_at_ms: u64, data: CaptureData, audio: FrozenAudio) -> Self {
+        let audio_info = audio::describe(&audio);
         Self {
             info: CaptureInfo {
                 id,
@@ -65,9 +70,11 @@ impl StoredCapture {
                 snapshot_height: data.snapshot_height,
                 snapshot_source: data.snapshot_source,
                 window: data.window,
+                audio: audio_info,
             },
             box_png: data.box_png,
             snapshot_webp: data.snapshot_webp,
+            audio_samples: audio.samples,
         }
     }
 }

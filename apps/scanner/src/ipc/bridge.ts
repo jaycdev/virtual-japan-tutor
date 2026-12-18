@@ -5,6 +5,7 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 
 import type {
+  AudioDevice,
   AudioState,
   CaptureView,
   CssBox,
@@ -45,6 +46,7 @@ export const EVENTS = {
   captureReady: "capture-ready",
   captureFailed: "capture-failed",
   settingsChanged: "settings-changed",
+  audioState: "audio-state",
   overlayOpen: "overlay-open",
 } as const;
 
@@ -90,9 +92,19 @@ export function createCommands(invoke: Invoke) {
     hideWindow: () => invoke("hide_window") as Promise<void>,
     setTrayLabels: (labels: TrayLabels) => invoke("set_tray_labels", { labels }) as Promise<void>,
 
-    // Seam for the audio step: the buffer's switch. Today only the tray uses it.
+    /** The audio buffer's state; changes arrive as `EVENTS.audioState`. */
     getAudioState: () => invoke("get_audio_state") as Promise<AudioState>,
     setAudioPaused: (paused: boolean) => invoke("set_audio_paused", { paused }) as Promise<AudioState>,
+    listAudioDevices: () => invoke("list_audio_devices") as Promise<AudioDevice[]>,
+
+    /**
+     * Cuts the Voice Clip from the last capture's frozen sound: Opus in Ogg, the range in
+     * milliseconds from the start of the sound. Rejects when the capture has been replaced.
+     */
+    async encodeVoiceClip(id: number, startMs: number, endMs: number): Promise<Uint8Array> {
+      const bytes = (await invoke("encode_voice_clip", { id, startMs, endMs })) as ArrayBuffer | Uint8Array;
+      return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    },
   };
 }
 

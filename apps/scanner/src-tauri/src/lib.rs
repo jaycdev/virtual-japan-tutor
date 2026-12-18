@@ -49,6 +49,8 @@ pub fn run() {
             commands::set_tray_labels,
             commands::get_audio_state,
             commands::set_audio_paused,
+            commands::list_audio_devices,
+            commands::encode_voice_clip,
         ])
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
@@ -56,11 +58,21 @@ pub fn run() {
                 SettingsFile::new(&config_dir),
                 TokenCache::new(Box::new(KeyringStore)),
             );
-            let hotkeys = state.settings.lock().unwrap().hotkeys.clone();
+            let (hotkeys, audio_device) = {
+                let settings = state.settings.lock().unwrap();
+                (settings.hotkeys.clone(), settings.audio_device.clone())
+            };
             let first_run = !state.settings.lock().unwrap().has_server() || !state.token.has();
             app.manage(state);
 
             tray::build(app.handle())?;
+            // The buffer records from here until the Scanner quits. It tells the tray and the
+            // settings window when it finds or loses a device.
+            let handle = app.handle().clone();
+            app.state::<AppState>().audio.start(
+                audio::DeviceChoice::from_setting(&audio_device),
+                move |_| commands::publish_audio_state(&handle),
+            );
             app_windows::create_overlay(app.handle())?;
             let status = hotkeys::register_all(app.handle(), &hotkeys);
 

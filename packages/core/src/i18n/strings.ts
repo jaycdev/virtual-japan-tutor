@@ -1873,12 +1873,81 @@ export const strings = {
     en: "Drag a box around the sentence. Esc cancels.",
     ja: "文《ぶん》の周《まわ》りをドラッグで囲《かこ》んでください。Escで取《と》り消《け》します。",
   },
-  "scanner.trayTooltip": { en: "Scanner", ja: "スキャナー" },
+  "scanner.trayTooltip": { en: "Scanner: recording audio", ja: "スキャナー：録音中《ろくおんちゅう》" },
+  "scanner.trayTooltipPaused": { en: "Scanner: audio paused", ja: "スキャナー：一時停止中《いちじていしちゅう》" },
+  "scanner.trayTooltipNoDevice": { en: "Scanner: no audio device", ja: "スキャナー：音声《おんせい》デバイスなし" },
   "scanner.traySettings": { en: "Settings…", ja: "設定《せってい》…" },
   "scanner.trayLastCapture": { en: "Show the last capture", ja: "前回《ぜんかい》の読《よ》み取《と》りを表示《ひょうじ》" },
   "scanner.trayPauseAudio": { en: "Pause the audio buffer", ja: "音声《おんせい》バッファを一時停止《いちじていし》" },
   "scanner.trayResumeAudio": { en: "Resume the audio buffer", ja: "音声《おんせい》バッファを再開《さいかい》" },
   "scanner.trayQuit": { en: "Quit", ja: "終了《しゅうりょう》" },
+  "scanner.audioHeading": { en: "Audio", ja: "音声《おんせい》" },
+  "scanner.audioStatusRecording": {
+    en: "Recording: the last 30 seconds of sound are kept for the next capture.",
+    ja: "録音中《ろくおんちゅう》：次《つぎ》の読《よ》み取《と》りのために、直前《ちょくぜん》の30秒間《びょうかん》の音《おと》を残《のこ》しています。",
+  },
+  "scanner.audioStatusPaused": {
+    en: "Paused. No sound is kept until you resume.",
+    ja: "一時停止中《いちじていしちゅう》です。再開《さいかい》するまで音《おと》は残《のこ》りません。",
+  },
+  "scanner.audioStatusNoDevice": {
+    en: "No audio output device found. The Scanner keeps looking.",
+    ja: "音声《おんせい》の出力《しゅつりょく》デバイスが見《み》つかりません。スキャナーは探《さが》し続《つづ》けます。",
+  },
+  "scanner.audioPause": { en: "Pause", ja: "一時停止《いちじていし》" },
+  "scanner.audioResume": { en: "Resume", ja: "再開《さいかい》" },
+  "scanner.audioDeviceLabel": { en: "Output device to record", ja: "録音《ろくおん》する出力《しゅつりょく》デバイス" },
+  "scanner.audioDeviceHint": {
+    en: "The Scanner records what this device plays. Choose the one your game or video sounds through.",
+    ja: "このデバイスから出《で》る音《おと》を録音《ろくおん》します。ゲームや動画《どうが》の音《おと》が出《で》るデバイスを選《えら》んでください。",
+  },
+  "scanner.audioDeviceDefault": { en: "Default output device", ja: "既定《きてい》の出力《しゅつりょく》デバイス" },
+  "scanner.audioDeviceMissing": {
+    en: "Saved device (not connected)",
+    ja: "保存《ほぞん》したデバイス（接続《せつぞく》されていません）",
+  },
+  "scanner.pickerVoiceHeading": { en: "Voice Clip", ja: "音声《おんせい》" },
+  "scanner.pickerVoiceHint": {
+    en: "The shaded part is the stretch of voice that was found. Drag the handles, or focus one and use the arrow keys (Shift for bigger steps), to change it.",
+    ja: "色《いろ》の付《つ》いた部分《ぶぶん》が、見《み》つかった声《こえ》の区間《くかん》です。つまみをドラッグするか、つまみを選《えら》んで矢印《やじるし》キー（Shiftで大《おお》きく移動《いどう》）を押《お》して調整《ちょうせい》します。",
+  },
+  "scanner.pickerWaveformLabel": { en: "The sound just before the capture", ja: "取《と》り込《こ》む直前《ちょくぜん》の音《おと》" },
+  "scanner.pickerClipStart": { en: "Start of the clip", ja: "クリップの開始位置《かいしいち》" },
+  "scanner.pickerClipEnd": { en: "End of the clip", ja: "クリップの終了位置《しゅうりょういち》" },
+  "scanner.pickerClipLength": {
+    en: "{seconds} s selected (15 s at most)",
+    ja: "{seconds}秒《びょう》を選択中《せんたくちゅう》（最大《さいだい》15秒《びょう》）",
+  },
+  "scanner.pickerWaveformStart": { en: "{seconds} s before", ja: "{seconds}秒《びょう》前《まえ》" },
+  "scanner.pickerWaveformEnd": { en: "Capture", ja: "取《と》り込《こ》み" },
+  "scanner.pickerPlay": { en: "Play the clip", ja: "クリップを再生《さいせい》" },
+  "scanner.pickerStop": { en: "Stop", ja: "停止《ていし》" },
+  "scanner.pickerNoAudio": { en: "No audio", ja: "音声《おんせい》なし" },
+  "scanner.pickerNoAudioHint": {
+    en: "Save the sentence without a Voice Clip.",
+    ja: "音声《おんせい》なしで保存《ほぞん》します。",
+  },
+  "scanner.pickerAudioPaused": {
+    en: "The audio buffer is paused, so no sound was kept. Resume it from the tray icon before the next capture.",
+    ja: "音声《おんせい》バッファが一時停止《いちじていし》中《ちゅう》のため、音《おと》は残《のこ》っていません。次《つぎ》の読《よ》み取《と》りの前《まえ》に、トレイのアイコンから再開《さいかい》してください。",
+  },
+  "scanner.pickerAudioNoDevice": {
+    en: "No audio output device was found, so no sound was recorded. Check the audio device in the settings.",
+    ja: "音声《おんせい》の出力《しゅつりょく》デバイスが見《み》つからないため、音《おと》を録音《ろくおん》できませんでした。設定《せってい》で音声《おんせい》デバイスを確《たし》かめてください。",
+  },
+  "scanner.pickerAudioEmpty": {
+    en: "Nothing has been recorded yet. Sound is kept from the moment the Scanner starts.",
+    ja: "まだ何《なに》も録音《ろくおん》されていません。音《おと》はスキャナーを起動《きどう》した時点《じてん》から残《のこ》ります。",
+  },
+  "scanner.pickerNoVoiceFound": {
+    en: "No voice was found in the last {seconds} seconds. Turn off \"No audio\" and drag the handles to choose a stretch by hand.",
+    ja: "直前《ちょくぜん》の{seconds}秒間《びょうかん》に声《こえ》が見《み》つかりませんでした。「音声《おんせい》なし」を外《はず》し、つまみをドラッグして区間《くかん》を選《えら》んでください。",
+  },
+  "scanner.pickerClipEncoding": { en: "Preparing the clip…", ja: "クリップを準備中《じゅんびちゅう》…" },
+  "scanner.pickerClipFailed": {
+    en: "The clip could not be prepared: {message}",
+    ja: "クリップを準備《じゅんび》できませんでした：{message}",
+  },
 } as const satisfies Record<string, { en: string; ja: string }>;
 
 /** Every table entry key — the type-checked union `keyof typeof strings`. */

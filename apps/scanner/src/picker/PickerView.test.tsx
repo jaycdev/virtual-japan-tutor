@@ -8,6 +8,7 @@ import { SavedLanguage, SettingsViewProvider } from "../app/settingsView.tsx";
 import type { CaptureResult } from "../capture/types.ts";
 import type { CaptureInfo, CaptureView, SettingsView } from "../ipc/types.ts";
 import { fakeBridge, jsonReply, type InvokeCall } from "../test/fakeRust.ts";
+import { audioInfo } from "../test/fixtures.ts";
 import { PickerView } from "./PickerView.tsx";
 
 const SETTINGS: SettingsView = {
@@ -15,6 +16,7 @@ const SETTINGS: SettingsView = {
     serverUrl: "http://nas:8080",
     interfaceLanguage: "en",
     hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
+    audioDevice: "",
   },
   hasToken: true,
   hotkeyStatus: { selectBox: null, repeatBox: null },
@@ -29,6 +31,7 @@ const CAPTURE: CaptureInfo = {
   snapshotHeight: 720,
   snapshotSource: "window",
   window: { title: "Some Game - Chapter 3", process: "somegame" },
+  audio: audioInfo(),
 };
 
 interface Scenario {
@@ -49,6 +52,8 @@ function bridgeFor({ view = { capture: CAPTURE, failure: null }, ocr = jsonReply
       case "api_request":
         if (ocr instanceof Uint8Array) return ocr;
         throw ocr.reject;
+      case "encode_voice_clip":
+        return new Uint8Array([0x4f, 0x67, 0x67, 0x53]);
       case "set_tray_labels":
       case "open_settings":
         return undefined;
@@ -231,5 +236,33 @@ describe("the picker", () => {
     expect(last.box.mime).toBe("image/png");
     expect(last.snapshot.mime).toBe("image/webp");
     expect(last.snapshot.width).toBe(1280);
+  });
+
+  it("puts the Voice Clip in the seam value once it is cut", async () => {
+    const seen: CaptureResult[] = [];
+    const fake = bridgeFor();
+    render(
+      <BridgeProvider bridge={fake.bridge}>
+        <SettingsViewProvider>
+          <SavedLanguage>
+            <PickerView
+              renderActions={(result) => {
+                seen.push(result);
+                return null;
+              }}
+            />
+          </SavedLanguage>
+        </SettingsViewProvider>
+      </BridgeProvider>,
+    );
+    await waitFor(() => expect(seen.at(-1)?.voice.status).toBe("ready"));
+    const voice = seen.at(-1)!.voice;
+    expect(voice.status === "ready" && voice.clip).toEqual({
+      bytes: new Uint8Array([0x4f, 0x67, 0x67, 0x53]),
+      mime: "audio/ogg",
+      durationMs: 2_400,
+    });
+    // On the way there it said so, and never offered a clip that had not been cut.
+    expect(seen.some((result) => result.voice.status === "encoding")).toBe(true);
   });
 });

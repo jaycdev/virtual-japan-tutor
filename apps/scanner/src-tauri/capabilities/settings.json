@@ -11,6 +11,7 @@
     "allow-set-tray-labels",
     "allow-get-audio-state",
     "allow-set-audio-paused",
+    "allow-list-audio-devices",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

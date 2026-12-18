@@ -8,6 +8,7 @@ const VIEW: SettingsView = {
     serverUrl: "http://nas:8080",
     interfaceLanguage: "ja",
     hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
+    audioDevice: "",
   },
   hasToken: true,
   hotkeyStatus: { selectBox: null, repeatBox: null },
@@ -26,6 +27,7 @@ describe("initialValues", () => {
       interfaceLanguage: "ja",
       selectHotkey: "Ctrl+Alt+S",
       repeatHotkey: "Ctrl+Alt+D",
+      audioDevice: "",
     });
   });
 });
@@ -57,9 +59,15 @@ describe("buildSave", () => {
         serverUrl: "http://nas:8080",
         interfaceLanguage: "ja",
         hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
+        audioDevice: "",
       },
       token: { kind: "set", value: "t" },
     });
+  });
+
+  it("carries the chosen audio device into the settings", () => {
+    const built = buildSave(values({ audioDevice: "{0.0.0.0}.{headset}" }));
+    expect(built.ok && built.settings.audioDevice).toBe("{0.0.0.0}.{headset}");
   });
 
   it("allows an empty address: not set up yet", () => {

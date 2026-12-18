@@ -62,6 +62,9 @@ pub fn capture_box<R: Runtime>(app: &AppHandle<R>, rect: Rect) {
         return;
     }
     *state.last_box.lock().unwrap() = Some(rect);
+    // The sound is frozen now, at the capture, so what plays while the picture is taken and
+    // the picker is open cannot replace the line the Learner just heard.
+    let frozen = state.audio.freeze();
     app_windows::hide_for_capture(app);
 
     let app = app.clone();
@@ -72,7 +75,7 @@ pub fn capture_box<R: Runtime>(app: &AppHandle<R>, rect: Rect) {
         match result {
             Ok(data) => {
                 let id = state.next_capture_id();
-                let stored = StoredCapture::new(id, now_ms(), data);
+                let stored = StoredCapture::new(id, now_ms(), data, frozen);
                 let info = stored.info.clone();
                 *state.last_capture.lock().unwrap() = Some(stored);
                 *state.last_failure.lock().unwrap() = None;

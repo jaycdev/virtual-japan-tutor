@@ -6,7 +6,7 @@ import { useBridge } from "../app/bridge.tsx";
 import { useSettingsView } from "../app/settingsView.tsx";
 import { T, TableText } from "../components/Text.tsx";
 import { Button, Field, Note, Notice, TextInput } from "../components/ui.tsx";
-import type { SettingsView as SavedView } from "../ipc/types.ts";
+import type { AudioStatus, SettingsView as SavedView } from "../ipc/types.ts";
 import {
   buildSave,
   fieldErrors,
@@ -18,6 +18,7 @@ import {
   type FormValues,
 } from "./form.ts";
 import { HotkeyField } from "./HotkeyField.tsx";
+import { useAudioDevices, useAudioState } from "./useAudio.ts";
 import { displayHotkey } from "./validate.ts";
 
 /** An example of the address, shown faintly in the empty field. */
@@ -33,6 +34,17 @@ type Errors = Partial<Record<FieldName, Msg>>;
 
 type TestState = { status: "idle" } | { status: "running" } | { status: "done"; message: Msg; ok: boolean };
 type SaveState = { status: "idle" } | { status: "saving" } | { status: "saved" } | { status: "failed"; message: string };
+
+function AudioStatusText({ status }: { status: AudioStatus }) {
+  switch (status) {
+    case "recording":
+      return <T k="scanner.audioStatusRecording" />;
+    case "paused":
+      return <T k="scanner.audioStatusPaused" />;
+    case "noDevice":
+      return <T k="scanner.audioStatusNoDevice" />;
+  }
+}
 
 function MsgText({ msg }: { msg: Msg }) {
   const { t } = useT();
@@ -56,11 +68,14 @@ export function SettingsView() {
 function SettingsForm({ initial }: { initial: SavedView }) {
   const { bridge, commands } = useBridge();
   const { options } = useInterfaceLanguage();
+  const { tp } = useT();
   const [saved, setSaved] = useState(initial);
   const [values, setValues] = useState<FormValues>(() => initialValues(initial));
   const [errors, setErrors] = useState<Errors>({});
   const [test, setTest] = useState<TestState>({ status: "idle" });
   const [save, setSave] = useState<SaveState>({ status: "idle" });
+  const audio = useAudioState();
+  const devices = useAudioDevices();
 
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }));
@@ -231,6 +246,42 @@ function SettingsForm({ initial }: { initial: SavedView }) {
             error={errors.repeatHotkey ? <MsgText msg={errors.repeatHotkey} /> : undefined}
             onChange={(hotkey) => set("repeatHotkey", hotkey)}
           />
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-2 text-title-sm font-semibold">
+            <T k="scanner.audioHeading" />
+          </legend>
+          <div className="flex flex-wrap items-center gap-3">
+            <Notice tone={audio?.status === "noDevice" ? "warning" : "info"} role="status" data-testid="audio-status">
+              {audio ? <AudioStatusText status={audio.status} /> : <T k="scanner.audioStatusNoDevice" />}
+            </Notice>
+            {audio ? (
+              <Button variant="outline" onClick={() => void commands.setAudioPaused(!audio.paused)}>
+                {audio.paused ? <T k="scanner.audioResume" /> : <T k="scanner.audioPause" />}
+              </Button>
+            ) : null}
+          </div>
+          <Field id="scanner-audio-device" label={<T k="scanner.audioDeviceLabel" />} hint={<T k="scanner.audioDeviceHint" />}>
+            {(control) => (
+              <select
+                {...control}
+                className="min-h-11 w-full rounded-md border border-input bg-card px-3 py-2 text-body text-card-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                value={values.audioDevice}
+                onChange={(event) => set("audioDevice", event.target.value)}
+              >
+                <option value="">{tp("scanner.audioDeviceDefault")}</option>
+                {devices.map((device) => (
+                  <option key={device.id} value={device.id}>
+                    {device.name}
+                  </option>
+                ))}
+                {values.audioDevice !== "" && !devices.some((device) => device.id === values.audioDevice) ? (
+                  <option value={values.audioDevice}>{tp("scanner.audioDeviceMissing")}</option>
+                ) : null}
+              </select>
+            )}
+          </Field>
         </fieldset>
 
         <Field id="scanner-language" label={<T k="language.legend" />} hint={<T k="scanner.languageHint" />}>

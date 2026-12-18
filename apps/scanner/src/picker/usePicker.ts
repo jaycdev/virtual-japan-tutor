@@ -2,10 +2,19 @@ import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 
 import { createScannerApi } from "../api/scannerApi.ts";
 import { useBridge } from "../app/bridge.tsx";
-import { toCaptureResult, type CaptureResult } from "../capture/types.ts";
+import { toCaptureResult, type CapturedVoice, type CaptureResult, type VoiceClip } from "../capture/types.ts";
 import { EVENTS } from "../ipc/bridge.ts";
-import type { CaptureFailure, CaptureInfo } from "../ipc/types.ts";
-import { initialPickerState, pickerReducer, type PickerState } from "./pickerState.ts";
+import type { CaptureFailure, CaptureInfo, VoiceRange } from "../ipc/types.ts";
+import { initialPickerState, pickerReducer, type PickerState, type VoiceChoice } from "./pickerState.ts";
+
+/**
+ * How long the handles must rest before the clip is cut. Dragging moves them many times a
+ * second; only where they stop is worth encoding.
+ */
+const CLIP_DELAY_MS = 250;
+
+/** The outcome of cutting the clip for one capture and range, tagged with which. */
+type ClipOutcome = { key: string } & ({ status: "ready"; clip: VoiceClip } | { status: "failed"; message: string });
 
 /** One capture's pictures: the bytes, and the object URLs the page shows them from. */
 interface Pictures {
@@ -23,6 +32,11 @@ export interface PickerModel {
   snapshotUrl: string | null;
   /** The capture as the seam value for the full picker; null until the pictures are in. */
   result: CaptureResult | null;
+  /** The Voice Clip as chosen now, for the editor and the seam value. */
+  voice: CapturedVoice;
+  voiceChoice: VoiceChoice;
+  selectVoiceRange(range: VoiceRange): void;
+  setNoAudio(noAudio: boolean): void;
   edit(text: string): void;
   retry(): void;
 }
@@ -34,7 +48,12 @@ export function usePicker(): PickerModel {
   const [state, dispatch] = useReducer(pickerReducer, initialPickerState);
   const [pictures, setPictures] = useState<Pictures | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [clipOutcome, setClipOutcome] = useState<ClipOutcome | null>(null);
   const captureId = state.capture?.id ?? null;
+  const range = state.voice.noAudio ? null : state.voice.range;
+  const startMs = range?.startMs ?? null;
+  const endMs = range?.endMs ?? null;
+  const clipKey = captureId !== null && startMs !== null && endMs !== null ? `${captureId}:${startMs}:${endMs}` : null;
 
   // Follow the last capture: the one already there, and each one that comes.
   useEffect(() => {
@@ -105,6 +124,34 @@ export function usePicker(): PickerModel {
     };
   }, [api, current, attempt]);
 
+  // Cut the Voice Clip once the handles have rested. A clip made for another range or capture
+  // is never taken for this one (its key differs), so there is nothing to reset.
+  useEffect(() => {
+    if (captureId === null || startMs === null || endMs === null) return;
+    let live = true;
+    const key = `${captureId}:${startMs}:${endMs}`;
+    const timer = setTimeout(() => {
+      commands
+        .encodeVoiceClip(captureId, startMs, endMs)
+        .then((bytes) => {
+          if (live) setClipOutcome({ key, status: "ready", clip: { bytes, mime: "audio/ogg", durationMs: endMs - startMs } });
+        })
+        .catch((error: unknown) => {
+          if (live) setClipOutcome({ key, status: "failed", message: error instanceof Error ? error.message : String(error) });
+        });
+    }, CLIP_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [commands, captureId, startMs, endMs]);
+
+  const voice = useMemo<CapturedVoice>(() => {
+    if (clipKey === null) return { status: "none" };
+    if (clipOutcome?.key !== clipKey) return { status: "encoding" };
+    return clipOutcome.status === "ready" ? { status: "ready", clip: clipOutcome.clip } : { status: "failed", message: clipOutcome.message };
+  }, [clipKey, clipOutcome]);
+
   const result = useMemo(() => {
     if (!state.capture || !current) return null;
     const outcome = state.ocr.status === "done" ? state.ocr.outcome : null;
@@ -114,14 +161,28 @@ export function usePicker(): PickerModel {
       snapshotWebp: current.snapshotWebp,
       sentence: state.text,
       ocrText: outcome?.kind === "text" ? outcome.text : null,
+      voice,
     });
-  }, [state.capture, state.ocr, state.text, current]);
+  }, [state.capture, state.ocr, state.text, current, voice]);
 
   const edit = useCallback((text: string) => dispatch({ type: "edit", text }), []);
+  const selectVoiceRange = useCallback((next: VoiceRange) => dispatch({ type: "voiceRange", range: next }), []);
+  const setNoAudio = useCallback((noAudio: boolean) => dispatch({ type: "voiceNoAudio", noAudio }), []);
   const retry = useCallback(() => {
     if (captureId !== null) dispatch({ type: "readStarted", id: captureId });
     setAttempt((n) => n + 1);
   }, [captureId]);
 
-  return { state, boxUrl: current?.boxUrl ?? null, snapshotUrl: current?.snapshotUrl ?? null, result, edit, retry };
+  return {
+    state,
+    boxUrl: current?.boxUrl ?? null,
+    snapshotUrl: current?.snapshotUrl ?? null,
+    result,
+    voice,
+    voiceChoice: state.voice,
+    selectVoiceRange,
+    setNoAudio,
+    edit,
+    retry,
+  };
 }

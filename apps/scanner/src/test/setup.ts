@@ -14,6 +14,19 @@ beforeEach(() => {
   }
 });
 
+// jsdom does not play media; the picker's play button only needs the element to say it did.
+beforeEach(() => {
+  // Some test files run without a DOM.
+  if (typeof HTMLMediaElement === "undefined") return;
+  HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement) {
+    this.dispatchEvent(new Event("play"));
+    return Promise.resolve();
+  };
+  HTMLMediaElement.prototype.pause = function pause(this: HTMLMediaElement) {
+    this.dispatchEvent(new Event("pause"));
+  };
+});
+
 afterEach(() => {
   cleanup();
 });

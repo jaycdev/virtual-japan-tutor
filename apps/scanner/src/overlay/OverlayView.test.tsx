@@ -15,6 +15,7 @@ const SETTINGS = {
     serverUrl: "",
     interfaceLanguage: "en",
     hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
+    audioDevice: "",
   },
   hasToken: false,
   hotkeyStatus: { selectBox: null, repeatBox: null },

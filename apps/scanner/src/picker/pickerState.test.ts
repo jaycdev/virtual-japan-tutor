@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CaptureInfo } from "../ipc/types.ts";
+import { audioInfo, silentAudio } from "../test/fixtures.ts";
 import { initialPickerState, pickerReducer, readingNotice, textOf, type PickerState } from "./pickerState.ts";
 
 function info(id: number, over: Partial<CaptureInfo> = {}): CaptureInfo {
@@ -13,6 +14,7 @@ function info(id: number, over: Partial<CaptureInfo> = {}): CaptureInfo {
     snapshotHeight: 720,
     snapshotSource: "window",
     window: { title: "Some Game", process: "game" },
+    audio: audioInfo(),
     ...over,
   };
 }
@@ -125,6 +127,86 @@ describe("the picker states", () => {
     );
     expect(state.capture).toBeNull();
     expect(state.failure).toEqual({ code: "captureFailed", detail: "gone" });
+  });
+});
+
+describe("the Voice Clip choice", () => {
+  const found = { startMs: 10_000, endMs: 12_400 };
+
+  it("starts from the voice that was found", () => {
+    const state = reduce(initialPickerState, { type: "captureReady", capture: info(1) });
+    expect(state.voice).toEqual({ noAudio: false, range: found });
+  });
+
+  it("starts with no audio when nothing sounded like voice", () => {
+    const state = reduce(initialPickerState, {
+      type: "captureReady",
+      capture: info(1, { audio: audioInfo({ selection: null }) }),
+    });
+    expect(state.voice).toEqual({ noAudio: true, range: null });
+  });
+
+  it("starts with no audio when there was no sound at all", () => {
+    const state = reduce(initialPickerState, { type: "captureReady", capture: info(1, { audio: silentAudio() }) });
+    expect(state.voice).toEqual({ noAudio: true, range: null });
+  });
+
+  it("takes the range the handles are moved to, and wants it", () => {
+    const state = reduce(
+      initialPickerState,
+      { type: "captureReady", capture: info(1) },
+      { type: "voiceNoAudio", noAudio: true },
+      { type: "voiceRange", range: { startMs: 9_000, endMs: 12_400 } },
+    );
+    expect(state.voice).toEqual({ noAudio: false, range: { startMs: 9_000, endMs: 12_400 } });
+  });
+
+  it("keeps the range while no audio is on, so turning it off brings it back", () => {
+    const state = reduce(
+      initialPickerState,
+      { type: "captureReady", capture: info(1) },
+      { type: "voiceNoAudio", noAudio: true },
+    );
+    expect(state.voice).toEqual({ noAudio: true, range: found });
+    expect(reduce(state, { type: "voiceNoAudio", noAudio: false }).voice).toEqual({ noAudio: false, range: found });
+  });
+
+  it("offers the last three seconds when audio is wanted and no voice was found", () => {
+    const state = reduce(
+      initialPickerState,
+      { type: "captureReady", capture: info(1, { audio: audioInfo({ selection: null }) }) },
+      { type: "voiceNoAudio", noAudio: false },
+    );
+    expect(state.voice).toEqual({ noAudio: false, range: { startMs: 27_000, endMs: 30_000 } });
+  });
+
+  it("cannot want audio when there is none to pick from", () => {
+    const state = reduce(
+      initialPickerState,
+      { type: "captureReady", capture: info(1, { audio: silentAudio("noDevice") }) },
+      { type: "voiceNoAudio", noAudio: false },
+    );
+    expect(state.voice).toEqual({ noAudio: true, range: null });
+  });
+
+  it("starts over for the next capture", () => {
+    const state = reduce(
+      initialPickerState,
+      { type: "captureReady", capture: info(1) },
+      { type: "voiceRange", range: { startMs: 1_000, endMs: 2_000 } },
+      { type: "captureReady", capture: info(2, { audio: audioInfo({ selection: { startMs: 5_000, endMs: 6_000 } }) }) },
+    );
+    expect(state.voice).toEqual({ noAudio: false, range: { startMs: 5_000, endMs: 6_000 } });
+  });
+
+  it("keeps the choice when the same capture is announced again", () => {
+    const state = reduce(
+      initialPickerState,
+      { type: "captureReady", capture: info(1) },
+      { type: "voiceRange", range: { startMs: 1_000, endMs: 2_000 } },
+      { type: "viewLoaded", capture: info(1), failure: null },
+    );
+    expect(state.voice.range).toEqual({ startMs: 1_000, endMs: 2_000 });
   });
 });
 

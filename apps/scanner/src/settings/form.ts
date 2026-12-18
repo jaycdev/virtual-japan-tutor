@@ -26,6 +26,8 @@ export interface FormValues {
   interfaceLanguage: InterfaceLanguage;
   selectHotkey: string;
   repeatHotkey: string;
+  /** The output device to record by its id; empty is the default output device. */
+  audioDevice: string;
 }
 
 export function initialValues(view: SettingsView): FormValues {
@@ -36,6 +38,7 @@ export function initialValues(view: SettingsView): FormValues {
     interfaceLanguage: view.settings.interfaceLanguage,
     selectHotkey: view.settings.hotkeys.selectBox,
     repeatHotkey: view.settings.hotkeys.repeatBox,
+    audioDevice: view.settings.audioDevice,
   };
 }
 
@@ -67,6 +70,7 @@ export function buildSave(values: FormValues): BuiltSave {
       serverUrl,
       interfaceLanguage: values.interfaceLanguage,
       hotkeys: { selectBox: values.selectHotkey, repeatBox: values.repeatHotkey },
+      audioDevice: values.audioDevice,
     },
     token: tokenChange(values),
   };

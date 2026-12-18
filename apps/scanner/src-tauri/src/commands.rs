@@ -6,6 +6,7 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, Wry};
 
 use crate::app_windows;
+use crate::audio::{self, AudioDevice, AudioStatus, DeviceChoice};
 use crate::flow::CaptureFailure;
 use crate::geometry::{CssBox, CssSize};
 use crate::http::{self, ApiError, ApiRequest};
@@ -15,6 +16,7 @@ use crate::tray::{TrayLabels, TrayMenu};
 use crate::{hotkeys, overlay};
 
 pub const EVENT_SETTINGS_CHANGED: &str = "settings-changed";
+pub const EVENT_AUDIO_STATE: &str = "audio-state";
 
 /// Everything the settings window and the picker need to know about the settings. The token
 /// is never in it: only whether one is saved.
@@ -100,7 +102,10 @@ pub fn save_settings(
         }
         return Err(SaveError::Storage(e.to_string()));
     }
+    let device = DeviceChoice::from_setting(&new.audio_device);
     *state.settings.lock().unwrap() = new;
+    // A no-op when it is the same device; otherwise the recorder reopens on the new one.
+    state.audio.set_device(device);
 
     let view = settings_view(&state);
     let _ = app.emit(EVENT_SETTINGS_CHANGED, view.clone());
@@ -234,22 +239,42 @@ pub fn hide_window(window: WebviewWindow<Wry>) {
 #[tauri::command]
 pub fn set_tray_labels(app: AppHandle<Wry>, state: State<'_, AppState>, labels: TrayLabels) {
     if let Some(tray) = app.try_state::<TrayMenu>() {
-        tray.apply_labels(labels, state.audio.is_paused());
+        tray.apply_labels(labels, state.audio.status());
     }
 }
 
-#[derive(Debug, Serialize)]
+/// The audio buffer as the settings window shows it.
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioState {
     pub paused: bool,
+    pub status: AudioStatus,
 }
 
-/// Seam for the audio step: the buffer's switch. Today it only remembers the state.
-#[tauri::command]
-pub fn get_audio_state(state: State<'_, AppState>) -> AudioState {
+fn audio_state(state: &AppState) -> AudioState {
     AudioState {
         paused: state.audio.is_paused(),
+        status: state.audio.status(),
     }
+}
+
+/// Shows the buffer's state everywhere it is shown: the tray (menu item, tooltip, icon dot)
+/// and the settings window (an `audio-state` event). Called after the state changes, from the
+/// tray, the commands, and the recorder when it finds or loses a device.
+pub fn publish_audio_state(app: &AppHandle<Wry>) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let view = audio_state(&state);
+    if let Some(tray) = app.try_state::<TrayMenu>() {
+        tray.refresh_audio(view.status);
+    }
+    let _ = app.emit(EVENT_AUDIO_STATE, view);
+}
+
+#[tauri::command]
+pub fn get_audio_state(state: State<'_, AppState>) -> AudioState {
+    audio_state(&state)
 }
 
 #[tauri::command]
@@ -258,11 +283,46 @@ pub fn set_audio_paused(
     state: State<'_, AppState>,
     paused: bool,
 ) -> AudioState {
-    let paused = state.audio.set_paused(paused);
-    if let Some(tray) = app.try_state::<TrayMenu>() {
-        tray.refresh_audio(paused);
-    }
-    AudioState { paused }
+    state.audio.set_paused(paused);
+    publish_audio_state(&app);
+    audio_state(&state)
+}
+
+/// The output devices that can be recorded, for the settings window's list.
+#[tauri::command]
+pub async fn list_audio_devices() -> Result<Vec<AudioDevice>, String> {
+    // Enumerating talks to Windows' audio service, which can take a moment.
+    tauri::async_runtime::spawn_blocking(audio::list_devices)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Cuts the Voice Clip from the last capture's frozen sound: Opus in Ogg, `start_ms` to
+/// `end_ms` from the start of the sound (made to fit the buffer and 15 s), as raw bytes. Asking
+/// for a capture that has since been replaced is an error, like `get_capture_image`.
+#[tauri::command]
+pub async fn encode_voice_clip(
+    state: State<'_, AppState>,
+    id: u64,
+    start_ms: u32,
+    end_ms: u32,
+) -> Result<Response, String> {
+    let samples = {
+        let guard = state.last_capture.lock().unwrap();
+        let capture = guard
+            .as_ref()
+            .filter(|c| c.info.id == id)
+            .ok_or_else(|| "that capture has been replaced".to_string())?;
+        capture.audio_samples.clone()
+    };
+    // About a tenth of a second of work for a long clip: not on the thread that draws windows.
+    let clip = tauri::async_runtime::spawn_blocking(move || {
+        audio::cut_voice_clip(&samples, start_ms, end_ms)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    Ok(Response::new(clip))
 }
 
 #[cfg(test)]
