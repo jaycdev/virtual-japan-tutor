@@ -182,7 +182,7 @@ _Japanese_: 品詞
 _Avoid_: Word type, word class
 
 **Item List**:
-A named collection of words and Grammar Points the Learner has saved while reading Stories. The Learner can create as many as they like.
+A named collection of words and Grammar Points the Learner has saved while reading Stories, or that Mining added. The Learner can create as many as they like.
 _Japanese_: リスト
 _Avoid_: Word list, saved words, favourites, study list (that's MaruMori's term)
 
@@ -200,6 +200,58 @@ Hearing a Story spoken, one sentence at a time or the whole Story from the Story
 _Japanese_: 読み上げ
 _Avoid_: TTS, narration, audio
 
+## Mining
+
+**Mining**:
+Saving a Japanese sentence the Learner met outside the app, in a game, video or anything else on their Windows screen, together with the words they want to learn from it.
+_Japanese_: 文の採集
+_Avoid_: Sentence mining (in interface text), capture, clipping
+
+**Mined Sentence**:
+One sentence the Learner has mined. It has its text, a Snapshot, an optional Voice Clip, a Source, an English translation hidden until revealed, and one or more Target Words. A Mined Sentence never exists without a Target Word.
+_Japanese_: 採集した文
+_Avoid_: Card, example sentence, capture
+
+**Target Word**:
+A word in a Mined Sentence that the Learner picked to learn from it. It is always a dictionary word, whether or not it is a Known Item yet.
+_Japanese_: 対象語
+_Avoid_: Mined word, highlight
+
+**Snapshot**:
+The picture of the window the Mined Sentence was shown in, kept as its context.
+_Japanese_: スクリーンショット
+_Avoid_: Screenshot (in domain discussion), image, frame
+
+**Voice Clip**:
+The few seconds of the sentence being spoken, cut from what was playing when it was mined. Lines without voice acting have none.
+_Japanese_: 音声
+_Avoid_: Audio, recording, Read Aloud (that's the app's own speech)
+
+**Source**:
+The game, show or other work a Mined Sentence came from, such as a game's title. The Learner can name it; it defaults to the window's title.
+_Japanese_: 出典
+_Avoid_: Origin (that's Story Origin), media, title
+
+**Mined List**:
+A built-in Boosting List that Mining adds every Target Word to, so mined words reach the Focus Set or appear as stretch items. The Learner can rename it or turn its boosting off.
+_Japanese_: 採集リスト
+_Avoid_: Mining deck
+
+**Mining Library**:
+All of the Learner's Mined Sentences, which they can browse by Source, edit, re-target or delete.
+_Japanese_: 採集ライブラリ
+_Avoid_: Sentence bank, mined list (that's the Item List)
+
+**Scanner**:
+The Windows app the Learner mines with: it captures the screen and the sound, reads the sentence, and lets them pick Target Words.
+_Japanese_: スキャナー
+_Avoid_: OCR tool, capture app, desktop app
+
+**MaruMori Companion**:
+The add-on for MaruMori's own website that shows a word's Mined Sentences on MaruMori's pages for that word, including during MaruMori reviews.
+_Japanese_: MaruMoriコンパニオン
+_Avoid_: Userscript, extension, plugin (in domain discussion)
+
 ## Integrations
 
 **Sync**:
@@ -207,7 +259,16 @@ Pulling the Learner's Known Items and SRS Levels from MaruMori into the app.
 _Japanese_: 同期
 _Avoid_: Import, refresh
 
+**Study List**:
+A list of items to learn in the Learner's MaruMori account. The app adds a Target Word to one only when the Learner asks it to while Mining, and never changes Study Lists otherwise (see [ADR 0018](docs/adr/0018-add-mined-words-to-a-marumori-study-list-on-request.md)).
+_Avoid_: Item List (that's the app's own)
+
+**Connected Device**:
+A Scanner or MaruMori Companion the Learner has let into their account. Each has its own token, can only do Mining, and can be cut off without changing the password.
+_Japanese_: 接続済みデバイス
+_Avoid_: API key, app password, session
+
 **AI Provider**:
-A saved OpenAI-compatible endpoint (base URL, key and model) the app can use to generate Stories or to Read Aloud.
+A saved OpenAI-compatible endpoint (base URL, key and model) the app can use to generate Stories, to Read Aloud, or to read a sentence off the screen while Mining.
 _Japanese_: AIプロバイダー
 _Avoid_: LLM, model, backend
