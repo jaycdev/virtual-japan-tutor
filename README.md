@@ -2,7 +2,9 @@
 
 Monorepo: a Go server that owns all domain logic ([ADR-0001](docs/adr/0001-go-server-owns-domain-logic.md))
 and two clients ([ADR-0010](docs/adr/0010-separate-web-and-mobile-apps.md)): `apps/web`, a Vite + React SPA that the
-server also serves from its own image, and `apps/mobile`, a phone-only Expo app for Android. They share
+server also serves from its own image, and `apps/mobile`, a phone-only Expo app for Android. A third app,
+`apps/scanner`, is a small Windows program for mining sentences from games and videos
+([ADR-0020](docs/adr/0020-scanner-is-a-thin-tauri-app-and-ocr-runs-on-the-server.md)). They share
 `@vjt/core`, `@vjt/api-client` and `@vjt/design`. Terminology lives in [GLOSSARY.md](GLOSSARY.md).
 
 ## Install (self-hosting)
@@ -99,10 +101,67 @@ Once signed in, open **Settings** to add your MaruMori key (and run **Sync now**
 add or confirm an AI Provider, and choose your starting level. To add accounts later, see
 [Creating the first account](#creating-the-first-account) (the `create-user` command).
 
+### Scanner (Windows)
+
+The **Scanner** is a small Windows program for mining sentences. While you play a game or watch a video, a hotkey
+lets you draw a box around the Japanese text. The Scanner reads it (through your server), and you pick the words you
+want to learn. It saves the sentence with a picture of the window and the last seconds of the line's audio, and they
+show up in the Mining Library. It connects to the same server as the other apps and only runs on Windows (10 or 11, 64-bit).
+
+**Install.** Download `virtual-japan-tutor-scanner_X.Y.Z_x64-setup.exe` from the
+[latest release](https://github.com/jaycdev/virtual-japan-tutor/releases/latest) and run it. It installs for your
+user only and needs no administrator rights. The installer is **not signed**, so Windows SmartScreen shows "Windows
+protected your PC" the first time. Click **More info**, then **Run anyway**. Each release also has a `.sha256` file if
+you want to check the download. Signing is a later step
+([ADR-0020](docs/adr/0020-scanner-is-a-thin-tauri-app-and-ocr-runs-on-the-server.md)).
+
+**Set it up.**
+
+1. In the web app, open **Settings > Connected devices** and choose **Add Scanner**. Copy the token it shows. It is
+   shown once, and you can revoke it from the same list later
+   ([ADR-0021](docs/adr/0021-connected-devices-use-scoped-device-tokens.md)).
+2. Open the Scanner's settings window (from its tray icon, or when it first starts). Paste the token into **Device
+   Token** and type your **Server address** (for example `https://vjt.example.com`). The token is kept in the Windows
+   Credential Manager.
+3. In the web app's **Settings**, assign an AI Provider to the **`ocr`** task, and pick a model that accepts images (a
+   vision model, such as GPT-4o or a Qwen2.5-VL model on Ollama). It is never assigned by default. Without one the
+   Scanner still works, but you type the sentence yourself instead of it being read from the screen. A local vision
+   model keeps your screenshots on your own machine.
+
+**Use it.**
+
+| Hotkey (changeable in the Scanner's settings) | What it does                                                          |
+| --------------------------------------------- | --------------------------------------------------------------------- |
+| `Ctrl+Alt+S`                                  | Dims the screen. Drag a box around the text.                          |
+| `Ctrl+Alt+D`                                  | Captures the last box again, with no overlay (the next line of text). |
+
+After a capture, the picker shows the picture, the text (editable) as clickable words, and the audio. Pick at least one
+Target Word, adjust the pre-selected stretch of voice (or choose "no audio"), check the Source (it defaults to the
+window title, and the Scanner remembers a change for that program), and save. If the sentence is already in your
+library, it offers to merge.
+
+The Scanner keeps the **last 30 seconds of system audio** in memory while it runs. A tray icon shows that it is
+recording and lets you **pause** it. Audio is not written to disk or sent anywhere until you save a sentence, and then
+only the clip you chose is sent.
+
+**Limits.**
+
+- Windows only. Linux and macOS are out of scope.
+- Games in **exclusive fullscreen** may not be captured, and the overlay may not show over them. Use borderless
+  (windowed fullscreen) or windowed mode. The Scanner does not work around this.
+- It trusts certificates the way the Android app does ([ADR-0013](docs/adr/0013-trust-user-installed-certificates.md)):
+  a server with a self-signed or private CA certificate works once you install that CA in **Windows' certificate
+  store** (Trusted Root Certification Authorities). A certificate Windows does not trust is refused. Anyone who
+  can install a CA on your PC can read its traffic, so only install CAs you control.
+
+To build it from source instead, see [Building the Scanner](#building-the-scanner).
+
 ### Keeping it safe and up to date
 
 - The server speaks plain HTTP. Put it behind a reverse proxy with HTTPS before exposing it beyond your LAN.
-- Back up the `pgdata` volume and your `.env` (especially `SECRETS_KEY`).
+- Back up the `pgdata` volume and your `.env` (especially `SECRETS_KEY`). Mined Sentences keep their picture and
+  voice clip in Postgres ([ADR-0019](docs/adr/0019-mined-sentence-media-in-postgres.md)), about 150-300 KB each
+  (a thousand sentences is roughly 250 MB), so `pg_dump` backups grow with the Mining Library.
 - Update: `docker compose pull && docker compose up -d` (with `VJT_VERSION=latest` this moves you to the newest release). Migrations apply on start.
 - Stop: `docker compose down` (keeps data). `docker compose down -v` deletes the database.
 
@@ -116,6 +175,7 @@ add or confirm an AI Provider, and choose your starting level. To add accounts l
 | `apps/server`         | Go server (std `net/http`, pgx, goose migrations)                       |
 | `apps/web`            | Vite + React SPA (React Router, Tailwind 4, shadcn/ui)                  |
 | `apps/mobile`         | Expo + TypeScript (phone-only Android app)                              |
+| `apps/scanner`        | Tauri 2 + React + Rust (the Windows Scanner)                            |
 | `packages/api-client` | `@vjt/api-client`: TS types + client generated from the spec            |
 | `packages/core`       | `@vjt/core`: UI-agnostic hooks/state shared by the web and mobile apps  |
 | `packages/design`     | `@vjt/design`: design tokens, generated into web and native CSS         |
@@ -123,7 +183,8 @@ add or confirm an AI Provider, and choose your starting level. To add accounts l
 ### Prerequisites
 
 Install [mise](https://mise.jdx.dev) and run `mise install` in the repo root. It provides the pinned
-Go, Node and pnpm versions from `mise.toml`.
+Go, Node, pnpm and Rust versions from `mise.toml`. Rust is only needed for the Scanner
+(see [Building the Scanner](#building-the-scanner)).
 
 ### Common commands (from the repo root)
 
@@ -139,6 +200,27 @@ pnpm generate     # regenerate Go stubs and the TS client from api/openapi.yaml
 All of these run through Turborepo; the Go commands are wrapped by `apps/server/package.json`.
 
 Postgres-backed Go tests are skipped unless `TEST_DATABASE_URL` is set (CI sets it). Each such test gets its own throwaway schema (`internal/dbtest`), so packages can share one database.
+
+### Building the Scanner
+
+The Scanner only builds on Windows. You need, besides the Node, pnpm and Rust that mise provides:
+
+- The **Visual Studio Build Tools** with the "Desktop development with C++" workload (MSVC and the Windows SDK).
+- **cmake** on your `PATH`. The Opus audio encoder (libopus) is built from source and needs it.
+- The **WebView2** runtime (part of Windows 11, and of up-to-date Windows 10).
+
+```sh
+pnpm install
+pnpm --filter @vjt/scanner tauri:dev      # run it with hot reload
+pnpm --filter @vjt/scanner tauri:build    # the NSIS installer, in src-tauri/target/release/bundle/nsis
+pnpm --filter @vjt/scanner lint:rust      # cargo fmt --check and clippy
+pnpm --filter @vjt/scanner test:rust      # cargo test
+```
+
+The Scanner's `lint`, `typecheck` and `test` scripts cover only its TypeScript and run in turbo with the other
+packages. The Rust build can fail on Windows' 260-character path limit deep inside libopus's build directory. If it
+does, set `CARGO_TARGET_DIR` to a short path such as `C:\t` (CI does). The first `tauri build` downloads NSIS. A local
+build has the version in `tauri.conf.json` (`0.0.0`): the release workflow sets the real one from the tag.
 
 ### Regenerating from the OpenAPI spec
 
@@ -183,6 +265,13 @@ The same workflow builds the Android APK (ADR-0012), signed with one release key
 A tag creates a GitHub Release with `virtual-japan-tutor-X.Y.Z.apk` attached (`-rc` tags are marked as pre-releases).
 A push to `main` replaces the APK on the rolling `dev` pre-release. The job refuses to publish if any signing setting is
 missing. **Losing the keystore means existing installs cannot be updated**, so keep an offline backup.
+
+A tag also builds the Windows Scanner (on `windows-latest`, in release mode) and attaches the NSIS installer to the same
+release as `virtual-japan-tutor-scanner_X.Y.Z_x64-setup.exe`, with a `.sha256` file. The version comes from the tag
+(`tauri build --config` overrides the version in `tauri.conf.json`), so no file holds it. The installer is unsigned. It
+is attached once the Android job has made the release, and it is built for tags only, not for `main`. CI (`ci.yml`)
+runs the Scanner's `cargo fmt`, `clippy`, `cargo test` and a debug bundle on Windows for every `main` commit and tag,
+and for every pull request that touches the Scanner or the packages it uses.
 
 Cut a release from the **Release** workflow: on `main`, run `release.yml` from the Actions tab, or run
 `gh workflow run release.yml`. It reads the conventional commits since the last final release, picks the version,
