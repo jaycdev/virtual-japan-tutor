@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { openTokenDialog, TOKEN_DIALOG_ID } from "./tokenDialog.ts";
 
 function open() {
-  const answer = openTokenDialog({ doc: document, language: "en", theme: "light", shadowMode: "open", isUserEvent: () => true });
+  const answer = openTokenDialog({ doc: document, language: "en", shadowMode: "open", isUserEvent: () => true });
   const host = document.getElementById(TOKEN_DIALOG_ID)!;
   const root = host.shadowRoot!;
   return { answer, host, input: root.querySelector("input")!, form: root.querySelector("form")! };

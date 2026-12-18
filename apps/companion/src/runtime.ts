@@ -30,7 +30,6 @@ import {
   writeLanguage,
   writeShowBeforeAnswer,
 } from "./settings.ts";
-import { themeOf, watchTheme } from "./theme.ts";
 import { openTokenDialog } from "./tokenDialog.ts";
 import { createTokenStore } from "./tokenStore.ts";
 import { watchUrl, type WatchedWindow } from "./watcher.ts";
@@ -90,13 +89,14 @@ export function startCompanion(env: CompanionEnvironment): () => void {
       api,
       serverOrigin,
       language,
-      theme: themeOf(doc),
       onSetToken: () => void guarded(setToken),
       ...(env.createAudio ? { createAudio: env.createAudio } : {}),
       ...(env.blobUrls ? { blobUrls: env.blobUrls } : {}),
       ...(env.shadowMode ? { shadowMode: env.shadowMode } : {}),
       ...(env.isUserEvent ? { isUserEvent: env.isUserEvent } : {}),
     });
+    // A review wants the compact card under its answer; a word page, the full one.
+    panel.setLayout(mode.kind === "review" ? "compact" : "full");
     return panel;
   };
 
@@ -146,7 +146,7 @@ export function startCompanion(env: CompanionEnvironment): () => void {
   };
 
   const setToken = async () => {
-    const answer = await openTokenDialog({ doc, language, theme: themeOf(doc),
+    const answer = await openTokenDialog({ doc, language,
       ...(env.shadowMode ? { shadowMode: env.shadowMode } : {}),
       ...(env.isUserEvent ? { isUserEvent: env.isUserEvent } : {}),
     });
@@ -276,7 +276,6 @@ export function startCompanion(env: CompanionEnvironment): () => void {
   // — Watching the page. —
   let observer: MutationObserver | null = null;
   let observedKind: "word" | "review" | null = null;
-  let stopTheme: (() => void) | null = null;
   let debounce: ReturnType<typeof setTimeout> | null = null;
   let maxWait: ReturnType<typeof setTimeout> | null = null;
 
@@ -299,8 +298,6 @@ export function startCompanion(env: CompanionEnvironment): () => void {
   };
 
   const startWatchingPage = (kind: "word" | "review") => {
-    // The panel's theme is MaruMori's now, whatever it was when the Learner left.
-    panel?.setTheme(themeOf(doc));
     if (observer && observedKind === kind) return;
     observer?.disconnect();
     observer = new MutationObserver(schedule);
@@ -315,14 +312,11 @@ export function startCompanion(env: CompanionEnvironment): () => void {
         ? { childList: true, subtree: true }
         : { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["disabled"] },
     );
-    stopTheme ??= watchTheme(doc, (theme) => panel?.setTheme(theme));
   };
   const stopWatchingPage = () => {
     observer?.disconnect();
     observer = null;
     observedKind = null;
-    stopTheme?.();
-    stopTheme = null;
     clearTimers();
   };
 

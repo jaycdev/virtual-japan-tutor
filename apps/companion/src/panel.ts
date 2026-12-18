@@ -18,11 +18,14 @@ import type { MinedSentence } from "@vjt/api-client";
 import { appendRuby } from "./rubyDom.ts";
 import { say, sayRuby } from "./settings.ts";
 import type { SentencesResult, ServerApi, Trouble } from "./serverApi.ts";
-import { THEME_STYLE } from "./styles.ts";
-import type { Theme } from "./theme.ts";
+import { icon, type IconName } from "./icons.ts";
+import { BASE_STYLE } from "./styles.ts";
 
 /** The element the panel lives in, found by this id. */
 export const PANEL_ID = "vjt-companion-panel";
+
+/** "full": the Snapshot beside the sentence. "compact": narrower and stacked, to sit under a review answer. */
+export type PanelLayout = "full" | "compact";
 
 /** What the panel plays a Voice Clip through. */
 export interface PanelAudio {
@@ -46,7 +49,6 @@ export interface PanelOptions {
   /** The server's origin, as the Companion calls it (the Mining Library link goes there). */
   serverOrigin: string;
   language: InterfaceLanguage;
-  theme: Theme;
   /** The Learner wants to set the Device Token. */
   onSetToken(): void;
   /** For tests: stand-ins for the audio element and for blob URLs, and a shadow root they can look into. */
@@ -66,37 +68,74 @@ export interface Panel {
   /** Forgets the word and gives back its media; the host stays where it is. */
   clear(): void;
   setLanguage(language: InterfaceLanguage): void;
-  setTheme(theme: Theme): void;
+  /** How much room the panel takes: "full" on a word page, "compact" under a review answer. */
+  setLayout(layout: PanelLayout): void;
   /** Gives everything back and takes the host off the page. */
   destroy(): void;
 }
 
-// The colours are in styles.ts. The theme is MaruMori's own (the class on <html>), passed in
-// as `data-theme` on the host.
+// The colours, sizes and base look are in styles.ts: MaruMori's own theme variables.
+// A narrow screen and the compact layout both stack the card, so those rules are written once.
+const COMPACT = ':host([data-layout="compact"])';
+const stacked = (scope: string) => `
+  ${scope} .card { flex-direction: column; align-items: stretch; gap: 16px; padding: 16px; }
+  ${scope} .thumb, ${scope} .thumb-skeleton { width: 100%; max-height: 160px; }
+  ${scope} .sentence { font-size: var(--vjt-lg); }
+`;
+
 const STYLE = `
-  :host { display: block; margin: 16px 0; }
-  .panel { color: var(--vjt-fg); font-size: 0.9375rem; line-height: 1.5; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-  h3 { margin: 0; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--vjt-muted); }
-  .pager { display: flex; align-items: center; gap: 4px; color: var(--vjt-muted); font-size: 0.8125rem; }
-  .card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--vjt-border); border-radius: 10px; background: var(--vjt-surface); }
-  .thumb { align-self: flex-start; padding: 0; border: 1px solid var(--vjt-border); border-radius: 8px; overflow: hidden; line-height: 0; }
-  .thumb img { display: block; width: 144px; height: 80px; object-fit: cover; }
-  .thumb-note { color: var(--vjt-muted); font-size: 0.8125rem; }
-  .row { display: flex; align-items: flex-start; gap: 8px; }
-  .sentence { flex: 1; min-width: 0; margin: 0; font-size: 1.125rem; }
-  mark { background: var(--vjt-mark); color: inherit; border-radius: 3px; padding: 0 2px; font-weight: 600; }
-  .play { flex: none; min-width: 32px; }
-  .source { margin: 0; color: var(--vjt-muted); font-size: 0.8125rem; }
-  .translation { text-align: left; padding: 0; border-radius: 4px; color: var(--vjt-muted); font-style: italic; }
+  :host { display: block; margin: 32px 0; }
+  ${COMPACT} { width: 100%; max-width: 535px; margin: 16px auto; }
+  .panel { color: var(--vjt-text); font-size: var(--vjt-base); line-height: 1.5; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+  h3 { margin: 0; color: var(--vjt-title); font-size: var(--vjt-2xl); font-weight: 700; line-height: 2rem; }
+  .origin { color: var(--vjt-text); font-size: var(--vjt-base); font-weight: 400; }
+  .pager { display: flex; align-items: center; gap: 8px; color: var(--vjt-text); font-size: var(--vjt-sm); }
+  .card { display: flex; align-items: flex-start; gap: 20px; padding: 20px; border-radius: 16px; background: var(--vjt-card); }
+  .card.note { display: block; }
+  .thumb {
+    position: relative; display: block; flex: none; width: 200px; aspect-ratio: 16 / 9; padding: 0; overflow: hidden;
+    border-radius: 12px; transition: var(--vjt-transition);
+  }
+  .thumb:hover { transform: translateY(-2px); box-shadow: 0 6px 16px color-mix(in srgb, CanvasText 22%, transparent); }
+  .thumb img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+  .content { display: flex; flex: 1; flex-direction: column; gap: 12px; min-width: 0; }
+  .row { display: flex; align-items: flex-start; gap: 16px; }
+  .lines { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
+  .sentence { margin: 0; color: var(--vjt-title); font-size: var(--vjt-xl); font-weight: 500; line-height: 1.7; }
+  /* Narrower than MaruMori's English keyword chip: Japanese has no spaces, so wide side padding reads as gaps in the sentence. */
+  mark { padding: 2px 2px; border-radius: 5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; color: var(--vjt-accent); background: var(--vjt-accent-soft); font-weight: 700; }
+  .play {
+    display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 10px;
+    border-radius: 50%; color: var(--vjt-white); background: var(--vjt-accent); transition: var(--vjt-transition);
+  }
+  .play:hover:not(:disabled) { filter: brightness(1.1); }
+  .source { align-self: flex-start; margin: 0; }
+  .translation { display: flex; align-items: flex-start; gap: 8px; padding: 0; color: var(--vjt-title); font-weight: 500; text-align: left; }
   .translation.blurred span { filter: blur(5px); user-select: none; }
-  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-  .confirm { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--vjt-danger); border-radius: 8px; }
-  .confirm p { margin: 0; }
+  .translation .hint { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--vjt-text); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .confirm { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-radius: 12px; background: var(--vjt-red-soft); }
+  .confirm p { margin: 0; color: var(--vjt-title); font-weight: 500; }
+  .confirm p.quiet { color: var(--vjt-text); font-weight: 400; }
   .confirm .buttons { display: flex; gap: 8px; }
-  .lightbox { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--vjt-overlay); }
-  .lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; border: 1px solid var(--vjt-border); }
-  .lightbox button { position: absolute; top: 12px; right: 12px; background: var(--vjt-dialog); border-color: var(--vjt-border); }
+  .skeleton { border-radius: 8px; background: var(--vjt-skeleton); opacity: 0.5; animation: vjt-pulse 1.4s ease-in-out infinite; }
+  .thumb-skeleton { flex: none; width: 200px; aspect-ratio: 16 / 9; border-radius: 12px; }
+  .bar { height: 16px; }
+  .bar.wide { width: 80%; }
+  .bar.narrow { width: 55%; }
+  .bar.pill-sized { width: 96px; height: 24px; border-radius: 16px; }
+  @keyframes vjt-pulse { 50% { opacity: 0.25; } }
+  .lightbox { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--vjt-backdrop); }
+  .lightbox img { max-width: 100%; max-height: 100%; border-radius: 16px; }
+  .lightbox .round { position: absolute; top: 16px; right: 16px; width: 40px; height: 40px; padding: 10px; color: var(--vjt-title); background: var(--vjt-card); }
+  ${COMPACT} h3 { font-size: var(--vjt-lg); line-height: 1.5rem; }
+  ${COMPACT} .origin { font-size: var(--vjt-sm); }
+  ${COMPACT} .head { margin-bottom: 8px; }
+  ${COMPACT} .pager .round { width: 28px; height: 28px; padding: 5px; }
+  ${stacked(COMPACT)}
+  @media (max-width: 560px) { ${stacked("")} }
 `;
 
 type Failure = Trouble["status"] | PanelFailure;
@@ -141,10 +180,10 @@ export function createPanel(options: PanelOptions): Panel {
 
   const host = doc.createElement("div");
   host.id = PANEL_ID;
-  host.dataset.theme = options.theme;
+  host.dataset.layout = "full";
   const root = host.attachShadow({ mode: options.shadowMode ?? "closed" });
   const style = doc.createElement("style");
-  style.textContent = THEME_STYLE + STYLE;
+  style.textContent = BASE_STYLE + STYLE;
   const body = doc.createElement("div");
   body.className = "panel";
   root.append(style, body);
@@ -198,12 +237,12 @@ export function createPanel(options: PanelOptions): Panel {
     el.addEventListener("click", onlyTrusted ? trusted(onClick) : () => onClick());
     return el;
   };
-  /** A button whose label is a glyph and whose name is a table entry. */
-  const iconButton = (glyph: string, label: StringKey, onClick: () => void, className = "", disabled = false) => {
+  /** A button whose face is an icon and whose name is a table entry. */
+  const iconButton = (name: IconName, label: StringKey, onClick: () => void, className = "", disabled = false) => {
     const el = doc.createElement("button");
     el.type = "button";
     el.className = className;
-    el.textContent = glyph;
+    el.append(icon(doc, name));
     el.dataset.focus = label;
     el.setAttribute("aria-label", t(label));
     el.disabled = disabled;
@@ -364,18 +403,57 @@ export function createPanel(options: PanelOptions): Panel {
   };
 
   // — Drawing. —
+  const div = (className: string) => {
+    const el = doc.createElement("div");
+    el.className = className;
+    return el;
+  };
+  /** The card MaruMori draws its sections in. */
+  const card = (extra = "") => div(extra ? `card ${extra}` : "card");
+
   const failureLine = (failure: Failure, className = "quiet") => {
     const line = textEl("p", TROUBLE_LINES[failure], { origin: serverOrigin }, className);
     if (failure === "no-token" || failure === "refused") {
       line.append(doc.createTextNode(" "));
-      line.append(button("companion.menuSetToken", onSetToken, "link"));
+      line.append(button("companion.menuSetToken", onSetToken, "pill blue"));
     }
     return line;
   };
 
+  /** A line of muted text (or a trouble) inside the card. */
+  const drawNote = (line: HTMLElement): HTMLElement => {
+    const note = card("note");
+    note.append(line);
+    return note;
+  };
+
+  /** A gentle placeholder in the card's shape while the sentences are on their way. */
+  const drawSkeleton = (): HTMLElement => {
+    const el = card("loading");
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-label", t("companion.loading"));
+    const content = div("content");
+    content.append(div("skeleton bar wide"), div("skeleton bar narrow"), div("skeleton bar pill-sized"));
+    el.append(div("skeleton thumb-skeleton"), content);
+    return el;
+  };
+
+  const drawPlayButton = (sentence: MinedSentence): HTMLElement => {
+    const mine = voice?.id === sentence.id ? voice.status : "idle";
+    const active = mine === "loading" || mine === "playing";
+    const el = iconButton(
+      mine === "playing" ? "stop" : mine === "loading" ? "spinner" : "play",
+      active ? "mining.voiceClipStop" : "mining.voiceClipPlay",
+      () => void toggleVoice(),
+      "play",
+    );
+    el.dataset.state = active ? mine : "idle";
+    return el;
+  };
+
   const drawCard = (sentence: MinedSentence): HTMLElement => {
-    const card = doc.createElement("div");
-    card.className = "card";
+    const el = card();
+    const content = div("content");
 
     if (sentence.hasSnapshot && snapshot?.id === sentence.id) {
       if (snapshot.status === "ready") {
@@ -394,14 +472,19 @@ export function createPanel(options: PanelOptions): Panel {
           startKeys();
           render();
         });
-        card.append(thumb);
-      } else if (snapshot.status === "error") {
-        card.append(textEl("p", "mining.snapshotFailed", undefined, "thumb-note"));
+        el.append(thumb);
+      } else if (snapshot.status === "loading") {
+        const placeholder = div("skeleton thumb-skeleton");
+        placeholder.setAttribute("aria-hidden", "true");
+        el.append(placeholder);
+      } else {
+        content.append(textEl("p", "mining.snapshotFailed", undefined, "quiet thumb-note"));
       }
     }
 
-    const row = doc.createElement("div");
-    row.className = "row";
+    const row = div("row");
+    if (sentence.hasVoiceClip) row.append(drawPlayButton(sentence));
+    const lines = div("lines");
     const text = doc.createElement("p");
     text.className = "sentence";
     text.lang = "ja";
@@ -414,26 +497,10 @@ export function createPanel(options: PanelOptions): Panel {
         text.append(doc.createTextNode(part.text));
       }
     }
-    row.append(text);
-    if (sentence.hasVoiceClip) {
-      const mine = voice?.id === sentence.id ? voice.status : "idle";
-      const active = mine === "loading" || mine === "playing";
-      row.append(
-        iconButton(mine === "playing" ? "■" : mine === "loading" ? "…" : "▶", active ? "mining.voiceClipStop" : "mining.voiceClipPlay", () => void toggleVoice(), "play"),
-      );
-    }
-    card.append(row);
-    if (voice?.id === sentence.id && voice.status === "error") card.append(textEl("p", "mining.voiceClipFailed", undefined, "error"));
-
-    if (sentence.source !== "") {
-      const source = doc.createElement("p");
-      source.className = "source";
-      appendRuby(doc, source, sayRuby(language, "mining.source", { source: sentence.source }));
-      card.append(source);
-    }
+    lines.append(text);
 
     if (sentence.translation === null) {
-      card.append(textEl("p", "mining.noTranslation", undefined, "source"));
+      lines.append(textEl("p", "mining.noTranslation", undefined, "quiet"));
     } else {
       const reveal = doc.createElement("button");
       reveal.type = "button";
@@ -445,21 +512,35 @@ export function createPanel(options: PanelOptions): Panel {
       translation.lang = "en";
       translation.textContent = sentence.translation;
       reveal.append(translation);
+      if (!revealed) {
+        const hint = icon(doc, "hidden");
+        hint.classList.add("hint");
+        reveal.append(hint);
+      }
       reveal.addEventListener("click", () => {
         revealed = !revealed;
         render();
       });
-      card.append(reveal);
+      lines.append(reveal);
     }
+    row.append(lines);
+    content.append(row);
+
+    if (sentence.source !== "") {
+      const source = doc.createElement("p");
+      source.className = "source pill purple";
+      appendRuby(doc, source, sayRuby(language, "mining.source", { source: sentence.source }));
+      content.append(source);
+    }
+    if (voice?.id === sentence.id && voice.status === "error") content.append(textEl("p", "mining.voiceClipFailed", undefined, "error"));
 
     if (deleteFailure) {
-      card.append(deleteFailure === "failed" ? textEl("p", "companion.deleteFailed", undefined, "error") : failureLine(deleteFailure, "error"));
+      content.append(deleteFailure === "failed" ? textEl("p", "companion.deleteFailed", undefined, "error") : failureLine(deleteFailure, "error"));
     }
 
     if (deleting === "no") {
-      const actions = doc.createElement("div");
-      actions.className = "actions";
-      const edit = textEl("a", "companion.editInLibrary", undefined, "link");
+      const actions = div("actions");
+      const edit = textEl("a", "companion.editInLibrary", undefined, "pill blue");
       edit.href = `${serverOrigin}/mining?word=${entSeq ?? ""}`;
       edit.target = "_blank";
       edit.rel = "noopener noreferrer";
@@ -472,43 +553,45 @@ export function createPanel(options: PanelOptions): Panel {
             deleteFailure = null;
             render();
           },
-          "danger",
+          "pill red",
           "mining.delete",
           true,
         ),
       );
-      card.append(actions);
+      content.append(actions);
     } else {
-      const confirm = doc.createElement("div");
-      confirm.className = "confirm";
+      const confirm = div("confirm");
       confirm.setAttribute("role", "group");
       confirm.setAttribute("aria-label", t("mining.deleteTitle"));
-      const buttons = doc.createElement("div");
-      buttons.className = "buttons";
-      const yes = button("mining.delete", () => void confirmDelete(), "danger", "confirm-delete", true);
-      const no = button("mining.deleteKeep", () => {
-        deleting = "no";
-        render();
-      });
+      const buttons = div("buttons");
+      const yes = button("mining.delete", () => void confirmDelete(), "pill solid", "confirm-delete", true);
+      const no = button(
+        "mining.deleteKeep",
+        () => {
+          deleting = "no";
+          render();
+        },
+        "pill plain",
+      );
       yes.disabled = no.disabled = deleting === "busy";
       buttons.append(yes, no);
       confirm.append(textEl("p", "mining.deleteTitle"), textEl("p", "mining.deleteBody", { text: sentence.text }, "quiet"), buttons);
-      card.append(confirm);
+      content.append(confirm);
     }
-    return card;
+    el.append(content);
+    return el;
   };
 
   const drawLightbox = (): HTMLElement | null => {
     if (!enlarged || snapshot?.status !== "ready") return null;
-    const overlay = doc.createElement("div");
-    overlay.className = "lightbox";
+    const overlay = div("lightbox");
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
     overlay.setAttribute("aria-label", t("mining.snapshotAlt"));
     const img = doc.createElement("img");
     img.src = snapshot.url;
     img.alt = t("mining.snapshotAlt");
-    overlay.append(img, iconButton("×", "mining.snapshotCloseAria", closeLightbox));
+    overlay.append(img, iconButton("close", "mining.snapshotCloseAria", closeLightbox, "round"));
     overlay.addEventListener("click", (event) => {
       if (event.target === overlay) closeLightbox();
     });
@@ -532,41 +615,50 @@ export function createPanel(options: PanelOptions): Panel {
     stopKeys = () => doc.removeEventListener("keydown", onKey);
   }
 
+  /** The section's heading, like MaruMori's own ("Meaning Story (MaruMori)"), with the pager at its right. */
+  const drawHeader = (): HTMLElement => {
+    const header = div("head");
+    const title = div("title");
+    const origin = doc.createElement("span");
+    origin.className = "origin";
+    origin.textContent = `(${t("brand.app")})`;
+    title.append(textEl("h3", "mining.sectionTitle"), origin);
+    header.append(title);
+    if (total > 1) {
+      const pager = div("pager");
+      const busy = deleting === "busy";
+      const count = doc.createElement("span");
+      appendRuby(doc, count, sayRuby(language, "companion.pageOf", { n: index + 1, total }));
+      pager.append(
+        iconButton("previous", "companion.prevSentence", () => goTo(index - 1), "round", index === 0 || busy),
+        count,
+        iconButton("next", "companion.nextSentence", () => goTo(index + 1), "round", busy || loadingMore || (index >= sentences.length - 1 && !hasMoreToLoad())),
+      );
+      header.append(pager);
+    }
+    return header;
+  };
+
   function render() {
     const focused = (root.activeElement as HTMLElement | null)?.dataset?.focus;
     body.replaceChildren();
     switch (view.kind) {
       case "empty":
-        if (entSeq !== null) body.append(textEl("p", "companion.noMined", undefined, "quiet"));
+        if (entSeq !== null) body.append(drawNote(textEl("p", "companion.noMined", undefined, "quiet")));
         break;
       case "loading":
-        body.append(textEl("p", "companion.loading", undefined, "quiet"));
+        body.append(drawSkeleton());
         break;
       case "failure":
-        body.append(failureLine(view.failure));
+        body.append(drawNote(failureLine(view.failure)));
         break;
       case "sentences": {
         const sentence = sentences[index];
         if (!sentence) {
-          body.append(textEl("p", "companion.noMined", undefined, "quiet"));
+          body.append(drawNote(textEl("p", "companion.noMined", undefined, "quiet")));
           break;
         }
-        const header = doc.createElement("header");
-        header.append(textEl("h3", "mining.sectionTitle"));
-        if (total > 1) {
-          const pager = doc.createElement("div");
-          pager.className = "pager";
-          const busy = deleting === "busy";
-          const count = doc.createElement("span");
-          appendRuby(doc, count, sayRuby(language, "companion.pageOf", { n: index + 1, total }));
-          pager.append(
-            iconButton("‹", "companion.prevSentence", () => goTo(index - 1), "", index === 0 || busy),
-            count,
-            iconButton("›", "companion.nextSentence", () => goTo(index + 1), "", busy || loadingMore || (index >= sentences.length - 1 && !hasMoreToLoad())),
-          );
-          header.append(pager);
-        }
-        body.append(header);
+        body.append(drawHeader());
         if (moreFailed) body.append(textEl("p", "companion.failed", undefined, "error"));
         body.append(drawCard(sentence));
         const lightbox = drawLightbox();
@@ -630,8 +722,8 @@ export function createPanel(options: PanelOptions): Panel {
       language = next;
       render();
     },
-    setTheme(next) {
-      host.dataset.theme = next;
+    setLayout(layout) {
+      host.dataset.layout = layout;
     },
     destroy() {
       forget();

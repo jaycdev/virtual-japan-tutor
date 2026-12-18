@@ -30,7 +30,6 @@ function setup(
     api,
     serverOrigin: ORIGIN,
     language: options.language ?? "en",
-    theme: "light",
     onSetToken,
     createAudio: audio.create,
     blobUrls,
@@ -131,7 +130,7 @@ describe("the Mined Sentences", () => {
     const t = setup();
     await t.panel.showWord(1358280);
     await flush();
-    const link = t.q<HTMLAnchorElement>("a.link");
+    const link = t.q<HTMLAnchorElement>("a.pill");
     expect(link?.textContent).toBe("Edit in Mining Library");
     expect(link?.href).toBe(`${ORIGIN}/mining?word=1358280`);
     expect(link?.target).toBe("_blank");
@@ -147,11 +146,15 @@ describe("the Mined Sentences", () => {
     expect(t.root.querySelectorAll("button")).toHaveLength(0);
   });
 
-  it("shows a loading line while it waits, and does not ask again for the same word", async () => {
+  it("shows a gentle skeleton while it waits, named for assistive technology, and does not ask again for the same word", async () => {
     const t = setup();
     const loading = t.panel.showWord(1);
-    expect(t.text()).toBe("Loading Mined Sentences…");
+    expect(t.text()).toBe("");
+    expect(t.q(".card.loading")?.getAttribute("role")).toBe("status");
+    expect(t.q(".card.loading")?.getAttribute("aria-label")).toBe("Loading Mined Sentences…");
+    expect(t.root.querySelectorAll(".skeleton").length).toBeGreaterThan(0);
     await loading;
+    expect(t.q(".card.loading")).toBeNull();
     await t.panel.showWord(1);
     expect(t.api?.listMinedSentences).toHaveBeenCalledTimes(1);
     await t.panel.showWord(1, true);
@@ -276,10 +279,31 @@ describe("the Voice Clip", () => {
     t.byLabel("Play the Voice Clip")?.click();
     await flush();
     expect(t.api?.voiceClip).toHaveBeenCalledWith("s3");
+    expect(t.q(".play")?.getAttribute("data-state")).toBe("playing");
+    expect(t.q(".play svg")?.dataset.icon).toBe("stop");
     expect(t.audio.made).toHaveLength(1);
     expect(t.audio.made[0]?.url).toBe(t.blobUrls.made.at(-1));
     expect(t.audio.made[0]?.playing).toBe(true);
     expect(t.byLabel("Stop the Voice Clip")).not.toBeNull();
+  });
+
+  it("shows a triangle to play, and a spinner while the clip is on its way", async () => {
+    let release: () => void = () => undefined;
+    const api = fakeApi({ sentences: { status: "ok", sentences: [newest], total: 1 } });
+    api.voiceClip.mockImplementation(() => new Promise((resolve) => (release = () => resolve(bytes(2)))));
+    const t = setup(api);
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q(".play")?.getAttribute("data-state")).toBe("idle");
+    expect(t.q(".play svg")?.dataset.icon).toBe("play");
+
+    t.byLabel("Play the Voice Clip")?.click();
+    expect(t.q(".play")?.getAttribute("data-state")).toBe("loading");
+    expect(t.q(".play svg")?.dataset.icon).toBe("spinner");
+    expect(t.byLabel("Stop the Voice Clip")).not.toBeNull();
+    release();
+    await flush();
+    expect(t.q(".play svg")?.dataset.icon).toBe("stop");
   });
 
   it("stops when pressed again, and plays again without fetching again", async () => {
@@ -448,7 +472,7 @@ describe("deleting", () => {
 describe("deleting, paging and the page's own scripts", () => {
   it("ignores a click on Delete that no Learner made (a script's element.click())", async () => {
     const api = fakeApi({ sentences: { status: "ok", sentences: [newest, middle], total: 2 } });
-    const panel = createPanel({ doc: document, api, serverOrigin: ORIGIN, language: "en", theme: "light", onSetToken: vi.fn(), shadowMode: "open" });
+    const panel = createPanel({ doc: document, api, serverOrigin: ORIGIN, language: "en", onSetToken: vi.fn(), shadowMode: "open" });
     made.push(panel);
     document.body.append(panel.host);
     await panel.showWord(1);
@@ -463,7 +487,7 @@ describe("deleting, paging and the page's own scripts", () => {
   });
 
   it("is a closed shadow root unless a test asks otherwise, so the page's scripts cannot look in", () => {
-    const panel = createPanel({ doc: document, api: null, serverOrigin: ORIGIN, language: "en", theme: "light", onSetToken: vi.fn() });
+    const panel = createPanel({ doc: document, api: null, serverOrigin: ORIGIN, language: "en", onSetToken: vi.fn() });
     made.push(panel);
     expect(panel.host.shadowRoot).toBeNull();
   });
@@ -563,21 +587,97 @@ describe("when there is nothing to show", () => {
   });
 });
 
-describe("the theme", () => {
-  it("follows the theme it is told about, live", () => {
-    const t = setup();
-    expect(t.panel.host.dataset.theme).toBe("light");
-    t.panel.setTheme("dark");
-    expect(t.panel.host.dataset.theme).toBe("dark");
-    t.panel.setTheme("light");
-    expect(t.panel.host.dataset.theme).toBe("light");
+describe("the look", () => {
+  const css = () => setup().root.querySelector("style")?.textContent ?? "";
+
+  it("reads MaruMori's theme variables, each with a fallback, and writes no colour out", () => {
+    const style = css();
+    for (const name of ["--card-bg", "--dark-gray", "--medium-gray", "--vocabulary", "--blue-transparent", "--red-transparent", "--purple-transparent", "--modal-background", "--text-2xl", "--transition"]) {
+      expect(style, name).toContain(`var(${name},`);
+    }
+    expect(style).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+    expect(style).not.toContain("font-family");
+    expect(style).not.toContain("data-theme");
   });
 
-  it("keeps its colours in one place, as custom properties, with none written out", () => {
+  it("stands still for a Learner who asks for less motion", () => {
+    expect(css()).toMatch(/prefers-reduced-motion: reduce\)\s*{[^}]*animation: none/);
+  });
+
+  it("is the full card until it is told to be compact, and says which on its host", () => {
     const t = setup();
-    const css = t.root.querySelector("style")?.textContent ?? "";
-    expect(css).toContain(":host([data-theme=\"dark\"]) { color-scheme: dark; }");
-    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+    expect(t.panel.host.dataset.layout).toBe("full");
+    t.panel.setLayout("compact");
+    expect(t.panel.host.dataset.layout).toBe("compact");
+    expect(css()).toContain(':host([data-layout="compact"])');
+    t.panel.setLayout("full");
+    expect(t.panel.host.dataset.layout).toBe("full");
+  });
+});
+
+describe("the section", () => {
+  it("is headed like MaruMori's own sections, with the product's name muted after the title", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q("h3")?.textContent).toBe("Mined Sentences");
+    expect(t.q(".title .origin")?.textContent).toBe("(Virtual Japan Tutor)");
+    expect(t.q(".head .pager")).not.toBeNull();
+    expect(t.q(".card")).not.toBeNull();
+  });
+
+  it("draws the pager's arrows, the Snapshot's close and the play button as inline SVG, not text", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    for (const label of ["Previous sentence", "Next sentence", "Play the Voice Clip"]) {
+      const button = t.byLabel(label);
+      expect(button?.querySelector("svg")?.getAttribute("aria-hidden"), label).toBe("true");
+      expect(button?.textContent, label).toBe("");
+    }
+    t.q(".thumb")?.click();
+    expect(t.byLabel("Close the Snapshot")?.querySelector("svg")).not.toBeNull();
+  });
+
+  it("marks the Target Word as a keyword chip, the Source as a pill, and the actions as pills", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q("mark")?.textContent).toBe("食べる");
+    expect(t.q("p.source")?.classList.contains("pill")).toBe(true);
+    expect(t.q("a.pill.blue")?.textContent).toBe("Edit in Mining Library");
+    expect(t.buttonNamed("Delete")?.className).toBe("pill red");
+  });
+
+  it("holds the Snapshot's place with a placeholder while it loads", async () => {
+    let release: () => void = () => undefined;
+    const api = fakeApi({ sentences: { status: "ok", sentences: [newest], total: 1 } });
+    api.snapshot.mockImplementation(() => new Promise((resolve) => (release = () => resolve(bytes(1)))));
+    const t = setup(api);
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q(".thumb-skeleton")).not.toBeNull();
+    expect(t.q(".thumb")).toBeNull();
+    release();
+    await flush();
+    expect(t.q(".thumb-skeleton")).toBeNull();
+    expect(t.q(".thumb")).not.toBeNull();
+  });
+
+  it("hints that the translation is hidden until it is shown", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q(".translation .hint")).not.toBeNull();
+    t.q("button.translation")?.click();
+    expect(t.q(".translation .hint")).toBeNull();
+  });
+
+  it("puts the Set Device Token action in the note as a blue pill", async () => {
+    const t = setup(fakeApi({ sentences: { status: "no-token" } }));
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q(".card.note button.pill.blue")?.textContent).toBe("Set Device Token");
   });
 });
 
@@ -588,7 +688,7 @@ describe("the Interface Language", () => {
     await flush();
     expect(t.q("h3")?.textContent).toBe("採集した文");
     expect(t.q(".pager")?.textContent).toContain("3文中1文目");
-    expect(t.q("a.link")?.textContent).toBe("採集ライブラリで編集");
+    expect(t.q("a.pill")?.textContent).toBe("採集ライブラリで編集");
 
     t.panel.setLanguage("en");
     expect(t.q("h3")?.textContent).toBe("Mined Sentences");

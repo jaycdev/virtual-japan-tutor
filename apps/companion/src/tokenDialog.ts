@@ -12,8 +12,7 @@
 import type { InterfaceLanguage } from "@vjt/core";
 import { appendRuby } from "./rubyDom.ts";
 import { say, sayRuby } from "./settings.ts";
-import { THEME_STYLE } from "./styles.ts";
-import type { Theme } from "./theme.ts";
+import { BASE_STYLE } from "./styles.ts";
 
 /** The element the dialog lives in, found by this id. */
 export const TOKEN_DIALOG_ID = "vjt-companion-token-dialog";
@@ -21,19 +20,25 @@ export const TOKEN_DIALOG_ID = "vjt-companion-token-dialog";
 export interface TokenDialogOptions {
   doc: Document;
   language: InterfaceLanguage;
-  theme: Theme;
   /** For tests, which look inside the shadow root. */
   shadowMode?: "open" | "closed";
   /** For tests, whose events are never trusted: which events count as made by the Learner (default: isTrusted). */
   isUserEvent?: (event: Event) => boolean;
 }
 
+// A MaruMori modal: its own panel colour, rounded, the field on the input colour with the
+// accent as its focus ring, and the blue gradient on the one button that matters.
 const STYLE = `
-  :host { position: fixed; z-index: 2147483647; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 15vh 16px 0; background: var(--vjt-overlay); }
-  form { display: flex; flex-direction: column; gap: 10px; width: min(420px, 100%); padding: 16px; border: 1px solid var(--vjt-border); border-radius: 10px; background: var(--vjt-dialog); color: var(--vjt-fg); font-size: 0.9375rem; line-height: 1.5; }
-  label { display: block; }
-  input { width: 100%; padding: 6px 8px; font: inherit; color: inherit; background: transparent; border: 1px solid var(--vjt-border); border-radius: 6px; }
-  .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+  :host { position: fixed; z-index: 2147483647; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 15vh 16px 0; background: var(--vjt-backdrop); }
+  form { display: flex; flex-direction: column; gap: 16px; width: min(420px, 100%); padding: 24px; border-radius: 16px; background: var(--vjt-modal); color: var(--vjt-text); font-size: var(--vjt-base); line-height: 1.5; }
+  label { display: block; color: var(--vjt-title); font-weight: 500; }
+  input { display: block; width: 100%; margin-top: 8px; padding: 10px 12px; font: inherit; color: var(--vjt-title); background: var(--vjt-input); border: 1px solid transparent; border-radius: 8px; transition: var(--vjt-transition); }
+  input:focus-visible { outline: 2px solid var(--vjt-accent); outline-offset: 0; }
+  .buttons { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+  .cancel { padding: 8px 16px; border-radius: 8px; color: var(--vjt-text); transition: var(--vjt-transition); }
+  .cancel:hover { color: var(--vjt-title); background: var(--vjt-accent-soft); }
+  .save { padding: 8px 20px; border-radius: 8px; color: var(--vjt-white); background: var(--vjt-gradient); font-weight: 600; transition: var(--vjt-transition); }
+  .save:hover { filter: brightness(1.08); }
 `;
 
 /** Events a page-level listener might use to read a token as it is typed or pasted. */
@@ -45,17 +50,16 @@ const open = new WeakMap<Document, Promise<string | null>>();
  * Shows the dialog and resolves with what the Learner entered (trimmed; empty means forget the
  * token), or null when they cancel. Asking again while it is open gives the same answer.
  */
-export function openTokenDialog({ doc, language, theme, shadowMode = "closed", isUserEvent = (event) => event.isTrusted }: TokenDialogOptions): Promise<string | null> {
+export function openTokenDialog({ doc, language, shadowMode = "closed", isUserEvent = (event) => event.isTrusted }: TokenDialogOptions): Promise<string | null> {
   const existing = open.get(doc);
   if (existing) return existing;
 
   const answer = new Promise<string | null>((resolve) => {
     const host = doc.createElement("div");
     host.id = TOKEN_DIALOG_ID;
-    host.dataset.theme = theme;
     const root = host.attachShadow({ mode: shadowMode });
     const style = doc.createElement("style");
-    style.textContent = THEME_STYLE + STYLE;
+    style.textContent = BASE_STYLE + STYLE;
 
     const form = doc.createElement("form");
     form.setAttribute("role", "dialog");
@@ -74,9 +78,11 @@ export function openTokenDialog({ doc, language, theme, shadowMode = "closed", i
     buttons.className = "buttons";
     const cancel = doc.createElement("button");
     cancel.type = "button";
+    cancel.className = "cancel";
     appendRuby(doc, cancel, sayRuby(language, "common.cancel"));
     const save = doc.createElement("button");
     save.type = "submit";
+    save.className = "save";
     appendRuby(doc, save, sayRuby(language, "mining.save"));
     buttons.append(cancel, save);
     form.append(label, buttons);

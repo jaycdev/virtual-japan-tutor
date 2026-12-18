@@ -717,54 +717,27 @@ describe("watching the page", () => {
   });
 });
 
-describe("the theme", () => {
-  it("is MaruMori's theme again when the Learner comes back to a page after changing it elsewhere", async () => {
+describe("the panel's layout", () => {
+  it("is the full card on a word page, and the compact one under a review's answer", async () => {
     goTo(TABERU_PAGE);
     document.body.innerHTML = wordPageHtml();
     const gm = fakeGm({ deviceToken: TOKEN });
     gm.answer(threeAnswer());
     ({ stop } = start(gm));
     await settle();
-    expect(host()?.dataset.theme).toBe("light");
+    expect(host()?.dataset.layout).toBe("full");
 
-    goTo("https://marumori.io/dashboard");
-    await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
-    document.documentElement.classList.add("dark-theme");
-    await settle();
-
-    goTo(TABERU_PAGE);
+    goTo(REVIEW_PAGE);
+    document.body.innerHTML = reviewPageHtml({ text: "熱気", answered: "correct" });
     await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
     await settle();
-    expect(host()?.dataset.theme).toBe("dark");
-  });
+    expect(host()?.dataset.layout).toBe("compact");
 
-  it("follows MaruMori's light and dark theme, live", async () => {
     goTo(TABERU_PAGE);
     document.body.innerHTML = wordPageHtml();
-    const gm = fakeGm({ deviceToken: TOKEN });
-    gm.answer(threeAnswer());
-    ({ stop } = start(gm));
+    await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
     await settle();
-    expect(host()?.dataset.theme).toBe("light");
-
-    document.documentElement.classList.add("dark-theme");
-    await settle();
-    expect(host()?.dataset.theme).toBe("dark");
-
-    document.documentElement.classList.remove("dark-theme");
-    await settle();
-    expect(host()?.dataset.theme).toBe("light");
-  });
-
-  it("starts in dark when MaruMori is dark", async () => {
-    document.documentElement.classList.add("dark-theme");
-    goTo(TABERU_PAGE);
-    document.body.innerHTML = wordPageHtml();
-    const gm = fakeGm({ deviceToken: TOKEN });
-    gm.answer(threeAnswer());
-    ({ stop } = start(gm));
-    await settle();
-    expect(host()?.dataset.theme).toBe("dark");
+    expect(host()?.dataset.layout).toBe("full");
   });
 });
 
