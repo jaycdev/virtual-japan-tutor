@@ -21,7 +21,8 @@ describe("the string subset", () => {
     for (const key of [
       "companion.noMined",
       "companion.needsToken",
-      "companion.menuLanguage",
+      "companion.menuSettings",
+      "companion.preload",
       "mining.sectionTitle",
       "mining.deleteBody",
       "mining.voiceClipPlay",

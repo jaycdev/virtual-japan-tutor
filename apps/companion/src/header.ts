@@ -23,7 +23,6 @@ export function userscriptHeader(): string {
     ["@grant", "GM_getValue"],
     ["@grant", "GM_setValue"],
     ["@grant", "GM_registerMenuCommand"],
-    ["@grant", "GM_unregisterMenuCommand"],
     ["@connect", SERVER_HOST_PLACEHOLDER],
     ["@updateURL", `${SERVER_ORIGIN_PLACEHOLDER}/companion.user.js`],
     ["@downloadURL", `${SERVER_ORIGIN_PLACEHOLDER}/companion.user.js`],

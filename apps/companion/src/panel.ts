@@ -12,12 +12,17 @@
 // or the word changes or the panel goes away. The server lists a word's sentences a page at a
 // time (200); the panel loads the next page when the Learner pages past the loaded ones.
 // Deleting needs a click the Learner made: a click a page script makes for them is ignored.
+//
+// A word's sentences and first Snapshot can be handed in already loaded, or still loading
+// (preload.ts, for a review question that was on screen before it was answered). Those are
+// only bytes: the panel makes every blob URL itself, from them, and is the only one to revoke it.
 
 import { highlightTargets, type InterfaceLanguage, type StringKey } from "@vjt/core";
 import type { MinedSentence } from "@vjt/api-client";
 import { appendRuby } from "./rubyDom.ts";
 import { say, sayRuby } from "./settings.ts";
-import type { SentencesResult, ServerApi, Trouble } from "./serverApi.ts";
+import type { MediaResult, SentencesResult, ServerApi, Trouble } from "./serverApi.ts";
+import type { Preload, PreloadedSnapshot } from "./preload.ts";
 import { icon, type IconName } from "./icons.ts";
 import { BASE_STYLE } from "./styles.ts";
 
@@ -54,6 +59,8 @@ export interface PanelOptions {
   language: InterfaceLanguage;
   /** The Learner wants to set the Device Token. */
   onSetToken(): void;
+  /** One of the word's sentences was deleted, so anything kept of the word's list is out of date. */
+  onSentenceDeleted?(entSeq: number): void;
   /** For tests: stand-ins for the audio element and for blob URLs, and a shadow root they can look into. */
   createAudio?: (url: string) => PanelAudio;
   blobUrls?: BlobUrls;
@@ -64,8 +71,12 @@ export interface PanelOptions {
 
 export interface Panel {
   readonly host: HTMLElement;
-  /** Loads and shows the sentences of a JMdict entry. The same entry again is left as it is unless `force`. */
-  showWord(entSeq: number, force?: boolean): Promise<void>;
+  /**
+   * Loads and shows the sentences of a JMdict entry. The same entry again is left as it is unless
+   * `force`. With `preload` (the word's list and first Snapshot, loaded or loading) it asks the
+   * server for neither unless that did not work: then it asks once, the normal way.
+   */
+  showWord(entSeq: number, force?: boolean, preload?: Preload): Promise<void>;
   /** Says why there is nothing to show. */
   showFailure(failure: PanelFailure): void;
   /** Forgets the word and gives back its media; the host stays where it is. */
@@ -348,7 +359,7 @@ export function createPanel(options: PanelOptions): Panel {
   const current = (): MinedSentence | null => (view.kind === "sentences" ? (sentences[index] ?? null) : null);
 
   /** A sentence comes on show: its Snapshot is fetched (the Voice Clip waits to be played). */
-  const enterSentence = () => {
+  const enterSentence = (preloaded?: Promise<PreloadedSnapshot | null>) => {
     releaseMedia();
     const sentence = current();
     if (!sentence?.hasSnapshot || !api) {
@@ -358,7 +369,13 @@ export function createPanel(options: PanelOptions): Panel {
     const run = sentenceRun;
     snapshot = { id: sentence.id, status: "loading" };
     render();
-    void api.snapshot(sentence.id).then((result) => {
+    const fetchSnapshot = (): Promise<MediaResult> =>
+      (async () => api.snapshot(sentence.id))().catch((): MediaResult => ({ status: "failed" }));
+    // A Snapshot that was preloaded is used as it is; one that was not, or that failed, is fetched the normal way.
+    const loaded: Promise<MediaResult> = preloaded
+      ? preloaded.then((early) => (early?.id === sentence.id && early.result.status === "ok" ? early.result : fetchSnapshot()))
+      : fetchSnapshot();
+    void loaded.then((result) => {
       if (run !== sentenceRun) return;
       if (result.status === "ok") {
         snapshot = { id: sentence.id, status: "ready", url: blobUrls.create(new Blob([result.bytes], { type: "image/webp" })) };
@@ -458,6 +475,7 @@ export function createPanel(options: PanelOptions): Panel {
     render();
     const result = await api.deleteMinedSentence(sentence.id);
     if (result.status === "ok") {
+      if (entSeq !== null) options.onSentenceDeleted?.(entSeq);
       const at = sentences.findIndex((s) => s.id === sentence.id);
       if (at === -1) return;
       sentences = sentences.filter((s) => s.id !== sentence.id);
@@ -487,7 +505,7 @@ export function createPanel(options: PanelOptions): Panel {
     const line = textEl("p", TROUBLE_LINES[failure], { origin: serverOrigin }, className);
     if (failure === "no-token" || failure === "refused") {
       line.append(doc.createTextNode(" "));
-      line.append(button("companion.menuSetToken", onSetToken, "pill blue"));
+      line.append(button("companion.setToken", onSetToken, "pill blue"));
     }
     return line;
   };
@@ -773,7 +791,7 @@ export function createPanel(options: PanelOptions): Panel {
 
   return {
     host,
-    async showWord(word, force = false) {
+    async showWord(word, force = false, preload) {
       if (!force && entSeq === word && view.kind !== "failure") return;
       forget();
       entSeq = word;
@@ -786,8 +804,14 @@ export function createPanel(options: PanelOptions): Panel {
       view = { kind: "loading" };
       render();
       // The API reports its own troubles as answers; a throw is one it did not foresee.
-      const result = await api.listMinedSentences(word).catch((): SentencesResult => ({ status: "failed" }));
+      const list = () => api.listMinedSentences(word).catch((): SentencesResult => ({ status: "failed" }));
+      let result = await (preload ? preload.list : list());
       if (run !== wordRun) return;
+      // A preload that did not work was silent: the one more try, the normal way, is made now.
+      if (preload && result.status !== "ok") {
+        result = await list();
+        if (run !== wordRun) return;
+      }
       if (result.status !== "ok") {
         view = { kind: "failure", failure: result.status };
         render();
@@ -797,7 +821,7 @@ export function createPanel(options: PanelOptions): Panel {
       total = Math.max(result.total, sentences.length);
       index = 0;
       view = sentences.length === 0 ? { kind: "empty" } : { kind: "sentences" };
-      enterSentence();
+      enterSentence(preload?.snapshot);
     },
     showFailure(failure) {
       forget();

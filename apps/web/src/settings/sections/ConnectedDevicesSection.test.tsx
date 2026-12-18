@@ -104,7 +104,8 @@ describe("Settings › Connected devices", () => {
     expect(screen.queryByText("Paste it into the Scanner’s settings.")).toBeNull();
     // The script comes from this very server, and Tampermonkey is named as the requirement.
     const install = screen.getByRole("link", { name: "Install the Companion script" }) as HTMLAnchorElement;
-    expect(install.href).toBe(`${window.location.origin}/companion.user.js`);
+    // ...and the link carries the page's origin, so a TLS proxy that hides https cannot make the script http.
+    expect(install.href).toBe(`${window.location.origin}/companion.user.js?origin=${encodeURIComponent(window.location.origin)}`);
     expect(screen.getByText(/Needs the Tampermonkey browser extension/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Hide the token" }));
@@ -139,7 +140,8 @@ describe("Settings › Connected devices", () => {
       const warning = await screen.findByRole("alert");
       expect(warning.textContent).toContain("http://vjt.example.com");
       expect(warning.textContent).toContain("TRUST_PROXY_HEADERS=true");
-      expect(head.mock.calls[0]?.[0]).toBe(`${window.location.origin}/companion.user.js`);
+      // The check asks for the very script the install link serves, hint included.
+      expect(head.mock.calls[0]?.[0]).toBe(`${window.location.origin}/companion.user.js?origin=${encodeURIComponent(window.location.origin)}`);
       expect(head.mock.calls[0]?.[1]?.method).toBe("HEAD");
     });
 

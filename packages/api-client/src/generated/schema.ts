@@ -30,7 +30,7 @@ export interface paths {
         };
         /**
          * The MaruMori Companion userscript, with this server's address written in
-         * @description The MaruMori Companion (ADR 0021) as a userscript for Tampermonkey, with the address of the server it was fetched from written into its `@connect`, `@updateURL` and `@downloadURL` lines and into the script itself, and the server's version as its `@version`. Public, because Tampermonkey fetches it directly and again on every update check; it never carries a token (the Learner pastes a Device Token into the Companion once). The address comes from the request's own scheme and Host. `X-Forwarded-Proto` and `X-Forwarded-Host` count only when the server is told to trust them (`TRUST_PROXY_HEADERS`). Revalidated on each use (`Cache-Control: no-cache`, with an `ETag`), so an update is seen as soon as the server has one. Not found when the server was started without the built script (`companion_unavailable`).
+         * @description The MaruMori Companion (ADR 0021) as a userscript for Tampermonkey, with the address of the server it was fetched from written into its `@connect`, `@updateURL` and `@downloadURL` lines and into the script itself, and the server's version as its `@version`. Public, because Tampermonkey fetches it directly and again on every update check; it never carries a token (the Learner pastes a Device Token into the Companion once). The address comes from the request's own scheme and Host. `X-Forwarded-Proto` and `X-Forwarded-Host` count only when the server is told to trust them (`TRUST_PROXY_HEADERS`). The optional `origin` query parameter is the origin the caller's browser used (the web app's install link sends it): when the server sees plain `http` but `origin` is the `https` origin of the very same host (and port), the script is written for `https`, and its `@updateURL` and `@downloadURL` carry the same `?origin=`. It can only raise `http` to `https`, never lower `https` to `http` or change the host or port; a hint that does not meet that is ignored (the answer is as if it were absent). Revalidated on each use (`Cache-Control: no-cache`, with an `ETag`), so an update is seen as soon as the server has one. Not found when the server was started without the built script (`companion_unavailable`).
          */
         get: operations["getCompanionScript"];
         put?: never;
@@ -2284,7 +2284,10 @@ export interface operations {
     };
     getCompanionScript: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The origin the caller used, such as `https://vjt.example.com`. */
+                origin?: string;
+            };
             header?: {
                 "If-None-Match"?: string;
             };

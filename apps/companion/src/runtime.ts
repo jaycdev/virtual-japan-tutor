@@ -4,7 +4,9 @@
 //   - the page adapters: marumori/wordPage.ts (a word page's JMdict id), marumori/reviewPage.ts
 //     and marumori/reviewQueue.ts (a review question's JMdict id), marumori/placement.ts,
 //   - the API wrapper: serverApi.ts, every call to the server,
-//   - the settings: settings.ts, the language and the review option; tokenDialog.ts, the token,
+//   - the preload cache: preload.ts, what a review question's word loads before it is answered,
+//   - the settings: settings.ts (kept values), tokenStore.ts (the token), settingsDialog.ts (the
+//     one dialog that changes them, opened from the manager's single menu entry),
 //   - the panel: panel.ts, the one thing drawn.
 //
 // MaruMori is a single-page app, so this follows the address (watcher.ts) and, on the pages it
@@ -14,23 +16,25 @@
 
 import { parseInterfaceLanguage, type InterfaceLanguage } from "@vjt/core";
 import { isServedByServer } from "./config.ts";
-import { GmUnavailableError, type Gm, type MenuCommandId } from "./gm.ts";
+import type { Gm } from "./gm.ts";
 import { fetchWordFacts, parseWordPageUrl, type WordFacts, type WordPageUrl } from "./marumori/wordPage.ts";
 import { isPlaced, place, wordPagePlacement } from "./marumori/placement.ts";
 import { isReviewPageUrl, readReviewQuestion, type ReviewQuestion } from "./marumori/reviewPage.ts";
 import { createReviewQueue, type Resolution, type ReviewQueue } from "./marumori/reviewQueue.ts";
 import { normalizeOrigin, serverOriginProblem } from "./origin.ts";
 import { createPanel, type BlobUrls, type Panel, type PanelAudio, type PanelFailure } from "./panel.ts";
+import { createPreloadCache } from "./preload.ts";
 import { createServerApi, type ServerApi } from "./serverApi.ts";
 import {
-  languageLabel,
   readLanguage,
+  readPreload,
   readShowBeforeAnswer,
   say,
   writeLanguage,
+  writePreload,
   writeShowBeforeAnswer,
 } from "./settings.ts";
-import { openTokenDialog } from "./tokenDialog.ts";
+import { closeSettingsDialog, openSettingsDialog } from "./settingsDialog.ts";
 import { createTokenStore } from "./tokenStore.ts";
 import { watchUrl, type WatchedWindow } from "./watcher.ts";
 
@@ -55,6 +59,8 @@ export interface CompanionEnvironment {
   blobUrls?: BlobUrls;
   shadowMode?: "open" | "closed";
   isUserEvent?: (event: Event) => boolean;
+  /** For tests: the time in milliseconds, which the preload cache's freshness is measured by. */
+  now?: () => number;
 }
 
 type Mode = { kind: "none" } | { kind: "word"; page: WordPageUrl } | { kind: "review"; search: string };
@@ -75,12 +81,17 @@ export function startCompanion(env: CompanionEnvironment): () => void {
 
   let language: InterfaceLanguage = "en";
   let showBeforeAnswer = false;
-  const settingsLoaded = Promise.all([readLanguage(gm), readShowBeforeAnswer(gm)])
-    .then(([lang, before]) => {
+  let preloadOn = true;
+  const settingsLoaded = Promise.all([readLanguage(gm), readShowBeforeAnswer(gm), readPreload(gm)])
+    .then(([lang, before, preload]) => {
       language = lang;
       showBeforeAnswer = before;
+      preloadOn = preload;
     })
     .catch(() => undefined);
+
+  // What a review question's word loads before the question is answered (preload.ts).
+  const preloads = api ? createPreloadCache({ api, ...(env.now ? { now: env.now } : {}) }) : null;
 
   let panel: Panel | null = null;
   const getPanel = (): Panel => {
@@ -89,7 +100,8 @@ export function startCompanion(env: CompanionEnvironment): () => void {
       api,
       serverOrigin,
       language,
-      onSetToken: () => void guarded(setToken),
+      onSetToken: () => void guarded(openSettings),
+      onSentenceDeleted: (entSeq) => preloads?.invalidate(entSeq),
       ...(env.createAudio ? { createAudio: env.createAudio } : {}),
       ...(env.blobUrls ? { blobUrls: env.blobUrls } : {}),
       ...(env.shadowMode ? { shadowMode: env.shadowMode } : {}),
@@ -132,6 +144,10 @@ export function startCompanion(env: CompanionEnvironment): () => void {
   let queue: ReviewQueue | null = null;
   const resolved = new Map<string, Promise<Resolution>>();
   const retried = new Set<string>();
+  /** The questions whose word was already asked about before an answer: once each, so a failed try is not repeated until the answer. */
+  const preloadAttempted = new Set<string>();
+  /** The question that was preloaded last and is still on screen unanswered. */
+  let preloadedIdentity: string | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   /** The review question the panel was set up for. */
   let shownIdentity: string | null = null;
@@ -146,20 +162,8 @@ export function startCompanion(env: CompanionEnvironment): () => void {
     panelWanted = false;
   };
 
-  const setToken = async () => {
-    const answer = await openTokenDialog({ doc, language,
-      ...(env.shadowMode ? { shadowMode: env.shadowMode } : {}),
-      ...(env.isUserEvent ? { isUserEvent: env.isUserEvent } : {}),
-    });
-    if (answer === null) return;
-    try {
-      await tokens.set(answer);
-    } catch (error) {
-      if (error instanceof GmUnavailableError) getPanel().showFailure("no-grant");
-      return;
-    }
-    if (shownEntSeq !== null) await getPanel().showWord(shownEntSeq, true);
-  };
+  /** Whether a review question's word is loaded before the question is answered: not while the panel shows before it. */
+  const preloading = () => preloads !== null && preloadOn && !showBeforeAnswer;
 
   // — Word pages. —
   const showWordPage = async (page: WordPageUrl, mine: number) => {
@@ -224,6 +228,24 @@ export function startCompanion(env: CompanionEnvironment): () => void {
     return known;
   };
 
+  /** Starts reading MaruMori's review queue now, so the first question finds it read. */
+  const warmQueue = () => {
+    if (mode.kind !== "review") return;
+    queue ??= createReviewQueue(maruMori, mode.search);
+    queue.warm();
+  };
+
+  /** A vocabulary question that is not answered yet: its word's Mined Sentences and first Snapshot start loading, silently. */
+  const preloadQuestion = (question: ReviewQuestion, mine: number) => {
+    const identity = question.identity;
+    if (!preloads || preloadAttempted.has(identity)) return;
+    preloadAttempted.add(identity);
+    preloadedIdentity = identity;
+    void questionResolved(question.text, identity).then((result) => {
+      if (mine === visit && result.status === "found") preloads.start(result.entSeq);
+    });
+  };
+
   /** One more try, a few seconds later, for a question whose queue could not be read; then it is let be. */
   const retryLater = (identity: string, mine: number) => {
     if (retried.has(identity)) return;
@@ -248,8 +270,17 @@ export function startCompanion(env: CompanionEnvironment): () => void {
     await settingsLoaded;
     if (mine !== visit) return;
     const question = readReviewQuestion(doc);
+    // A question is preloaded once while it is on screen unanswered. Once it is answered, or gone from the
+    // screen, it may be preloaded again when it comes back (a retry, a word whose sentences went stale,
+    // a preload that failed, a word whose sentence was deleted).
+    if (question?.answered) preloadAttempted.delete(question.identity);
+    if (preloadedIdentity !== null && preloadedIdentity !== question?.identity) {
+      preloadAttempted.delete(preloadedIdentity);
+      preloadedIdentity = null;
+    }
     const visible = question !== null && question.type === "vocabulary" && (question.answered || showBeforeAnswer);
     if (!question || !visible) {
+      if (question?.type === "vocabulary" && !question.answered && preloading()) preloadQuestion(question, mine);
       if (shownIdentity !== null || panel?.host.isConnected) removePanel();
       return;
     }
@@ -276,7 +307,7 @@ export function startCompanion(env: CompanionEnvironment): () => void {
       shownEntSeq = result.entSeq;
       const again = readReviewQuestion(doc);
       if (again?.identity === identity && again.placement) placeOnReview(again);
-      await getPanel().showWord(result.entSeq);
+      await getPanel().showWord(result.entSeq, false, preloads?.get(result.entSeq) ?? undefined);
       return;
     }
     if ((shownEntSeq !== null || unusable !== null) && question.placement) placeOnReview(question);
@@ -335,6 +366,8 @@ export function startCompanion(env: CompanionEnvironment): () => void {
     queue = null;
     resolved.clear();
     retried.clear();
+    preloadAttempted.clear();
+    preloads?.clear();
     if (retryTimer !== null) clearTimeout(retryTimer);
     retryTimer = null;
 
@@ -346,6 +379,10 @@ export function startCompanion(env: CompanionEnvironment): () => void {
     } else if (isReviewPageUrl(href)) {
       mode = { kind: "review", search: new URL(href).search };
       startWatchingPage("review");
+      void guarded(async () => {
+        await settingsLoaded;
+        if (mine === visit && preloading()) warmQueue();
+      });
       void guarded(() => keepOnReviewPage(mine));
     } else {
       mode = { kind: "none" };
@@ -353,38 +390,67 @@ export function startCompanion(env: CompanionEnvironment): () => void {
     }
   };
 
-  // — The manager's menu. —
-  // Its entries carry the language and the state they were made in, so a change takes them away
-  // and makes them again. A manager that cannot take an entry away (it did not grant
-  // GM_unregisterMenuCommand) keeps the entries it has: they still work, with old labels.
-  const menuIds: MenuCommandId[] = [];
+  // — The settings dialog, and the manager's one menu entry that opens it. —
   const setLanguage = async (choice: InterfaceLanguage) => {
     language = parseInterfaceLanguage(choice);
-    await writeLanguage(gm, language);
     panel?.setLanguage(language);
-    buildMenu();
+    await writeLanguage(gm, language);
   };
   const setShowBefore = async (show: boolean) => {
     showBeforeAnswer = show;
-    await writeShowBeforeAnswer(gm, show);
-    buildMenu();
     if (mode.kind === "review") tick();
+    await writeShowBeforeAnswer(gm, show);
   };
-  const buildMenu = () => {
-    if (menuIds.length > 0) {
-      const removed = menuIds.map((id) => gm.unregisterMenuCommand(id));
-      menuIds.length = 0;
-      if (removed.includes(false)) return;
+  const setPreload = async (on: boolean) => {
+    preloadOn = on;
+    if (on && mode.kind === "review") {
+      // Turned on mid-question: the question on screen is loaded now.
+      preloadAttempted.clear();
+      if (preloading()) warmQueue();
+      tick();
     }
-    const add = (name: string, onClick: () => void) => menuIds.push(gm.registerMenuCommand(name, () => void guarded(onClick)));
-    add(say(language, "companion.menuSetToken"), setToken);
-    for (const choice of ["en", "ja", "ja-furigana"] as const) {
-      add(say(language, "companion.menuLanguage", { language: languageLabel(choice) }), () => setLanguage(choice));
-    }
-    const state = say(language, showBeforeAnswer ? "companion.stateOn" : "companion.stateOff");
-    add(say(language, "companion.menuReviewPanel", { state }), () => setShowBefore(!showBeforeAnswer));
+    await writePreload(gm, on);
   };
-  void settingsLoaded.then(buildMenu);
+  /** What a changed token means for what is on screen: what was loaded with the old one is let go, and the panel asks again. */
+  const tokenChanged = async () => {
+    preloads?.clear();
+    preloadAttempted.clear();
+    if (shownEntSeq !== null) await getPanel().showWord(shownEntSeq, true);
+    else if (mode.kind === "review") tick();
+  };
+  const saveToken = async (token: string): Promise<boolean> => {
+    try {
+      await tokens.set(token);
+    } catch {
+      return false;
+    }
+    await tokenChanged();
+    return true;
+  };
+
+  const openSettings = async () => {
+    await settingsLoaded;
+    let hasToken = false;
+    try {
+      hasToken = (await tokens.get()) !== null;
+    } catch {
+      // Without GM_getValue there is no token to show, and saving one says so.
+    }
+    await openSettingsDialog({
+      doc,
+      settings: { language, showBeforeAnswer, preload: preloadOn },
+      hasToken,
+      onSaveToken: saveToken,
+      onClearToken: () => saveToken(""),
+      onLanguage: (choice) => void guarded(() => setLanguage(choice)),
+      onShowBeforeAnswer: (show) => void guarded(() => setShowBefore(show)),
+      onPreload: (on) => void guarded(() => setPreload(on)),
+      ...(env.shadowMode ? { shadowMode: env.shadowMode } : {}),
+      ...(env.isUserEvent ? { isUserEvent: env.isUserEvent } : {}),
+    });
+  };
+  // The one entry, made once: its label is in the language the Companion started in.
+  void settingsLoaded.then(() => gm.registerMenuCommand(say(language, "companion.menuSettings"), () => void guarded(openSettings)));
 
   const stopWatchingUrl = watchUrl(win, onAddress);
   return () => {
@@ -392,6 +458,8 @@ export function startCompanion(env: CompanionEnvironment): () => void {
     stopWatchingUrl();
     stopWatchingPage();
     if (retryTimer !== null) clearTimeout(retryTimer);
+    preloads?.clear();
+    closeSettingsDialog(doc);
     panel?.destroy();
     panel = null;
   };

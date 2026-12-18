@@ -1,11 +1,12 @@
 // The Companion's settings, kept small and in the userscript manager's own storage for this
-// script (GM_setValue), on this browser only: the Interface Language it speaks and whether the
-// panel shows on a review before the Learner has answered. (The Device Token is asked for in
-// tokenDialog.ts and kept by tokenStore.ts.)
+// script (GM_setValue), on this browser only: the Interface Language it speaks, whether the
+// panel shows on a review before the Learner has answered, and whether it preloads a review
+// question's Mined Sentences. (The Device Token is kept by tokenStore.ts.) They are all
+// changed in the one settings dialog (settingsDialog.ts) that the manager's menu opens.
 //
 // The issue says the language comes from the Learner's web settings on the server. The web
 // app keeps its Interface Language per device (GLOSSARY), so there is no server setting to
-// read; the Companion has its own choice, set from the manager's menu.
+// read; the Companion has its own choice.
 
 import {
   interfaceLanguageOptions,
@@ -20,6 +21,7 @@ import type { Gm } from "./gm.ts";
 
 const LANGUAGE_KEY = "language";
 const SHOW_BEFORE_KEY = "showBeforeAnswer";
+const PRELOAD_KEY = "preloadMinedSentences";
 
 /** The Interface Language the Companion speaks: English until the Learner chooses another. */
 export async function readLanguage(gm: Gm): Promise<InterfaceLanguage> {
@@ -30,7 +32,7 @@ export async function writeLanguage(gm: Gm, language: InterfaceLanguage): Promis
   await gm.setValue(LANGUAGE_KEY, language);
 }
 
-/** The language's name in itself, as the menu and the web app's picker show it. */
+/** The language's name in itself, as the dialog and the web app's picker show it. */
 export function languageLabel(language: InterfaceLanguage): string {
   return interfaceLanguageOptions.find((option) => option.value === language)?.label ?? language;
 }
@@ -42,6 +44,18 @@ export async function readShowBeforeAnswer(gm: Gm): Promise<boolean> {
 
 export async function writeShowBeforeAnswer(gm: Gm, show: boolean): Promise<void> {
   await gm.setValue(SHOW_BEFORE_KEY, show ? "1" : null);
+}
+
+/**
+ * Whether a review loads a question's Mined Sentences while the question is on screen. On
+ * unless switched off, so a value stored before this setting existed reads as on.
+ */
+export async function readPreload(gm: Gm): Promise<boolean> {
+  return (await gm.getValue(PRELOAD_KEY, null)) !== "0";
+}
+
+export async function writePreload(gm: Gm, on: boolean): Promise<void> {
+  await gm.setValue(PRELOAD_KEY, on ? "1" : "0");
 }
 
 type Params = Record<string, string | number>;

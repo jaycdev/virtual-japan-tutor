@@ -12,7 +12,6 @@ declare const GM_xmlhttpRequest: GmGlobals["GM_xmlhttpRequest"];
 declare const GM_getValue: GmGlobals["GM_getValue"];
 declare const GM_setValue: GmGlobals["GM_setValue"];
 declare const GM_registerMenuCommand: GmGlobals["GM_registerMenuCommand"];
-declare const GM_unregisterMenuCommand: GmGlobals["GM_unregisterMenuCommand"];
 
 /** The manager's functions as this script was granted them. */
 export function pageGmGlobals(): GmGlobals {
@@ -21,6 +20,5 @@ export function pageGmGlobals(): GmGlobals {
     GM_getValue: typeof GM_getValue !== "undefined" ? GM_getValue : undefined,
     GM_setValue: typeof GM_setValue !== "undefined" ? GM_setValue : undefined,
     GM_registerMenuCommand: typeof GM_registerMenuCommand !== "undefined" ? GM_registerMenuCommand : undefined,
-    GM_unregisterMenuCommand: typeof GM_unregisterMenuCommand !== "undefined" ? GM_unregisterMenuCommand : undefined,
   };
 }

@@ -144,6 +144,26 @@ describe("reading the queue", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
 
+  it("can be warmed: read once ahead of the first question, which then finds it read", async () => {
+    const { fetchImpl } = answering(recorded);
+    const reviews = createReviewQueue(fetchImpl, "");
+    reviews.warm();
+    reviews.warm();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await reviews.resolve("熱気", "a")).toEqual({ status: "found", entSeq: 1467810 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a warm-up that failed be, silently, and reads again for the first question", async () => {
+    const { fetchImpl } = answering(new Response("no", { status: 503 }), recorded);
+    const reviews = createReviewQueue(fetchImpl, "");
+    reviews.warm();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await reviews.resolve("熱気", "a")).toEqual({ status: "found", entSeq: 1467810 });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("does not read again for an ambiguous word", async () => {
     const { fetchImpl } = answering({ reviews: [word("1", "橋", "はし"), word("2", "箸", "はし")] });
     const reviews = createReviewQueue(fetchImpl, "");

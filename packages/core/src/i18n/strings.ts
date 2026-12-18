@@ -1698,8 +1698,8 @@ export const strings = {
   "devices.defaultCompanionName": { en: "MaruMori Companion", ja: "MaruMoriコンパニオン" },
   "devices.installCompanion": { en: "Install Companion", ja: "コンパニオンをインストール" },
   "devices.tokenWhereCompanion": {
-    en: "Paste it into the Companion: install the script below, then open Tampermonkey’s menu on a MaruMori page and choose “Set Device Token”.",
-    ja: "コンパニオンに貼《は》り付《つ》けてください。下《した》のスクリプトをインストールし、MaruMoriのページでTampermonkeyのメニューから「デバイストークンを設定《せってい》」を選《えら》びます。",
+    en: "Paste it into the Companion: install the script below, then open Tampermonkey’s menu on a MaruMori page, choose “Companion settings…” and paste it there.",
+    ja: "コンパニオンに貼《は》り付《つ》けてください。下《した》のスクリプトをインストールし、MaruMoriのページでTampermonkeyのメニューから「コンパニオンの設定《せってい》…」を選《えら》んで貼《は》り付《つ》けます。",
   },
   "devices.companionInstallLink": { en: "Install the Companion script", ja: "コンパニオンのスクリプトをインストール" },
   "devices.companionInstallNote": {
@@ -1712,7 +1712,7 @@ export const strings = {
   },
   // — The MaruMori Companion (issue #153, ADR 0021) —
   // The Companion runs on MaruMori's own pages and reads this table through @vjt/core.
-  "companion.menuSetToken": { en: "Set Device Token", ja: "デバイストークンを設定《せってい》" },
+  "companion.setToken": { en: "Set Device Token", ja: "デバイストークンを設定《せってい》" },
   "companion.tokenPrompt": {
     en: "Paste the Device Token you made in Settings > Connected devices.",
     ja: "設定《せってい》の「接続済《せつぞくず》みデバイス」で作《つく》ったデバイストークンを貼《は》り付《つ》けてください。",
@@ -1730,13 +1730,24 @@ export const strings = {
     en: "The sentence could not be deleted",
     ja: "文《ぶん》を削除《さくじょ》できませんでした",
   },
-  "companion.menuLanguage": { en: "Interface Language: {language}", ja: "表示言語《ひょうじげんご》：{language}" },
-  "companion.menuReviewPanel": {
-    en: "Reviews: panel before answering ({state}, click to switch)",
-    ja: "復習《ふくしゅう》：答《こた》える前《まえ》のパネル（{state}、クリックで切《き》り替《か》え）",
+  "companion.menuSettings": { en: "Companion settings…", ja: "コンパニオンの設定《せってい》…" },
+  "companion.settingsTitle": { en: "Companion settings", ja: "コンパニオンの設定《せってい》" },
+  "companion.settingsToken": { en: "Device Token", ja: "デバイストークン" },
+  "companion.tokenSaved": { en: "A Device Token is saved.", ja: "デバイストークンは保存《ほぞん》されています。" },
+  "companion.tokenNone": { en: "No Device Token is saved.", ja: "デバイストークンは保存《ほぞん》されていません。" },
+  "companion.tokenClear": { en: "Clear", ja: "削除《さくじょ》" },
+  "companion.tokenNotSaved": {
+    en: "The token could not be saved: your userscript manager did not give the script the permissions it asked for.",
+    ja: "トークンを保存《ほぞん》できませんでした。ユーザースクリプトマネージャーがスクリプトの求《もと》める権限《けんげん》を与《あた》えていません。",
   },
-  "companion.stateOn": { en: "on", ja: "オン" },
-  "companion.stateOff": { en: "off", ja: "オフ" },
+  "companion.settingsLanguage": { en: "Interface Language", ja: "表示言語《ひょうじげんご》" },
+  "companion.settingsReviews": { en: "Reviews", ja: "復習《ふくしゅう》" },
+  "companion.showBeforeAnswer": { en: "Show the panel before answering", ja: "答《こた》える前《まえ》にパネルを表示《ひょうじ》する" },
+  "companion.preload": { en: "Preload Mined Sentences", ja: "採集《さいしゅう》した文《ぶん》を先読《さきよ》みする" },
+  "companion.preloadNote": {
+    en: "Loads the word’s Mined Sentences while the question is on screen, so the panel appears as soon as you answer. It has no effect while the panel shows before answering.",
+    ja: "問題《もんだい》が表示《ひょうじ》されている間《あいだ》にその単語《たんご》の採集《さいしゅう》した文《ぶん》を読《よ》み込《こ》み、答《こた》えるとすぐにパネルが出《で》ます。答《こた》える前《まえ》にパネルを表示《ひょうじ》する設定《せってい》のときは効果《こうか》がありません。",
+  },
   "companion.noGrant": {
     en: "Companion: your userscript manager did not give the script the permissions it asked for. Reinstall it from your server’s Connected devices page and accept them.",
     ja: "コンパニオン：ユーザースクリプトマネージャーがスクリプトの求《もと》める権限《けんげん》を与《あた》えていません。サーバーの「接続済《せつぞくず》みデバイス」のページから入《い》れ直《なお》して、許可《きょか》してください。",

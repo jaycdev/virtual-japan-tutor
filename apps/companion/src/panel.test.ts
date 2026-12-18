@@ -3,6 +3,7 @@ import { createPanel, PANEL_ID, type Panel } from "./panel.ts";
 import type { InterfaceLanguage } from "@vjt/core";
 import { bytes, fakeApi, fakeAudioFactory, fakeBlobUrls, type FakeApi } from "./test/fakeApi.ts";
 import { minedSentence } from "./test/sentences.ts";
+import type { Preload } from "./preload.ts";
 
 const ORIGIN = "https://vjt.example.com";
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -955,5 +956,167 @@ describe("the host", () => {
     await t.panel.showWord(1);
     t.panel.destroy();
     expect(document.getElementById(PANEL_ID)).toBeNull();
+  });
+});
+
+describe("a preloaded word", () => {
+  const sentences = [newest, middle, oldest];
+  const loaded = (overrides: Partial<Preload> = {}): Preload => ({
+    list: Promise.resolve({ status: "ok", sentences, total: 3 }),
+    snapshot: Promise.resolve({ id: "s3", result: bytes(5, 6, 7) }),
+    ...overrides,
+  });
+
+  it("draws from what was loaded without asking the server for the list or the first Snapshot, and makes its own blob URL", async () => {
+    const t = setup();
+    await t.panel.showWord(1358280, false, loaded());
+    await flush();
+    expect(t.text()).toContain("三番目の食べる文。");
+    expect(t.api?.listMinedSentences).not.toHaveBeenCalled();
+    expect(t.api?.snapshot).not.toHaveBeenCalled();
+    expect(t.blobUrls.made).toHaveLength(1);
+    expect(t.q<HTMLImageElement>(".thumb img")?.src).toBe(t.blobUrls.made[0]);
+  });
+
+  it("is the panel's to give back: its URL is revoked when the sentence changes, and the bytes stay usable", async () => {
+    const t = setup();
+    const preload = loaded();
+    await t.panel.showWord(1358280, false, preload);
+    await flush();
+    const first = t.blobUrls.made[0];
+    t.byLabel("Next sentence")?.click();
+    expect(t.blobUrls.revoked).toEqual([first]);
+    t.panel.clear();
+    expect(t.blobUrls.live.size).toBe(0);
+    // The same preload again (the word asked a second time) makes a new URL from the same bytes.
+    await t.panel.showWord(1358280, false, preload);
+    await flush();
+    expect(t.blobUrls.made).toHaveLength(2);
+    expect(t.blobUrls.live.size).toBe(1);
+    expect(t.api?.snapshot).not.toHaveBeenCalled();
+  });
+
+  it("waits, with its skeleton, for a list that is still loading", async () => {
+    const t = setup();
+    let arrive: (result: Awaited<Preload["list"]>) => void = () => undefined;
+    const list = new Promise<Awaited<Preload["list"]>>((resolve) => (arrive = resolve));
+    const shown = t.panel.showWord(1358280, false, loaded({ list }));
+    expect(t.q(".loading")).not.toBeNull();
+    arrive({ status: "ok", sentences, total: 3 });
+    await shown;
+    await flush();
+    expect(t.text()).toContain("三番目の食べる文。");
+    expect(t.api?.listMinedSentences).not.toHaveBeenCalled();
+  });
+
+  it("asks once more, the normal way, when the preload failed, and says nothing of the first failure", async () => {
+    const t = setup();
+    await t.panel.showWord(1358280, false, loaded({ list: Promise.resolve({ status: "unreachable" }), snapshot: Promise.resolve(null) }));
+    await flush();
+    expect(t.api?.listMinedSentences).toHaveBeenCalledTimes(1);
+    expect(t.text()).toContain("三番目の食べる文。");
+  });
+
+  it("shows the error when that one more try fails too", async () => {
+    const api = fakeApi({ sentences: { status: "unreachable" } });
+    const t = setup(api);
+    await t.panel.showWord(1358280, false, loaded({ list: Promise.resolve({ status: "unreachable" }), snapshot: Promise.resolve(null) }));
+    expect(api.listMinedSentences).toHaveBeenCalledTimes(1);
+    expect(t.text()).toBe("Companion: cannot reach your server");
+  });
+
+  it("draws the text before a preloaded Snapshot that is still loading, and uses it when it arrives", async () => {
+    const t = setup();
+    let arrive: (value: Awaited<Preload["snapshot"]>) => void = () => undefined;
+    const snapshot = new Promise<Awaited<Preload["snapshot"]>>((resolve) => (arrive = resolve));
+    await t.panel.showWord(1358280, false, loaded({ snapshot }));
+    await flush();
+    expect(t.text()).toContain("三番目の食べる文。");
+    expect(t.q(".thumb-skeleton")).not.toBeNull();
+    arrive({ id: "s3", result: bytes(1) });
+    await flush();
+    expect(t.q(".thumb img")).not.toBeNull();
+    expect(t.api?.snapshot).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["failed", Promise.resolve({ id: "s3", result: { status: "failed" } as const })],
+    ["missing", Promise.resolve(null)],
+    ["for another sentence", Promise.resolve({ id: "s2", result: bytes(1) })],
+  ])("fetches the Snapshot the normal way when the preloaded one is %s, without holding the text back", async (_name, snapshot) => {
+    const t = setup();
+    await t.panel.showWord(1358280, false, loaded({ snapshot }));
+    expect(t.text()).toContain("三番目の食べる文。");
+    await flush();
+    expect(t.api?.snapshot).toHaveBeenCalledTimes(1);
+    expect(t.api?.snapshot).toHaveBeenCalledWith("s3");
+    expect(t.q(".thumb img")).not.toBeNull();
+  });
+
+  it("uses a preloaded Snapshot only for the sentence it was loaded for: the next sentence's is fetched when paged to", async () => {
+    const withSnapshot = minedSentence({ id: "s2", text: "二番目の食べる文。", hasSnapshot: true });
+    const t = setup(fakeApi({ sentences: { status: "ok", sentences: [newest, withSnapshot], total: 2 } }));
+    await t.panel.showWord(
+      1358280,
+      false,
+      loaded({ list: Promise.resolve({ status: "ok", sentences: [newest, withSnapshot], total: 2 }) }),
+    );
+    await flush();
+    t.byLabel("Next sentence")?.click();
+    await flush();
+    expect(t.api?.snapshot).toHaveBeenCalledTimes(1);
+    expect(t.api?.snapshot).toHaveBeenCalledWith("s2");
+  });
+
+  it("tells whoever keeps the word's list that one of its sentences was deleted", async () => {
+    const api = fakeApi({ sentences: { status: "ok", sentences, total: 3 } });
+    const blobUrls = fakeBlobUrls();
+    const onSentenceDeleted = vi.fn();
+    const panel = createPanel({
+      doc: document,
+      api,
+      serverOrigin: ORIGIN,
+      language: "en",
+      onSetToken: vi.fn(),
+      onSentenceDeleted,
+      blobUrls,
+      shadowMode: "open",
+      isUserEvent: () => true,
+    });
+    made.push(panel);
+    document.body.append(panel.host);
+    await panel.showWord(1358280, false, loaded());
+    await flush();
+    const root = panel.host.shadowRoot as ShadowRoot;
+    [...root.querySelectorAll("button")].find((b) => b.textContent === "Delete")?.click();
+    root.querySelector<HTMLButtonElement>(".confirm button.solid")?.click();
+    await flush();
+    expect(api.deleteMinedSentence).toHaveBeenCalledWith("s3");
+    expect(onSentenceDeleted).toHaveBeenCalledWith(1358280);
+  });
+
+  it("does not tell anyone when the deletion failed", async () => {
+    const api = fakeApi({ sentences: { status: "ok", sentences, total: 3 }, delete: { status: "unreachable" } });
+    const onSentenceDeleted = vi.fn();
+    const panel = createPanel({
+      doc: document,
+      api,
+      serverOrigin: ORIGIN,
+      language: "en",
+      onSetToken: vi.fn(),
+      onSentenceDeleted,
+      blobUrls: fakeBlobUrls(),
+      shadowMode: "open",
+      isUserEvent: () => true,
+    });
+    made.push(panel);
+    document.body.append(panel.host);
+    await panel.showWord(1358280);
+    await flush();
+    const root = panel.host.shadowRoot as ShadowRoot;
+    [...root.querySelectorAll("button")].find((b) => b.textContent === "Delete")?.click();
+    root.querySelector<HTMLButtonElement>(".confirm button.solid")?.click();
+    await flush();
+    expect(onSentenceDeleted).not.toHaveBeenCalled();
   });
 });

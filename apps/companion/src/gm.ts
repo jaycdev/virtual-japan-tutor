@@ -27,18 +27,13 @@ export interface GmResponse {
   finalUrl?: string;
 }
 
-/** The id the manager gives a menu command, to take it away again. */
-export type MenuCommandId = unknown;
-
 export interface Gm {
   xmlHttpRequest(request: GmRequest): void;
   /** What the manager keeps for this script on this browser, or `fallback`. */
   getValue(key: string, fallback: string | null): Promise<string | null>;
   setValue(key: string, value: string | null): Promise<void>;
   /** Adds an entry to the manager's menu for this script. */
-  registerMenuCommand(name: string, onClick: () => void): MenuCommandId;
-  /** Takes an entry away again, when the manager can; false when it cannot (the entry stays as it was). */
-  unregisterMenuCommand(id: MenuCommandId): boolean;
+  registerMenuCommand(name: string, onClick: () => void): void;
 }
 
 /** The functions the manager provides, as they are named in @grant. A missing one is undefined. */
@@ -47,7 +42,6 @@ export interface GmGlobals {
   GM_getValue?: ((key: string, fallback?: unknown) => unknown) | undefined;
   GM_setValue?: ((key: string, value: unknown) => unknown) | undefined;
   GM_registerMenuCommand?: ((name: string, onClick: () => void) => unknown) | undefined;
-  GM_unregisterMenuCommand?: ((id: unknown) => unknown) | undefined;
 }
 
 /** Thrown when the script runs somewhere a manager function it needs is not (a grant is missing, or no manager at all). */
@@ -84,13 +78,7 @@ export function gmFrom(globals: GmGlobals): Gm {
     registerMenuCommand(name, onClick) {
       // The menu is a convenience: without it the Companion still works.
       const { GM_registerMenuCommand: register } = globals;
-      return typeof register === "function" ? register(name, onClick) : undefined;
-    },
-    unregisterMenuCommand(id) {
-      const { GM_unregisterMenuCommand: unregister } = globals;
-      if (typeof unregister !== "function" || id === undefined) return false;
-      unregister(id);
-      return true;
+      if (typeof register === "function") register(name, onClick);
     },
   };
 }

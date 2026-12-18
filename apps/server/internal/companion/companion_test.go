@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -56,6 +57,26 @@ func TestRenderWritesTheServersAddressAndVersionEverywhere(t *testing.T) {
 	}
 	if strings.Contains(body, "@@") {
 		t.Errorf("a placeholder is left in the rendered script:\n%s", body)
+	}
+}
+
+func TestRenderCarriesTheHintInTheUpdateURLsOnlyWhenItWasUsed(t *testing.T) {
+	s := newScript(t, "1.2.3")
+	hinted := string(s.Render(companion.Origin{Scheme: "https", Host: "vjt.example.com:8443", Hinted: true}).Body)
+	for _, want := range []string{
+		"// @updateURL    https://vjt.example.com:8443/companion.user.js?origin=https%3A%2F%2Fvjt.example.com%3A8443\n",
+		`var SERVER = "https://vjt.example.com:8443";`,
+	} {
+		if !strings.Contains(hinted, want) {
+			t.Errorf("hinted script lacks %q:\n%s", want, hinted)
+		}
+	}
+	plain := s.Render(companion.Origin{Scheme: "https", Host: "vjt.example.com"})
+	if strings.Contains(string(plain.Body), "?origin=") {
+		t.Errorf("an unhinted script carries a hint:\n%s", plain.Body)
+	}
+	if h := s.Render(companion.Origin{Scheme: "https", Host: "vjt.example.com", Hinted: true}); h.ETag == plain.ETag {
+		t.Errorf("a hinted and an unhinted script share the ETag %s", h.ETag)
 	}
 }
 
@@ -201,6 +222,128 @@ func TestAHostThatCouldBreakOutOfTheScriptIsRefused(t *testing.T) {
 	r := request("ok.test", map[string]string{"X-Forwarded-Proto": "javascript"})
 	if _, err := companion.OriginOf(r, true); !errors.Is(err, companion.ErrInvalidOrigin) {
 		t.Errorf("forwarded proto javascript: err = %v, want ErrInvalidOrigin", err)
+	}
+}
+
+func hintedRequest(host, hint string, headers map[string]string) *http.Request {
+	r := request(host, headers)
+	r.URL.RawQuery = "origin=" + url.QueryEscape(hint)
+	return r
+}
+
+// A TLS proxy that passes the Host and not the scheme leaves the server seeing http; the
+// page's own origin, sent as ?origin=, raises it to https for the same host.
+func TestAHintRaisesHTTPToHTTPSForTheSameHost(t *testing.T) {
+	for _, tc := range []struct {
+		name, host, hint string
+		trust            bool
+		headers          map[string]string
+		want             string
+		hinted           bool
+	}{
+		{"same host", "vjt.example.com", "https://vjt.example.com", false, nil, "https://vjt.example.com", true},
+		{"case of the hint", "vjt.example.com", "HTTPS://VJT.Example.COM", false, nil, "https://vjt.example.com", true},
+		{"default port written in the hint", "vjt.example.com", "https://vjt.example.com:443", false, nil, "https://vjt.example.com", true},
+		{"same non-default port", "vjt.example.com:8443", "https://vjt.example.com:8443", false, nil, "https://vjt.example.com:8443", true},
+		{"IPv6 host", "[::1]:8443", "https://[0:0:0:0:0:0:0:1]:8443", false, nil, "https://[::1]:8443", true},
+		{"trusted proxy that sent only the host", "10.0.0.5", "https://vjt.example.com", true, map[string]string{"X-Forwarded-Host": "vjt.example.com"}, "https://vjt.example.com", true},
+		{"trusted proxy that sent nothing", "vjt.example.com", "https://vjt.example.com", true, nil, "https://vjt.example.com", true},
+		{"already https from the proxy: nothing to raise", "10.0.0.5", "https://vjt.example.com", true, map[string]string{"X-Forwarded-Host": "vjt.example.com", "X-Forwarded-Proto": "https"}, "https://vjt.example.com", false},
+	} {
+		got, err := companion.OriginOf(hintedRequest(tc.host, tc.hint, tc.headers), tc.trust)
+		if err != nil || got.String() != tc.want || got.Hinted != tc.hinted {
+			t.Errorf("%s: %+v, %v; want %s (hinted %v)", tc.name, got, err, tc.want, tc.hinted)
+		}
+	}
+}
+
+func TestAHintThatIsNotAnUpgradeOfTheSameHostIsIgnored(t *testing.T) {
+	for _, tc := range []struct {
+		name, host, hint string
+		trust            bool
+		headers          map[string]string
+		want             string
+	}{
+		{"another host", "vjt.example.com", "https://evil.example", false, nil, "http://vjt.example.com"},
+		{"a subdomain", "vjt.example.com", "https://a.vjt.example.com", false, nil, "http://vjt.example.com"},
+		{"a longer host with the same start", "vjt.example.com", "https://vjt.example.com.evil.test", false, nil, "http://vjt.example.com"},
+		{"the hint has a port, the host has none", "vjt.example.com", "https://vjt.example.com:8443", false, nil, "http://vjt.example.com"},
+		{"the host has a port, the hint has none", "vjt.example.com:8080", "https://vjt.example.com", false, nil, "http://vjt.example.com:8080"},
+		{"another port", "vjt.example.com:8080", "https://vjt.example.com:9090", false, nil, "http://vjt.example.com:8080"},
+		{"the host named port 80", "vjt.example.com:80", "https://vjt.example.com", false, nil, "http://vjt.example.com"},
+		{"the host named port 443 over http", "vjt.example.com:443", "https://vjt.example.com", false, nil, "http://vjt.example.com:443"},
+		{"the hint is http", "vjt.example.com", "http://vjt.example.com", false, nil, "http://vjt.example.com"},
+		{"the forwarded host is not the hint's", "vjt.example.com", "https://vjt.example.com", true, map[string]string{"X-Forwarded-Host": "other.example"}, "http://other.example"},
+		{"the forwarded headers are not trusted, so the host is the internal one", "10.0.0.5", "https://vjt.example.com", false, map[string]string{"X-Forwarded-Host": "vjt.example.com"}, "http://10.0.0.5"},
+	} {
+		got, err := companion.OriginOf(hintedRequest(tc.host, tc.hint, tc.headers), tc.trust)
+		if err != nil || got.String() != tc.want || got.Hinted {
+			t.Errorf("%s: %+v, %v; want %s, no hint used", tc.name, got, err, tc.want)
+		}
+	}
+}
+
+func TestAHintNeverLowersHTTPS(t *testing.T) {
+	r := hintedRequest("vjt.example.com", "http://vjt.example.com", nil)
+	r.TLS = &tls.ConnectionState{}
+	got, err := companion.OriginOf(r, false)
+	if err != nil || got.String() != "https://vjt.example.com" || got.Hinted {
+		t.Fatalf("over TLS = %+v, %v; the hint must not lower https", got, err)
+	}
+	r = hintedRequest("vjt.example.com", "http://vjt.example.com", map[string]string{"X-Forwarded-Proto": "https"})
+	got, err = companion.OriginOf(r, true)
+	if err != nil || got.String() != "https://vjt.example.com" || got.Hinted {
+		t.Fatalf("forwarded https = %+v, %v; the hint must not lower https", got, err)
+	}
+}
+
+func TestAMalformedOrHostileHintIsIgnored(t *testing.T) {
+	for _, hint := range []string{
+		"",
+		"vjt.example.com",
+		"//vjt.example.com",
+		"https://",
+		"https:vjt.example.com",
+		"ftp://vjt.example.com",
+		"javascript://vjt.example.com",
+		"https://vjt.example.com/",
+		"https://vjt.example.com/path",
+		"https://vjt.example.com?x=1",
+		"https://vjt.example.com?",
+		"https://vjt.example.com#frag",
+		"https://user@vjt.example.com",
+		"https://user:pw@vjt.example.com",
+		"https://evil.test@vjt.example.com",
+		"https://vjt.example.com\\@evil.test",
+		"https://vjt.example.com\n// @grant GM_download",
+		"https://vjt.example.com\"; steal(); \"",
+		"https://vjt.example.com:99999",
+		"https://vjt.example.com:0",
+		"https://" + strings.Repeat("a", 300),
+		"https://vjt.example.com %",
+		"%zz",
+	} {
+		got, err := companion.OriginOf(hintedRequest("vjt.example.com", hint, nil), false)
+		if err != nil || got.String() != "http://vjt.example.com" || got.Hinted {
+			t.Errorf("hint %q: %+v, %v; want it ignored", hint, got, err)
+		}
+	}
+}
+
+func TestMoreThanOneHintIsIgnored(t *testing.T) {
+	r := request("vjt.example.com", nil)
+	r.URL.RawQuery = "origin=https%3A%2F%2Fvjt.example.com&origin=https%3A%2F%2Fvjt.example.com"
+	got, err := companion.OriginOf(r, false)
+	if err != nil || got.String() != "http://vjt.example.com" || got.Hinted {
+		t.Fatalf("two hints = %+v, %v; want them ignored", got, err)
+	}
+}
+
+func TestAnInvalidHostIsStillRefusedWhateverTheHint(t *testing.T) {
+	r := hintedRequest("ok.test", "https://bad host", nil)
+	r.Host = "bad host"
+	if _, err := companion.OriginOf(r, false); !errors.Is(err, companion.ErrInvalidOrigin) {
+		t.Fatalf("err = %v, want ErrInvalidOrigin", err)
 	}
 }
 

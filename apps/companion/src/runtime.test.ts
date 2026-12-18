@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PANEL_ID } from "./panel.ts";
 import { OBSERVE_DEBOUNCE_MS, OBSERVE_MAX_WAIT_MS, REVIEW_RETRY_MS, startCompanion } from "./runtime.ts";
-import { TOKEN_DIALOG_ID } from "./tokenDialog.ts";
+import { SETTINGS_DIALOG_ID } from "./settingsDialog.ts";
 import taberu from "./test/fixtures/taberu.__data.json";
 import queue from "./test/fixtures/reviews.queue.json";
 import { GmUnavailableError } from "./gm.ts";
+import { bytes, fakeApi, fakeBlobUrls, type FakeApi } from "./test/fakeApi.ts";
 import { fakeGm, jsonAnswer, type FakeGm } from "./test/fakeGm.ts";
 import { reviewPageHtml, wordPageHtml } from "./test/marumoriDom.ts";
 import { minedSentence, sentencePage } from "./test/sentences.ts";
+import { PRELOAD_FRESH_MS } from "./preload.ts";
 import { WATCH_INTERVAL_MS, type WatchedWindow } from "./watcher.ts";
 
 // The Companion on MaruMori's pages, end to end over a fake userscript manager and a fake
@@ -323,21 +325,39 @@ describe("a copy that cannot work", () => {
   });
 });
 
+const dialogHost = () => document.getElementById(SETTINGS_DIALOG_ID);
+const dialogRoot = () => dialogHost()?.shadowRoot ?? null;
+const SETTINGS_ENTRY = "Companion settings…";
+/** The manager's one menu entry, as the Learner would click it. */
+const openFromMenu = async (gm: FakeGm) => {
+  gm.menu.find((entry) => entry.name === SETTINGS_ENTRY || entry.name === "コンパニオンの設定…")?.onClick();
+  await settle();
+};
+const dialogButton = (name: string) => [...(dialogRoot()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === name);
+const radio = (label: string) =>
+  [...(dialogRoot()?.querySelectorAll<HTMLInputElement>("input[type=radio]") ?? [])].find((r) => r.parentElement?.textContent === label);
+const checkbox = (label: string) =>
+  [...(dialogRoot()?.querySelectorAll<HTMLInputElement>("input[type=checkbox]") ?? [])].find((c) => c.parentElement?.textContent === label);
+const change = (input: HTMLInputElement | undefined, value: boolean) => {
+  if (!input) throw new Error("no such control in the settings dialog");
+  input.checked = value;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const submitToken = (value: string) => {
+  const input = dialogRoot()?.querySelector<HTMLInputElement>("input[type=password]");
+  if (!input) throw new Error("no settings dialog");
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  dialogButton("Save")?.click();
+};
+
 describe("the Device Token", () => {
   beforeEach(() => {
     goTo(TABERU_PAGE);
     document.body.innerHTML = wordPageHtml();
   });
 
-  const dialogRoot = () => document.getElementById(TOKEN_DIALOG_ID)?.shadowRoot ?? null;
-  const submitToken = (value: string) => {
-    const input = dialogRoot()?.querySelector("input");
-    if (!input) throw new Error("no token dialog");
-    input.value = value;
-    dialogRoot()?.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
-  };
-
-  it("asks for it in the panel's own dialog when there is none, never with window.prompt, and shows the sentences once it is pasted", async () => {
+  it("asks for it in the Companion's own dialog when there is none, never with window.prompt, and shows the sentences once it is pasted", async () => {
     const gm = fakeGm();
     const prompt = vi.spyOn(window, "prompt");
     ({ stop } = start(gm));
@@ -347,51 +367,141 @@ describe("the Device Token", () => {
 
     gm.answer(threeAnswer());
     [...(panelRoot()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Set Device Token")?.click();
-    expect(dialogRoot()?.querySelector("input")?.type).toBe("password");
+    await settle();
+    expect(dialogRoot()?.querySelector("input[type=password]")).not.toBeNull();
+    expect(dialogRoot()?.textContent).toContain("No Device Token is saved.");
     expect(dialogRoot()?.textContent).toContain("Paste the Device Token you made in Settings > Connected devices.");
     submitToken(`  ${TOKEN}  `);
     await settle();
 
     expect(prompt).not.toHaveBeenCalled();
-    expect(document.getElementById(TOKEN_DIALOG_ID)).toBeNull();
     expect(gm.store.get("deviceToken")).toBe(TOKEN);
     expect(sentenceText()).toBe("三番目の食べる文。");
     expect(gm.requests[0]?.headers?.Authorization).toBe(`Bearer ${TOKEN}`);
+    // It stays open for the other settings, and says a token is saved now, without showing it.
+    expect(dialogHost()).not.toBeNull();
+    expect(dialogRoot()?.textContent).toContain("A Device Token is saved.");
+    expect(dialogRoot()?.querySelector<HTMLInputElement>("input[type=password]")?.value).toBe("");
     prompt.mockRestore();
   });
 
-  it("can be set from the manager's menu, and is left alone when the dialog is cancelled", async () => {
+  it("can be set from the manager's menu, and is left alone when the dialog is closed", async () => {
     const gm = fakeGm();
     ({ stop } = start(gm));
     await settle();
 
-    gm.menu.find((entry) => entry.name === "Set Device Token")?.onClick();
+    await openFromMenu(gm);
+    dialogButton("Close")?.click();
     await settle();
-    dialogRoot()?.querySelector<HTMLButtonElement>("button[type=button]")?.click();
-    await settle();
-    expect(document.getElementById(TOKEN_DIALOG_ID)).toBeNull();
+    expect(dialogHost()).toBeNull();
     expect(gm.store.has("deviceToken")).toBe(false);
 
     gm.answer(threeAnswer());
-    gm.menu.find((entry) => entry.name === "Set Device Token")?.onClick();
-    await settle();
+    await openFromMenu(gm);
     submitToken(TOKEN);
     await settle();
     expect(gm.store.get("deviceToken")).toBe(TOKEN);
     expect(sentenceText()).toBe("三番目の食べる文。");
   });
 
+  it("ignores a token a script of the page 'pasted' by clicking Save", async () => {
+    const gm = fakeGm();
+    const started = startCompanion({
+      gm,
+      win: window as unknown as Window & WatchedWindow,
+      fetch: fakeMaruMori().fetchImpl,
+      serverOrigin: ORIGIN,
+      shadowMode: "open",
+      // A script's event is not the Learner's.
+      isUserEvent: (event) => event.type !== "click",
+    });
+    stop = started;
+    await settle();
+    await openFromMenu(gm);
+    submitToken(TOKEN);
+    await settle();
+    expect(gm.store.has("deviceToken")).toBe(false);
+  });
+
+  it("is forgotten with Clear, and the panel asks for a new one", async () => {
+    const gm = fakeGm({ deviceToken: TOKEN });
+    gm.answer(threeAnswer());
+    ({ stop } = start(gm));
+    await settle();
+    await openFromMenu(gm);
+    expect(dialogRoot()?.textContent).toContain("A Device Token is saved.");
+    // The saved token is never shown back.
+    expect(dialogRoot()?.innerHTML).not.toContain(TOKEN);
+
+    dialogButton("Clear")?.click();
+    await settle();
+    expect(gm.store.get("deviceToken")).toBe("");
+    expect(dialogRoot()?.textContent).toContain("No Device Token is saved.");
+    expect(dialogButton("Clear")).toBeUndefined();
+    expect(panelText()).toContain("Companion: add your Device Token");
+  });
+
+  it("says so in the dialog when the manager would not keep it", async () => {
+    const gm = fakeGm();
+    gm.setValue = async () => {
+      throw new GmUnavailableError("GM_setValue");
+    };
+    ({ stop } = start(gm));
+    await settle();
+    await openFromMenu(gm);
+    submitToken(TOKEN);
+    await settle();
+    expect(dialogRoot()?.textContent).toContain("The token could not be saved");
+    expect(gm.store.has("deviceToken")).toBe(false);
+  });
+
   it("is a closed shadow root, so the page's scripts cannot reach its input, and Escape closes it", async () => {
     const gm = fakeGm();
     stop = startCompanion({ gm, win: window as unknown as Window & WatchedWindow, fetch: fakeMaruMori().fetchImpl, serverOrigin: ORIGIN });
     await settle();
-    gm.menu.find((entry) => entry.name === "Set Device Token")?.onClick();
-    await settle();
-    expect(document.getElementById(TOKEN_DIALOG_ID)?.shadowRoot).toBeNull();
-    // A page script that listens for typing at the document hears nothing from inside the dialog.
+    await openFromMenu(gm);
+    expect(dialogHost()?.shadowRoot).toBeNull();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     await settle();
-    expect(document.getElementById(TOKEN_DIALOG_ID)).toBeNull();
+    expect(dialogHost()).toBeNull();
+  });
+
+  it("closes on Escape and on a click on the backdrop, but not on a click inside it", async () => {
+    const gm = fakeGm();
+    ({ stop } = start(gm));
+    await settle();
+    await openFromMenu(gm);
+    dialogRoot()?.querySelector("input[type=password]")?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    expect(dialogHost()).not.toBeNull();
+    dialogHost()?.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    expect(dialogHost()).toBeNull();
+
+    await openFromMenu(gm);
+    expect(dialogHost()).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(dialogHost()).toBeNull();
+  });
+
+  it("keeps the keys typed in it, and the token with them, from MaruMori's own shortcuts", async () => {
+    const gm = fakeGm();
+    ({ stop } = start(gm));
+    await settle();
+    await openFromMenu(gm);
+    const heard = vi.fn();
+    for (const type of ["keydown", "keyup", "keypress", "input", "paste"]) {
+      document.addEventListener(type, heard);
+      window.addEventListener(type, heard);
+    }
+    const input = dialogRoot()?.querySelector("input[type=password]");
+    for (const type of ["keydown", "keyup", "keypress", "input", "paste"]) {
+      input?.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+    }
+    dialogButton("Close")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    expect(heard).not.toHaveBeenCalled();
+    for (const type of ["keydown", "keyup", "keypress", "input", "paste"]) {
+      document.removeEventListener(type, heard);
+      window.removeEventListener(type, heard);
+    }
   });
 
   it("says the server refused it, and lets the Learner set another", async () => {
@@ -416,6 +526,7 @@ describe("the Device Token", () => {
     gm.answer(threeAnswer());
     ({ stop } = start(gm));
     await settle();
+    await openFromMenu(gm);
     expect(document.documentElement.outerHTML).not.toContain(TOKEN);
     expect(panelRoot()?.innerHTML).not.toContain(TOKEN);
   });
@@ -430,9 +541,9 @@ describe("a review page", () => {
     document.body.innerHTML = reviewPageHtml({ text: "熱気", ...options });
   };
 
-  it("shows nothing before the question is answered, and does not even read the queue", async () => {
+  it("with preloading off, shows nothing before the question is answered, and does not even read the queue", async () => {
     question();
-    const gm = fakeGm({ deviceToken: TOKEN });
+    const gm = fakeGm({ deviceToken: TOKEN, preloadMinedSentences: "0" });
     gm.answer(threeAnswer());
     const started = start(gm);
     ({ stop } = started);
@@ -444,7 +555,7 @@ describe("a review page", () => {
 
   it("shows the word's panel once the question is answered, below the Redo / Next row and above the info tabs", async () => {
     question();
-    const gm = fakeGm({ deviceToken: TOKEN });
+    const gm = fakeGm({ deviceToken: TOKEN, preloadMinedSentences: "0" });
     gm.answer(threeAnswer());
     const started = start(gm);
     ({ stop } = started);
@@ -531,14 +642,16 @@ describe("a review page", () => {
     await settle();
     expect(host()).not.toBeNull();
 
+    // The next question's word is loaded while it is on screen, and shown once it is answered.
+    gm.answer(jsonAnswer(200, sentencePage([minedSentence({ text: "支給の文。", targets: [{ entSeq: 1310130, spelling: "支給" }] })])));
     question({ text: "支給" });
     await settle();
     expect(host()).toBeNull();
 
-    gm.answer(jsonAnswer(200, sentencePage([minedSentence({ text: "支給の文。", targets: [{ entSeq: 1310130, spelling: "支給" }] })])));
     question({ text: "支給", answered: "correct" });
     await settle();
     expect(sentenceText()).toBe("支給の文。");
+    expect(gm.requests).toHaveLength(2);
     expect(new URL(gm.requests.at(-1)?.url ?? "").searchParams.get("entSeq")).toBe("1310130");
   });
 
@@ -554,7 +667,7 @@ describe("a review page", () => {
     expect(host()).toBeNull();
   });
 
-  it("never shows for a kanji item, and never reads the queue for one", async () => {
+  it("never shows for a kanji item, and asks the server for nothing for one", async () => {
     question({ type: "Kanji", text: "食", answered: "correct" });
     const gm = fakeGm({ deviceToken: TOKEN });
     gm.answer(threeAnswer());
@@ -562,6 +675,17 @@ describe("a review page", () => {
     ({ stop } = started);
     await settle();
     expect(host()).toBeNull();
+    // The queue is read on entering the page; no question of a kanji looks anything up in it.
+    expect(started.maruMori.asked).toEqual([QUEUE_URL]);
+    expect(gm.requests).toEqual([]);
+  });
+
+  it("with preloading off, never reads the queue for a kanji item either", async () => {
+    question({ type: "Kanji", text: "食", answered: "correct" });
+    const gm = fakeGm({ deviceToken: TOKEN, preloadMinedSentences: "0" });
+    const started = start(gm);
+    ({ stop } = started);
+    await settle();
     expect(started.maruMori.asked).toEqual([]);
     expect(gm.requests).toEqual([]);
   });
@@ -646,7 +770,7 @@ describe("a review page", () => {
     expect(gm.requests).toEqual([]);
   });
 
-  it("can be set to show before the answer, from the manager's one menu entry that shows its state", async () => {
+  it("can be set to show before the answer, from the settings dialog", async () => {
     question();
     const gm = fakeGm({ deviceToken: TOKEN });
     gm.answer(threeAnswer());
@@ -654,13 +778,11 @@ describe("a review page", () => {
     await settle();
     expect(host()).toBeNull();
 
-    const entry = () => gm.menu.find((e) => e.name.startsWith("Reviews: panel before answering"));
-    expect(entry()?.name).toBe("Reviews: panel before answering (off, click to switch)");
-    entry()?.onClick();
+    await openFromMenu(gm);
+    expect(checkbox("Show the panel before answering")?.checked).toBe(false);
+    change(checkbox("Show the panel before answering"), true);
     await settle();
     expect(gm.store.get("showBeforeAnswer")).toBe("1");
-    expect(entry()?.name).toBe("Reviews: panel before answering (on, click to switch)");
-    expect(gm.menu.filter((e) => e.name.startsWith("Reviews:"))).toHaveLength(1);
     expect(sentenceText()).toBe("三番目の食べる文。");
     // Before answering there is no Redo / Next row: the panel goes under the question.
     expect(host()?.previousElementSibling?.id).toBe("question");
@@ -669,10 +791,11 @@ describe("a review page", () => {
     await settle();
     expect(host()?.previousElementSibling?.classList.contains("btns")).toBe(true);
 
-    entry()?.onClick();
+    // (The test's page was rewritten under the dialog, which was taken away with it: it is opened again.)
+    await openFromMenu(gm);
+    change(checkbox("Show the panel before answering"), false);
     await settle();
     expect(gm.store.get("showBeforeAnswer")).toBe("");
-    expect(entry()?.name).toBe("Reviews: panel before answering (off, click to switch)");
     expect(host()).not.toBeNull();
     question();
     await settle();
@@ -717,6 +840,441 @@ describe("a review page", () => {
     await settle();
     expect(host()).toBeNull();
     expect(gm.requests).toHaveLength(1);
+  });
+});
+
+describe("preloading on a review", () => {
+  beforeEach(() => {
+    goTo(REVIEW_PAGE);
+  });
+
+  const question = (options?: Parameters<typeof reviewPageHtml>[0]) => {
+    document.body.innerHTML = reviewPageHtml({ text: "熱気", ...options });
+  };
+  const ENT_SEQ = "1467810";
+  const sentences = [
+    minedSentence({ id: "s2", text: "熱気の文。", hasSnapshot: true }),
+    minedSentence({ id: "s1", text: "古い熱気の文。" }),
+  ];
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => (resolve = done));
+    return { promise, resolve };
+  };
+
+  /** The Companion on a review, with a fake API (which counts what it is asked) and fake blob URLs. */
+  function setup(options: { api?: FakeApi; store?: Record<string, string>; now?: () => number } = {}) {
+    const api = options.api ?? fakeApi({ sentences: { status: "ok", sentences, total: 2 }, snapshot: bytes(1, 2, 3) });
+    const blobUrls = fakeBlobUrls();
+    const gm = fakeGm({ deviceToken: TOKEN, ...options.store });
+    const maruMori = fakeMaruMori();
+    stop = startCompanion({
+      gm,
+      win: window as unknown as Window & WatchedWindow,
+      fetch: maruMori.fetchImpl,
+      serverOrigin: ORIGIN,
+      api,
+      blobUrls,
+      shadowMode: "open",
+      isUserEvent: () => true,
+      ...(options.now ? { now: options.now } : {}),
+    });
+    return { api, blobUrls, gm, maruMori };
+  }
+  const listed = (api: FakeApi) => api.listMinedSentences.mock.calls.map(([entSeq]) => String(entSeq));
+
+  it("reads MaruMori's review queue as soon as the review page is entered, before any question", async () => {
+    document.body.innerHTML = "";
+    const { api, maruMori } = setup();
+    await settle();
+    expect(maruMori.asked).toEqual([QUEUE_URL]);
+    expect(listed(api)).toEqual([]);
+  });
+
+  it("loads the word's sentences and first Snapshot when a vocabulary question appears, and draws from them when it is answered", async () => {
+    question();
+    const { api, blobUrls, maruMori } = setup();
+    await settle();
+    // Nothing is shown yet.
+    expect(host()).toBeNull();
+    expect(listed(api)).toEqual([ENT_SEQ]);
+    expect(api.snapshot.mock.calls.map(([id]) => id)).toEqual(["s2"]);
+    expect(maruMori.asked).toEqual([QUEUE_URL]);
+    expect(blobUrls.made).toEqual([]);
+
+    question({ answered: "correct" });
+    await settle();
+    expect(sentenceText()).toBe("熱気の文。");
+    expect(panelRoot()?.querySelector<HTMLImageElement>(".thumb img")?.src).toBe(blobUrls.made[0]);
+    // No new request for the list or the Snapshot, and the queue was read once.
+    expect(listed(api)).toEqual([ENT_SEQ]);
+    expect(api.snapshot).toHaveBeenCalledTimes(1);
+    expect(maruMori.asked).toEqual([QUEUE_URL]);
+  });
+
+  it("loads nothing for a kanji question", async () => {
+    question({ type: "Kanji", text: "食" });
+    const { api, maruMori } = setup();
+    await settle();
+    question({ type: "Kanji", text: "食", answered: "correct" });
+    await settle();
+    expect(listed(api)).toEqual([]);
+    expect(api.snapshot).not.toHaveBeenCalled();
+    expect(host()).toBeNull();
+    expect(maruMori.asked).toEqual([QUEUE_URL]);
+  });
+
+  it("loads a word asked twice (its meaning, then its reading) once, and gives every blob URL back exactly once", async () => {
+    question();
+    const { api, blobUrls } = setup();
+    await settle();
+    question({ answered: "correct" });
+    await settle();
+    expect(sentenceText()).toBe("熱気の文。");
+    expect(blobUrls.live.size).toBe(1);
+
+    question({ asked: "Reading" });
+    await settle();
+    expect(host()).toBeNull();
+    // The panel went with the question, and took its URL with it: the cache holds bytes only.
+    expect(blobUrls.live.size).toBe(0);
+    question({ asked: "Reading", answered: "correct" });
+    await settle();
+    expect(sentenceText()).toBe("熱気の文。");
+    expect(listed(api)).toEqual([ENT_SEQ]);
+    expect(api.snapshot).toHaveBeenCalledTimes(1);
+    expect(blobUrls.made).toHaveLength(2);
+    expect(blobUrls.live.size).toBe(1);
+
+    stop?.();
+    stop = undefined;
+    expect(blobUrls.live.size).toBe(0);
+    expect(new Set(blobUrls.revoked).size).toBe(blobUrls.revoked.length);
+    expect(blobUrls.revoked).toHaveLength(2);
+  });
+
+  it("does not look ahead: only the question on screen is loaded", async () => {
+    question();
+    const { api } = setup();
+    await settle();
+    expect(listed(api)).toEqual([ENT_SEQ]);
+  });
+
+  it("uses a preload that is still running when the question is answered, never a second one, and shows the loading skeleton meanwhile", async () => {
+    question();
+    const api = fakeApi({ snapshot: bytes(1, 2, 3) });
+    const list = deferred<Awaited<ReturnType<FakeApi["listMinedSentences"]>>>();
+    api.listMinedSentences.mockImplementationOnce(() => list.promise);
+    const { blobUrls } = setup({ api });
+    await settle();
+    expect(listed(api)).toEqual([ENT_SEQ]);
+
+    question({ answered: "correct" });
+    await settle();
+    expect(panelRoot()?.querySelector(".loading")).not.toBeNull();
+    expect(listed(api)).toEqual([ENT_SEQ]);
+
+    list.resolve({ status: "ok", sentences, total: 2 });
+    await settle();
+    expect(sentenceText()).toBe("熱気の文。");
+    expect(listed(api)).toEqual([ENT_SEQ]);
+    expect(api.snapshot).toHaveBeenCalledTimes(1);
+    expect(blobUrls.made).toHaveLength(1);
+  });
+
+  it("draws the text while the preloaded Snapshot is still on its way", async () => {
+    question();
+    const api = fakeApi({ sentences: { status: "ok", sentences, total: 2 } });
+    const snapshot = deferred<Awaited<ReturnType<FakeApi["snapshot"]>>>();
+    api.snapshot.mockImplementationOnce(() => snapshot.promise);
+    const { blobUrls } = setup({ api });
+    await settle();
+    question({ answered: "correct" });
+    await settle();
+    expect(sentenceText()).toBe("熱気の文。");
+    expect(panelRoot()?.querySelector(".thumb-skeleton")).not.toBeNull();
+
+    snapshot.resolve(bytes(9));
+    await settle();
+    expect(panelRoot()?.querySelector(".thumb img")).not.toBeNull();
+    expect(api.snapshot).toHaveBeenCalledTimes(1);
+    expect(blobUrls.made).toHaveLength(1);
+  });
+
+  it("is silent when the preload fails, and asks once more, the normal way, after the answer", async () => {
+    question();
+    const api = fakeApi({ sentences: { status: "ok", sentences, total: 2 }, snapshot: bytes(1) });
+    api.listMinedSentences.mockResolvedValueOnce({ status: "unreachable" });
+    setup({ api });
+    await settle();
+    expect(host()).toBeNull();
+    expect(document.body.textContent).not.toContain("Companion:");
+    expect(listed(api)).toHaveLength(1);
+
+    question({ answered: "correct" });
+    await settle();
+    expect(listed(api)).toHaveLength(2);
+    expect(sentenceText()).toBe("熱気の文。");
+  });
+
+  it("shows the error only after that one more try fails too", async () => {
+    question();
+    const api = fakeApi({ sentences: { status: "unreachable" } });
+    setup({ api });
+    await settle();
+    expect(host()).toBeNull();
+    question({ answered: "correct" });
+    await settle();
+    expect(listed(api)).toHaveLength(2);
+    expect(panelText()).toBe("Companion: cannot reach your server");
+    // And that is all: the panel does not go on asking.
+    await settle();
+    await settle();
+    expect(listed(api)).toHaveLength(2);
+  });
+
+  it("does not hold the text back for a Snapshot that failed to preload, and fetches it again the normal way", async () => {
+    question();
+    const api = fakeApi({ sentences: { status: "ok", sentences, total: 2 }, snapshot: bytes(1) });
+    api.snapshot.mockResolvedValueOnce({ status: "unreachable" });
+    const { blobUrls } = setup({ api });
+    await settle();
+    question({ answered: "correct" });
+    await settle();
+    expect(sentenceText()).toBe("熱気の文。");
+    expect(api.snapshot).toHaveBeenCalledTimes(2);
+    expect(listed(api)).toHaveLength(1);
+    expect(panelRoot()?.querySelector(".thumb img")?.getAttribute("src")).toBe(blobUrls.made[0]);
+  });
+
+  it.each([
+    ["just under ten minutes", PRELOAD_FRESH_MS - 1, 1],
+    ["ten minutes", PRELOAD_FRESH_MS, 2],
+  ])("loads a word again only once its sentences are old enough (%s: %i ms)", async (_name, age, loads) => {
+    question();
+    let now = 1_000;
+    const { api } = setup({ now: () => now });
+    await settle();
+    question({ answered: "correct" });
+    await settle();
+    expect(listed(api)).toHaveLength(1);
+
+    // The same word, asked another way, a while later.
+    now += age;
+    question({ asked: "Reading" });
+    await settle();
+    expect(listed(api)).toHaveLength(loads);
+    question({ asked: "Reading", answered: "correct" });
+    await settle();
+    expect(sentenceText()).toBe("熱気の文。");
+    expect(listed(api)).toHaveLength(loads);
+  });
+
+  it("loads a word afresh when one of its sentences was deleted", async () => {
+    question();
+    const { api } = setup();
+    await settle();
+    question({ answered: "correct" });
+    await settle();
+    [...(panelRoot()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Delete")?.click();
+    panelRoot()?.querySelector<HTMLButtonElement>(".confirm button.solid")?.click();
+    await settle();
+    expect(api.deleteMinedSentence).toHaveBeenCalledWith("s2");
+
+    question({ asked: "Reading" });
+    await settle();
+    expect(listed(api)).toEqual([ENT_SEQ, ENT_SEQ]);
+  });
+
+  it("forgets everything when the Learner leaves the review page", async () => {
+    question();
+    const { api, maruMori } = setup();
+    await settle();
+    question({ answered: "correct" });
+    await settle();
+    expect(listed(api)).toHaveLength(1);
+
+    goTo("https://marumori.io/study-lists/reviews/results");
+    await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+    expect(host()).toBeNull();
+    document.body.innerHTML = "";
+    goTo(REVIEW_PAGE);
+    await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+    question();
+    await settle();
+    expect(listed(api)).toHaveLength(2);
+    expect(maruMori.asked).toEqual([QUEUE_URL, QUEUE_URL]);
+  });
+
+  describe("a question that comes back to the screen", () => {
+    const answerIt = async (answered: "correct" | "incorrect" = "incorrect") => {
+      question({ answered });
+      await settle();
+    };
+
+    it("after a wrong answer retried, is drawn from the cache again without asking the server", async () => {
+      question();
+      const { api } = setup();
+      await settle();
+      await answerIt();
+      question();
+      await settle();
+      expect(host()).toBeNull();
+      await answerIt("correct");
+      expect(sentenceText()).toBe("熱気の文。");
+      expect(listed(api)).toHaveLength(1);
+      expect(api.snapshot).toHaveBeenCalledTimes(1);
+    });
+
+    it("is preloaded again when the first preload failed", async () => {
+      question();
+      const api = fakeApi({ sentences: { status: "ok", sentences, total: 2 }, snapshot: bytes(1) });
+      api.listMinedSentences.mockResolvedValueOnce({ status: "unreachable" });
+      setup({ api });
+      await settle();
+      await answerIt();
+      // The answer asked the normal way (a second call) and the retry of the question is a third.
+      expect(listed(api)).toHaveLength(2);
+      question();
+      await settle();
+      expect(listed(api)).toHaveLength(3);
+      expect(host()).toBeNull();
+      await answerIt("correct");
+      expect(listed(api)).toHaveLength(3);
+      expect(sentenceText()).toBe("熱気の文。");
+    });
+
+    it("is preloaded again once its sentences went stale", async () => {
+      question();
+      let now = 1_000;
+      const { api } = setup({ now: () => now });
+      await settle();
+      await answerIt();
+      now += PRELOAD_FRESH_MS + 1;
+      question();
+      await settle();
+      expect(listed(api)).toHaveLength(2);
+    });
+
+    it("is preloaded again after one of the word's sentences was deleted", async () => {
+      question();
+      const { api } = setup();
+      await settle();
+      await answerIt("correct");
+      [...(panelRoot()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Delete")?.click();
+      panelRoot()?.querySelector<HTMLButtonElement>(".confirm button.solid")?.click();
+      await settle();
+      expect(api.deleteMinedSentence).toHaveBeenCalledTimes(1);
+      question();
+      await settle();
+      expect(listed(api)).toHaveLength(2);
+    });
+
+    it("is preloaded again after another question was on screen in between", async () => {
+      question();
+      const api = fakeApi({ sentences: { status: "ok", sentences, total: 2 }, snapshot: bytes(1) });
+      api.listMinedSentences.mockResolvedValueOnce({ status: "unreachable" });
+      setup({ api });
+      await settle();
+      expect(listed(api)).toHaveLength(1);
+      question({ text: "支給" });
+      await settle();
+      question();
+      await settle();
+      expect(listed(api)).toEqual([ENT_SEQ, "1310130", ENT_SEQ]);
+    });
+
+    it("is still preloaded only once however often the page changes while it is on screen", async () => {
+      question();
+      const { api } = setup();
+      await settle();
+      document.body.append(document.createElement("div"));
+      await settle();
+      document.body.append(document.createElement("div"));
+      await settle();
+      expect(listed(api)).toHaveLength(1);
+    });
+  });
+
+  it("does nothing before the answer with the setting off: the queue and the sentences wait for the answer, as before", async () => {
+    question();
+    const { api, maruMori } = setup({ store: { preloadMinedSentences: "0" } });
+    await settle();
+    expect(maruMori.asked).toEqual([]);
+    expect(listed(api)).toEqual([]);
+    expect(host()).toBeNull();
+
+    question({ answered: "correct" });
+    await settle();
+    expect(maruMori.asked).toEqual([QUEUE_URL]);
+    expect(listed(api)).toEqual([ENT_SEQ]);
+    expect(api.snapshot).toHaveBeenCalledTimes(1);
+    expect(sentenceText()).toBe("熱気の文。");
+  });
+
+  it.each(["0", "1"])("has no effect while the panel shows before answering (setting %s)", async (preload) => {
+    question();
+    const { api, maruMori } = setup({ store: { showBeforeAnswer: "1", preloadMinedSentences: preload } });
+    await settle();
+    expect(sentenceText()).toBe("熱気の文。");
+    expect(listed(api)).toEqual([ENT_SEQ]);
+    expect(maruMori.asked).toEqual([QUEUE_URL]);
+
+    question({ answered: "correct" });
+    await settle();
+    expect(listed(api)).toEqual([ENT_SEQ]);
+    expect(api.snapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it("is turned on and off from the settings dialog, and the question on screen is loaded the moment it goes on", async () => {
+    question();
+    const { api, gm } = setup({ store: { preloadMinedSentences: "0" } });
+    await settle();
+    await openFromMenu(gm);
+    expect(checkbox("Preload Mined Sentences")?.checked).toBe(false);
+
+    change(checkbox("Preload Mined Sentences"), true);
+    await settle();
+    expect(gm.store.get("preloadMinedSentences")).toBe("1");
+    expect(listed(api)).toEqual([ENT_SEQ]);
+    expect(host()).toBeNull();
+
+    change(checkbox("Preload Mined Sentences"), false);
+    await settle();
+    expect(gm.store.get("preloadMinedSentences")).toBe("0");
+  });
+});
+
+describe("values stored by an earlier version", () => {
+  it("carry over unchanged: the token, the language and showing before answering, with preloading on by default", async () => {
+    goTo(REVIEW_PAGE);
+    document.body.innerHTML = reviewPageHtml({ text: "熱気" });
+    const gm = fakeGm({ deviceToken: TOKEN, language: "en", showBeforeAnswer: "1" });
+    gm.answer(threeAnswer());
+    const started = start(gm);
+    ({ stop } = started);
+    await settle();
+    // Showing before answering still works as it did.
+    expect(sentenceText()).toBe("三番目の食べる文。");
+
+    await openFromMenu(gm);
+    expect(radio("English")?.checked).toBe(true);
+    expect(checkbox("Show the panel before answering")?.checked).toBe(true);
+    expect(checkbox("Preload Mined Sentences")?.checked).toBe(true);
+    expect(dialogRoot()?.textContent).toContain("A Device Token is saved.");
+    expect(Object.fromEntries(gm.store)).toEqual({ deviceToken: TOKEN, language: "en", showBeforeAnswer: "1" });
+  });
+
+  it("keep the language they were left in", async () => {
+    goTo(TABERU_PAGE);
+    document.body.innerHTML = wordPageHtml();
+    const gm = fakeGm({ deviceToken: TOKEN, language: "ja-furigana" });
+    gm.answer(threeAnswer());
+    ({ stop } = start(gm));
+    await settle();
+    await openFromMenu(gm);
+    expect(radio("日本語（ふりがな）")?.checked).toBe(true);
+    expect(gm.store.get("language")).toBe("ja-furigana");
   });
 });
 
@@ -802,63 +1360,60 @@ describe("the Interface Language", () => {
     document.body.innerHTML = wordPageHtml();
   });
 
-  it("is English until the Learner chooses, with one menu command for each language", async () => {
+  it("is English until the Learner chooses, and the manager's menu has the one entry that opens the settings", async () => {
     const gm = fakeGm({ deviceToken: TOKEN });
     gm.answer(threeAnswer());
     ({ stop } = start(gm));
     await settle();
     expect(panelRoot()?.querySelector("h3")?.textContent).toBe("Mined Sentences");
-    expect(gm.menu.map((entry) => entry.name)).toEqual([
-      "Set Device Token",
-      "Interface Language: English",
-      "Interface Language: 日本語",
-      "Interface Language: 日本語（ふりがな）",
-      "Reviews: panel before answering (off, click to switch)",
-    ]);
+    expect(gm.menu.map((entry) => entry.name)).toEqual([SETTINGS_ENTRY]);
+    // It is made once, whatever happens to the settings after.
+    await openFromMenu(gm);
+    change(radio("日本語"), true);
+    await settle();
+    expect(gm.menu).toHaveLength(1);
   });
 
-  it("changes live and is kept, from the menu, and the menu itself changes language with it", async () => {
+  it("changes live and is kept, from the dialog, in the dialog itself and in the panel", async () => {
     const gm = fakeGm({ deviceToken: TOKEN });
     gm.answer(threeAnswer());
     ({ stop } = start(gm));
     await settle();
+    await openFromMenu(gm);
+    expect(radio("English")?.checked).toBe(true);
+    expect(dialogRoot()?.querySelector("h2")?.textContent).toBe("Companion settings");
 
-    gm.menu.find((entry) => entry.name === "Interface Language: 日本語")?.onClick();
+    change(radio("日本語"), true);
     await settle();
     expect(gm.store.get("language")).toBe("ja");
     expect(panelRoot()?.querySelector("h3")?.textContent).toBe("採集した文");
-    // The old entries were taken away and made again in Japanese: no duplicates.
-    expect(gm.menu.map((entry) => entry.name)).toEqual([
-      "デバイストークンを設定",
-      "表示言語：English",
-      "表示言語：日本語",
-      "表示言語：日本語（ふりがな）",
-      "復習：答える前のパネル（オフ、クリックで切り替え）",
-    ]);
+    expect(dialogRoot()?.querySelector("h2")?.textContent).toBe("コンパニオンの設定");
+    expect(radio("日本語")?.checked).toBe(true);
 
-    gm.menu.find((entry) => entry.name === "表示言語：日本語（ふりがな）")?.onClick();
+    change(radio("日本語（ふりがな）"), true);
     await settle();
     expect(gm.store.get("language")).toBe("ja-furigana");
     expect(panelRoot()?.querySelector("h3 rt")?.textContent).toBe("さいしゅう");
-    expect(gm.menu).toHaveLength(5);
+    expect(dialogRoot()?.querySelector("h2 rt")?.textContent).toBe("せってい");
 
-    gm.menu.find((entry) => entry.name.endsWith("English"))?.onClick();
+    change(radio("English"), true);
     await settle();
+    expect(gm.store.get("language")).toBe("en");
     expect(panelRoot()?.querySelector("h3")?.textContent).toBe("Mined Sentences");
-    expect(gm.menu[0]?.name).toBe("Set Device Token");
+    expect(dialogRoot()?.querySelector("h2")?.textContent).toBe("Companion settings");
   });
 
-  it("keeps the entries it has when the manager cannot take them away, rather than listing them twice", async () => {
-    const gm = fakeGm({ deviceToken: TOKEN });
-    gm.canUnregister = false;
-    gm.answer(threeAnswer());
+  it("keeps what was typed in the token field when the language changes", async () => {
+    const gm = fakeGm();
     ({ stop } = start(gm));
     await settle();
-    gm.menu.find((entry) => entry.name === "Interface Language: 日本語")?.onClick();
-    await settle();
-    expect(gm.store.get("language")).toBe("ja");
-    expect(gm.menu).toHaveLength(5);
-    expect(gm.menu[0]?.name).toBe("Set Device Token");
+    await openFromMenu(gm);
+    const field = dialogRoot()?.querySelector<HTMLInputElement>("input[type=password]");
+    if (!field) throw new Error("no field");
+    field.value = "half-typed";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    change(radio("日本語"), true);
+    expect(dialogRoot()?.querySelector<HTMLInputElement>("input[type=password]")?.value).toBe("half-typed");
   });
 
   it("speaks the language it was left in, in the menu and in the panel", async () => {
@@ -867,7 +1422,7 @@ describe("the Interface Language", () => {
     ({ stop } = start(gm));
     await settle();
     expect(panelRoot()?.querySelector("h3")?.textContent).toBe("採集した文");
-    expect(gm.menu[0]?.name).toBe("デバイストークンを設定");
+    expect(gm.menu.map((entry) => entry.name)).toEqual(["コンパニオンの設定…"]);
   });
 });
 

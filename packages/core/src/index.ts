@@ -250,6 +250,7 @@ export {
   COMPANION_SCRIPT_PATH,
   DEVICE_NAME_MAX_LENGTH,
   SCANNER_SCOPES,
+  companionScriptUrl,
   companionWouldBeInsecure,
   deviceAbilityKeys,
   deviceDate,

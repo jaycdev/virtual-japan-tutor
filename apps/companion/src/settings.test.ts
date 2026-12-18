@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   languageLabel,
   readLanguage,
+  readPreload,
   readShowBeforeAnswer,
   say,
   sayRuby,
   writeLanguage,
+  writePreload,
   writeShowBeforeAnswer,
 } from "./settings.ts";
 import { fakeGm } from "./test/fakeGm.ts";
@@ -52,5 +54,23 @@ describe("showing the panel before answering", () => {
     expect(await readShowBeforeAnswer(gm)).toBe(true);
     await writeShowBeforeAnswer(gm, false);
     expect(await readShowBeforeAnswer(gm)).toBe(false);
+  });
+});
+
+describe("preloading Mined Sentences", () => {
+  it("is on until switched off, so a Companion that stored nothing for it preloads", async () => {
+    const gm = fakeGm({ deviceToken: "t", language: "ja", showBeforeAnswer: "1" });
+    expect(await readPreload(gm)).toBe(true);
+    // Reading it stores nothing, and leaves the older values as they were.
+    expect(Object.fromEntries(gm.store)).toEqual({ deviceToken: "t", language: "ja", showBeforeAnswer: "1" });
+  });
+
+  it("is kept once chosen, off as well as on", async () => {
+    const gm = fakeGm();
+    await writePreload(gm, false);
+    expect(gm.store.get("preloadMinedSentences")).toBe("0");
+    expect(await readPreload(gm)).toBe(false);
+    await writePreload(gm, true);
+    expect(await readPreload(gm)).toBe(true);
   });
 });

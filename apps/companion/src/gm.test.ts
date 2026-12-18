@@ -22,18 +22,14 @@ describe("the manager's functions", () => {
     expect(() => gm.xmlHttpRequest({} as never)).toThrow(GmUnavailableError);
     await expect(gm.getValue("a", null)).rejects.toThrow(GmUnavailableError);
     await expect(gm.setValue("a", "b")).rejects.toThrow(/GM_setValue/);
-    expect(gm.registerMenuCommand("x", () => undefined)).toBeUndefined();
-    expect(gm.unregisterMenuCommand(1)).toBe(false);
+    expect(() => gm.registerMenuCommand("x", () => undefined)).not.toThrow();
   });
 
-  it("register and unregister menu commands by the id the manager gave", () => {
-    const register = vi.fn(() => 7);
-    const unregister = vi.fn();
-    const gm = gmFrom({ GM_registerMenuCommand: register, GM_unregisterMenuCommand: unregister });
-    const id = gm.registerMenuCommand("x", () => undefined);
-    expect(id).toBe(7);
-    expect(gm.unregisterMenuCommand(id)).toBe(true);
-    expect(unregister).toHaveBeenCalledWith(7);
+  it("registers a menu command with the manager", () => {
+    const register = vi.fn();
+    const onClick = () => undefined;
+    gmFrom({ GM_registerMenuCommand: register }).registerMenuCommand("x", onClick);
+    expect(register).toHaveBeenCalledWith("x", onClick);
   });
 });
 

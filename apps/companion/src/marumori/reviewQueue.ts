@@ -113,6 +113,8 @@ export interface ReviewQueue {
    * the next question (or the same one, asked again) reads it again.
    */
   resolve(text: string, identity: string): Promise<Resolution>;
+  /** Starts reading the queue now, so the first question finds it read. A failed read is let be: the first question reads it again. */
+  warm(): void;
 }
 
 /** The queue for one visit to the review page: `search` is the page's query string. */
@@ -139,6 +141,9 @@ export function createReviewQueue(fetchImpl: (input: string, init?: RequestInit)
   };
 
   return {
+    warm() {
+      load(false).catch(() => undefined);
+    },
     async resolve(text, identity) {
       try {
         let match = matchQuestionText(await load(false), text);
