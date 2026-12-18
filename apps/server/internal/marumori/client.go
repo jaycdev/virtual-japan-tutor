@@ -25,6 +25,10 @@ const (
 	DefaultMaxAttempts = 3
 	DefaultBackoffBase = 500 * time.Millisecond
 	DefaultBackoffMax  = 8 * time.Second
+	// The public dictionary search is a website route a Learner waits on in the Scanner, so
+	// it gets a shorter timeout and fewer attempts than the API (issue #154).
+	DefaultSearchTimeout     = 8 * time.Second
+	DefaultSearchMaxAttempts = 2
 	// maxRetryAfter is the longest Retry-After we will wait out; a longer one fails fast.
 	maxRetryAfter = 30 * time.Second
 	maxBodyBytes  = 32 << 20
@@ -39,10 +43,14 @@ type Client struct {
 	http        *http.Client
 	timeout     time.Duration
 	maxAttempts int
-	backoffBase time.Duration
-	backoffMax  time.Duration
-	sleep       func(context.Context, time.Duration) error
-	rand        func() float64
+	// searchTimeout and searchAttempts cap the per-attempt timeout and the attempts of a
+	// dictionary search; the general settings still apply when they are lower.
+	searchTimeout  time.Duration
+	searchAttempts int
+	backoffBase    time.Duration
+	backoffMax     time.Duration
+	sleep          func(context.Context, time.Duration) error
+	rand           func() float64
 }
 
 // Option customises a Client.
@@ -50,6 +58,12 @@ type Option func(*Client)
 
 // WithTimeout sets the per-attempt timeout (connect + request + reading the response).
 func WithTimeout(d time.Duration) Option { return func(c *Client) { c.timeout = d } }
+
+// WithSearchTimeout sets the per-attempt timeout of a dictionary search.
+func WithSearchTimeout(d time.Duration) Option { return func(c *Client) { c.searchTimeout = d } }
+
+// WithSearchMaxAttempts sets the most tries of a dictionary search (1 = no retries).
+func WithSearchMaxAttempts(n int) Option { return func(c *Client) { c.searchAttempts = max(1, n) } }
 
 // WithMaxAttempts sets the total number of tries per request (1 = no retries).
 func WithMaxAttempts(n int) Option { return func(c *Client) { c.maxAttempts = max(1, n) } }
@@ -90,16 +104,18 @@ func New(baseURL, apiKey string, opts ...Option) (*Client, error) {
 		return nil, errors.New("MaruMori API key is required")
 	}
 	c := &Client{
-		base:        base,
-		searchBase:  KnownDefaultSearchBaseURL,
-		key:         apiKey,
-		http:        &http.Client{},
-		timeout:     DefaultTimeout,
-		maxAttempts: DefaultMaxAttempts,
-		backoffBase: DefaultBackoffBase,
-		backoffMax:  DefaultBackoffMax,
-		sleep:       sleepCtx,
-		rand:        rand.Float64,
+		base:           base,
+		searchBase:     KnownDefaultSearchBaseURL,
+		key:            apiKey,
+		http:           &http.Client{},
+		timeout:        DefaultTimeout,
+		maxAttempts:    DefaultMaxAttempts,
+		searchTimeout:  DefaultSearchTimeout,
+		searchAttempts: DefaultSearchMaxAttempts,
+		backoffBase:    DefaultBackoffBase,
+		backoffMax:     DefaultBackoffMax,
+		sleep:          sleepCtx,
+		rand:           rand.Float64,
 	}
 	for _, o := range opts {
 		o(c)
@@ -402,12 +418,19 @@ type call struct {
 	auth      bool
 	body      []byte
 	retryable func(*Error) bool
+	// timeout and attempts, when set, cap the client's per-attempt timeout and attempts.
+	timeout  time.Duration
+	attempts int
 }
 
 func (c *Client) send(ctx context.Context, cl call, out any) error {
 	path := cl.path
+	attempts := c.maxAttempts
+	if cl.attempts > 0 {
+		attempts = min(attempts, cl.attempts)
+	}
 	var lastErr error
-	for attempt := 1; attempt <= c.maxAttempts; attempt++ {
+	for attempt := 1; attempt <= attempts; attempt++ {
 		err := c.attempt(ctx, cl, out)
 		if err == nil {
 			return nil
@@ -417,7 +440,7 @@ func (c *Client) send(ctx context.Context, cl call, out any) error {
 		}
 		lastErr = err
 		var le *Error
-		if !errors.As(err, &le) || !cl.retryable(le) || attempt == c.maxAttempts {
+		if !errors.As(err, &le) || !cl.retryable(le) || attempt == attempts {
 			return err
 		}
 		wait := le.RetryAfter
@@ -440,7 +463,11 @@ func (c *Client) send(ctx context.Context, cl call, out any) error {
 }
 
 func (c *Client) attempt(ctx context.Context, cl call, out any) error {
-	actx, cancel := context.WithTimeout(ctx, c.timeout)
+	timeout := c.timeout
+	if cl.timeout > 0 {
+		timeout = min(timeout, cl.timeout)
+	}
+	actx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	var body io.Reader

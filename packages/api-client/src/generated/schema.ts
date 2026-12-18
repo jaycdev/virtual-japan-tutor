@@ -355,7 +355,9 @@ export interface paths {
         put?: never;
         /**
          * Add Target Words to a MaruMori Study List
-         * @description Adds Target Words to one of the Learner's MaruMori Study Lists, only when the Learner asked for it (ADR 0018). For each word the server searches MaruMori's public dictionary for its spelling and keeps the result whose JMdict `ent_seq` equals `entSeq` (an exact match, never a guess from the text), then the form with the mined spelling, or the main form when none has it. The words found are added in one call with the Learner's MaruMori API key. The answer is always 200 with one result per word, in the order sent: a word MaruMori has no matching result for is `not_found`, and one whose search or add failed is `failed`; neither fails the rest. Every result carries `marumoriUrl`, where the Learner can open the word and add it by hand: its MaruMori page when it was found, else the dictionary search for its spelling. With no usable MaruMori key the answer is 409 `marumori_not_connected` and nothing is sent. Scope `mining:write`.
+         * @description Adds Target Words to one of the Learner's MaruMori Study Lists, only when the Learner asked for it (ADR 0018). `listKey` must be one of the lists `listMaruMoriStudyLists` returns; MaruMori's own lists, grammar lists and unknown keys are refused (400 `invalid_list_key`) before anything is searched. A `spelling` is the word as it stands in the sentence, so it may be inflected (食べた, 高かった). For each word the server searches MaruMori's public dictionary for it, and when no result is the word's entry, once more for its dictionary form. It keeps the result whose JMdict `ent_seq` equals `entSeq` (an exact match, never a guess from the text), then the form spelled as the mined spelling, else as its dictionary form, else the main form. The words found are added in one call with the Learner's MaruMori API key.
+         *
+         *     The answer is 200 with one result per word, in the order sent: a word MaruMori has no matching result for is `not_found`, and one whose search or add failed is `failed`; neither fails the rest. The whole call is bounded to answer before the server's write timeout: when searches run out of time the words found are still added and the others are `failed`. When the add itself times out or is not confirmed, its words are `failed` with `maybeAdded` true, so clients say they may have been added and to check on MaruMori. Every result carries `marumoriUrl`, where the Learner can open the word and add it by hand: its MaruMori page when it was found, else the dictionary search for its spelling. With no usable MaruMori key the answer is 409 and nothing is sent; a key MaruMori rejects is 502 `marumori_auth`. Scope `mining:write`.
          */
         post: operations["addToMaruMoriStudyList"];
         delete?: never;
@@ -1972,12 +1974,14 @@ export interface components {
             entSeq: number;
             spelling: string;
             /**
-             * @description `added`: the word is on the list. `not_found`: MaruMori has no search result with this `entSeq`. `failed`: the search or the add failed.
+             * @description `added`: the word is on the list. `not_found`: MaruMori has no search result with this `entSeq`. `failed`: the search or the add failed (see `maybeAdded`).
              * @enum {string}
              */
             status: "added" | "not_found" | "failed";
             /** @description Where to open the word on MaruMori: its page when the search found it, else the dictionary search for its spelling. */
             marumoriUrl: string;
+            /** @description Only ever true, and only on a `failed` word: the add timed out or was not confirmed, so MaruMori may have written it. Clients tell the Learner to check on MaruMori before adding it by hand. Left out otherwise. */
+            maybeAdded?: boolean;
         };
         /** @description Fields left out are kept. */
         MinedSentenceEdit: {
@@ -2132,7 +2136,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The Learner has no MaruMori API key, or the stored one cannot be read (code `marumori_not_connected`). Clients detect this code and hide the option to add to a MaruMori Study List. */
+        /** @description The Learner has no usable MaruMori API key. `code` says which: `marumori_not_connected` (no key stored: clients hide the option to add to a MaruMori Study List) or `marumori_key_unreadable` (a key is stored but cannot be decrypted, as after a change of SECRETS_KEY: clients say to enter the key again in Settings). */
         MaruMoriNotConnected: {
             headers: {
                 [name: string]: unknown;
@@ -2878,7 +2882,7 @@ export interface operations {
                     "application/json": components["schemas"]["MaruMoriStudyListAddResult"];
                 };
             };
-            /** @description `invalid_list_key` (empty, or over 100 characters) or `invalid_targets` (none, more than 50, or one without an `entSeq` or a spelling of 1 to 100 characters) */
+            /** @description `invalid_list_key` (empty, over 100 characters, or not one of the Learner's own vocabulary Study Lists) or `invalid_targets` (none, more than 50, or one without an `entSeq` or a spelling of 1 to 100 characters) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2889,6 +2893,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             409: components["responses"]["MaruMoriNotConnected"];
+            502: components["responses"]["MaruMoriFailed"];
         };
     };
     listGrammarPoints: {

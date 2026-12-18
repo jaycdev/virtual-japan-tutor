@@ -24,24 +24,26 @@ func (s *server) studyListService() (*studylist.Service, error) {
 
 // Problem codes of the Study List endpoints (documented on their responses in the spec).
 const (
-	codeMaruMoriNotConnected = "marumori_not_connected"
-	codeInvalidListKey       = "invalid_list_key"
-	codeMaruMoriAuth         = "marumori_auth"
-	codeMaruMoriUnsupported  = "marumori_unsupported"
-	codeMaruMoriRateLimited  = "marumori_rate_limited"
-	codeMaruMoriTimeout      = "marumori_timeout"
-	codeMaruMoriUnreachable  = "marumori_unreachable"
-	codeMaruMoriRejected     = "marumori_rejected"
-	codeMaruMoriFailed       = "marumori_failed"
+	codeMaruMoriNotConnected  = "marumori_not_connected"
+	codeMaruMoriKeyUnreadable = "marumori_key_unreadable"
+	codeInvalidListKey        = "invalid_list_key"
+	codeMaruMoriAuth          = "marumori_auth"
+	codeMaruMoriUnsupported   = "marumori_unsupported"
+	codeMaruMoriRateLimited   = "marumori_rate_limited"
+	codeMaruMoriTimeout       = "marumori_timeout"
+	codeMaruMoriUnreachable   = "marumori_unreachable"
+	codeMaruMoriRejected      = "marumori_rejected"
+	codeMaruMoriFailed        = "marumori_failed"
 )
 
-// notConnected is the problem of a Learner with no usable MaruMori key.
+// notConnected is the problem of a Learner with no usable MaruMori key: none stored, or one
+// that cannot be decrypted, which the Learner fixes differently.
 func notConnected(err error) (api.Error, bool) {
 	switch {
 	case errors.Is(err, marumorisync.ErrNoKey):
 		return apiErr(codeMaruMoriNotConnected, "Add your MaruMori API key in Settings to use Study Lists."), true
 	case errors.Is(err, marumorisync.ErrKeyUnreadable):
-		return apiErr(codeMaruMoriNotConnected, err.Error()), true
+		return apiErr(codeMaruMoriKeyUnreadable, err.Error()), true
 	}
 	return api.Error{}, false
 }
@@ -115,11 +117,16 @@ func (s *server) AddToMaruMoriStudyList(ctx context.Context, request api.AddToMa
 	switch {
 	case errors.Is(err, studylist.ErrInvalidListKey):
 		return api.AddToMaruMoriStudyList400JSONResponse(apiErr(codeInvalidListKey, "Choose a Study List: its key must be 1 to 100 characters.")), nil
+	case errors.Is(err, studylist.ErrUnknownList):
+		return api.AddToMaruMoriStudyList400JSONResponse(apiErr(codeInvalidListKey, "Choose one of your own MaruMori Study Lists for vocabulary.")), nil
 	case errors.Is(err, studylist.ErrInvalidTargets):
 		return api.AddToMaruMoriStudyList400JSONResponse(apiErr(codeInvalidTargets, "Send 1 to 50 Target Words, each with an entSeq and a spelling of 1 to 100 characters.")), nil
 	}
 	if problem, ok := notConnected(err); ok {
 		return api.AddToMaruMoriStudyList409JSONResponse{MaruMoriNotConnectedJSONResponse: api.MaruMoriNotConnectedJSONResponse(problem)}, nil
+	}
+	if code, msg, ok := maruMoriProblem(err); ok {
+		return api.AddToMaruMoriStudyList502JSONResponse{MaruMoriFailedJSONResponse: api.MaruMoriFailedJSONResponse(apiErr(code, msg))}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -131,6 +138,10 @@ func (s *server) AddToMaruMoriStudyList(ctx context.Context, request api.AddToMa
 			Spelling:    r.Spelling,
 			Status:      api.MaruMoriStudyListAddItemStatus(r.Status),
 			MarumoriUrl: r.URL,
+		}
+		if r.MaybeAdded {
+			maybe := true
+			out.Results[i].MaybeAdded = &maybe
 		}
 	}
 	return api.AddToMaruMoriStudyList200JSONResponse(out), nil

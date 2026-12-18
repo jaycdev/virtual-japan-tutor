@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/auth"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/auth/authtest"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/httpapi"
@@ -140,6 +142,8 @@ type studyListEnv struct {
 	alice  string // Authorization headers
 	bob    string
 	logged *strings.Builder
+	store  *marumoritest.MemStore
+	bobID  uuid.UUID
 }
 
 // newStudyListEnv has alice connected to MaruMori and bob not.
@@ -147,9 +151,14 @@ func newStudyListEnv(t *testing.T) *studyListEnv {
 	t.Helper()
 	clock := authtest.NewFakeClock()
 	authSvc := auth.NewService(authtest.NewMemStore(), auth.Options{TTL: time.Hour, Now: clock.Now, PasswordParams: authtest.FastPasswordParams})
+	var bobID uuid.UUID
 	for _, name := range []string{"alice", "bob"} {
-		if _, err := authSvc.CreateUser(context.Background(), name, password); err != nil {
+		u, err := authSvc.CreateUser(context.Background(), name, password)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if name == "bob" {
+			bobID = u.ID
 		}
 	}
 	box, err := secrets.NewFromKey(make([]byte, 32))
@@ -157,7 +166,8 @@ func newStudyListEnv(t *testing.T) *studyListEnv {
 		t.Fatal(err)
 	}
 	maru := newFakeStudyListMaruMori(t)
-	syncSvc := marumorisync.NewService(marumoritest.NewMemStore(), box, memRef{},
+	store := marumoritest.NewMemStore()
+	syncSvc := marumorisync.NewService(store, box, memRef{},
 		func(_, _ string) (marumorisync.Upstream, error) { return &marumoritest.FakeUpstream{}, nil },
 		marumorisync.WithBaseURL(maru.srv.URL),
 		marumorisync.WithStudyLists(func(baseURL, apiKey string) (marumorisync.StudyListUpstream, error) {
@@ -168,7 +178,7 @@ func newStudyListEnv(t *testing.T) *studyListEnv {
 	studySvc := studylist.NewService(syncSvc, studylist.WithLogger(slogTo(logged)))
 	e := env{h: httpapi.New(fakeDB{}, authSvc, httpapi.WithAIProviders(ai), httpapi.WithMaruMori(syncSvc), httpapi.WithStudyLists(studySvc)),
 		svc: authSvc, clock: clock, ai: ai}
-	s := &studyListEnv{e: e, maru: maru, logged: logged}
+	s := &studyListEnv{e: e, maru: maru, logged: logged, store: store, bobID: bobID}
 	s.alice = "Bearer " + e.login(t, "alice")
 	s.bob = "Bearer " + e.login(t, "bob")
 	if rec := e.do(t, "PUT", "/marumori/key", s.alice, map[string]any{"apiKey": studyListKey}); rec.Code != http.StatusOK {
@@ -192,6 +202,7 @@ type addItem struct {
 	Spelling    string `json:"spelling"`
 	Status      string `json:"status"`
 	MarumoriURL string `json:"marumoriUrl"`
+	MaybeAdded  bool   `json:"maybeAdded"`
 }
 
 func decodeAdd(t *testing.T, rec *httptest.ResponseRecorder) []addItem {
@@ -255,9 +266,9 @@ func TestAddingTargetWordsReportsEachWord(t *testing.T) {
 		t.Fatalf("results = %+v", got)
 	}
 	want := []addItem{
-		{1358280, "食べる", "added", "https://marumori.io/dictionary/vocabulary/37438?form=" + url.QueryEscape("食べる")},
-		{1169870, "飲む", "not_found", "https://marumori.io/dictionary/search?q=" + url.QueryEscape("飲む")},
-		{1, "ほげ", "not_found", "https://marumori.io/dictionary/search?q=" + url.QueryEscape("ほげ")},
+		{1358280, "食べる", "added", "https://marumori.io/dictionary/vocabulary/37438?form=" + url.QueryEscape("食べる"), false},
+		{1169870, "飲む", "not_found", "https://marumori.io/dictionary/search?q=" + url.QueryEscape("飲む"), false},
+		{1, "ほげ", "not_found", "https://marumori.io/dictionary/search?q=" + url.QueryEscape("ほげ"), false},
 	}
 	for i := range want {
 		if got[i] != want[i] {
@@ -299,6 +310,9 @@ func TestAFailedAddIsAnOutcomeNotAnError(t *testing.T) {
 	}}))
 	if len(got) != 1 || got[0].Status != "failed" || !strings.HasPrefix(got[0].MarumoriURL, "https://marumori.io/dictionary/vocabulary/37438") {
 		t.Fatalf("results = %+v, want failed with the word's page", got)
+	}
+	if !got[0].MaybeAdded {
+		t.Errorf("results = %+v: a server error on the add may still have written the word", got)
 	}
 	if strings.Contains(s.logged.String(), studyListKey) {
 		t.Error("the MaruMori key reached a log")
@@ -372,4 +386,64 @@ func TestStudyListRoutesNeedMiningWrite(t *testing.T) {
 
 func slogTo(w io.Writer) *slog.Logger {
 	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug}))
+}
+
+func TestARefusedAddIsNotMaybeAdded(t *testing.T) {
+	s := newStudyListEnv(t)
+	s.maru.addStatus = http.StatusBadRequest
+	got := decodeAdd(t, s.add(t, s.alice, map[string]any{"listKey": "255724217", "targets": []any{
+		map[string]any{"entSeq": 1358280, "spelling": "食べる"},
+	}}))
+	if len(got) != 1 || got[0].Status != "failed" || got[0].MaybeAdded {
+		t.Fatalf("results = %+v, want failed and not maybe added", got)
+	}
+}
+
+func TestAddingToAListThatIsNotTheLearnersOwnIsRefused(t *testing.T) {
+	s := newStudyListEnv(t)
+	targets := []any{map[string]any{"entSeq": 1358280, "spelling": "食べる"}}
+	for _, key := range []string{"PL-1", "MM-Grammar", "999"} {
+		wantError(t, s.add(t, s.alice, map[string]any{"listKey": key, "targets": targets}), http.StatusBadRequest, "invalid_list_key")
+	}
+	if len(s.maru.addBodies) != 0 {
+		t.Errorf("MaruMori was written to: %v", s.maru.addBodies)
+	}
+	for _, call := range s.maru.calls() {
+		if strings.Contains(call, "dictionary") {
+			t.Errorf("MaruMori was searched for a refused list: %s", call)
+		}
+	}
+}
+
+func TestAnUnreadableKeyIsToldApartFromNoKey(t *testing.T) {
+	s := newStudyListEnv(t)
+	if _, err := s.store.SetAPIKey(context.Background(), s.bobID, "not-ciphertext", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	targets := []any{map[string]any{"entSeq": 1358280, "spelling": "食べる"}}
+	wantError(t, s.e.do(t, "GET", "/mining/marumori/study-lists", s.bob, nil), http.StatusConflict, "marumori_key_unreadable")
+	wantError(t, s.add(t, s.bob, map[string]any{"listKey": "1", "targets": targets}), http.StatusConflict, "marumori_key_unreadable")
+	if calls := s.maru.calls(); len(calls) != 0 {
+		t.Errorf("MaruMori was called with a key that could not be read: %v", calls)
+	}
+
+	// Alice's key is fine, and with none stored it is the other code.
+	if rec := s.e.do(t, "DELETE", "/marumori/key", s.alice, nil); rec.Code != http.StatusNoContent {
+		t.Fatal(rec.Code)
+	}
+	wantError(t, s.e.do(t, "GET", "/mining/marumori/study-lists", s.alice, nil), http.StatusConflict, "marumori_not_connected")
+}
+
+func TestARejectedKeyIsItsOwnCodeOnBothRoutes(t *testing.T) {
+	s := newStudyListEnv(t)
+	s.maru.listsStatus = http.StatusUnauthorized
+	wantError(t, s.e.do(t, "GET", "/mining/marumori/study-lists", s.alice, nil), http.StatusBadGateway, "marumori_auth")
+	rec := s.add(t, s.alice, map[string]any{"listKey": "255724217", "targets": []any{map[string]any{"entSeq": 1358280, "spelling": "食べる"}}})
+	wantError(t, rec, http.StatusBadGateway, "marumori_auth")
+	if strings.Contains(rec.Body.String(), studyListKey) {
+		t.Error("the MaruMori key reached a response")
+	}
+	if len(s.maru.addBodies) != 0 {
+		t.Error("an add was sent with a key MaruMori rejected")
+	}
 }

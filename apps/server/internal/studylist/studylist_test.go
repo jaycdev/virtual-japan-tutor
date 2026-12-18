@@ -29,6 +29,12 @@ type fakeMaruMori struct {
 	searches   []string
 	adds       []add
 	connectErr error
+
+	listCalls int
+	// slow spellings block their search until its context is done; addBlocks does the
+	// same for the add.
+	slow      map[string]bool
+	addBlocks bool
 }
 
 type add struct {
@@ -43,29 +49,50 @@ func (f *fakeMaruMori) StudyListClient(context.Context, uuid.UUID) (marumorisync
 	return f, nil
 }
 
-func (f *fakeMaruMori) SearchVocabulary(_ context.Context, spelling string) ([]marumori.VocabularyHit, error) {
+func (f *fakeMaruMori) SearchVocabulary(ctx context.Context, spelling string) ([]marumori.VocabularyHit, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.searches = append(f.searches, spelling)
-	if err := f.searchErr[spelling]; err != nil {
-		return nil, err
+	slow, err, hits := f.slow[spelling], f.searchErr[spelling], f.search[spelling]
+	f.mu.Unlock()
+	if slow {
+		<-ctx.Done()
+		return nil, ctx.Err()
 	}
-	return f.search[spelling], nil
+	return hits, err
+}
+
+// defaultLists are the Learner's own lists the tests add to, unless a test sets its own.
+var defaultLists = []marumori.StudyList{
+	{Key: "L", Title: "L", UserKey: "42"},
+	{Key: "255724217", Title: "Manga words", UserKey: "42"},
+	{Key: "gone", Title: "Gone", UserKey: "42"},
 }
 
 func (f *fakeMaruMori) StudyLists(context.Context) ([]marumori.StudyList, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.listCalls++
+	if f.lists == nil && f.listsErr == nil {
+		return defaultLists, nil
+	}
 	return f.lists, f.listsErr
 }
 
-func (f *fakeMaruMori) AddToStudyList(_ context.Context, listKey string, formIDs []string) error {
+func (f *fakeMaruMori) AddToStudyList(ctx context.Context, listKey string, formIDs []string) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.adds = append(f.adds, add{listKey, formIDs})
-	return f.addErr
+	blocks, err := f.addBlocks, f.addErr
+	f.mu.Unlock()
+	if blocks {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return err
 }
 
-func newService(f *fakeMaruMori) *studylist.Service {
-	return studylist.NewService(f, studylist.WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))))
+func newService(f *fakeMaruMori, opts ...studylist.Option) *studylist.Service {
+	opts = append([]studylist.Option{studylist.WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))}, opts...)
+	return studylist.NewService(f, opts...)
 }
 
 // taberu is 食べる as MaruMori lists it: three forms, the kanji one main.

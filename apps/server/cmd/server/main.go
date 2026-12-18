@@ -143,7 +143,8 @@ func run(args []string) error {
 	// Adding Target Words to a MaruMori Study List (issue #154, ADR 0018): only on request,
 	// with the Learner's stored MaruMori key; the words are found through MaruMori's
 	// public dictionary search.
-	studyListSvc := studylist.NewService(maru)
+	studyListSvc := studylist.NewService(maru, studylist.WithDictionary(refStore),
+		studylist.WithDeadline(studyListDeadline(cfg.WriteTimeout)))
 
 	// The grammar store doubles as the JMdict-backed dictionary the example
 	// validator checks words against.
@@ -283,4 +284,14 @@ func retry(ctx context.Context, what string, fn func() error) bool {
 		case <-time.After(delay):
 		}
 	}
+}
+
+// studyListDeadline bounds adding Target Words to a Study List below the HTTP write
+// timeout, so the Learner gets an answer even when the write to MaruMori went through. A
+// disabled timeout (0) leaves the service's default.
+func studyListDeadline(writeTimeout time.Duration) time.Duration {
+	if writeTimeout <= 0 {
+		return 0
+	}
+	return max(writeTimeout-5*time.Second, writeTimeout/2)
 }

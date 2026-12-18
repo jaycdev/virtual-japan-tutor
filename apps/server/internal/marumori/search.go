@@ -51,11 +51,13 @@ func (c *Client) SearchVocabulary(ctx context.Context, spelling string) ([]Vocab
 		url:       c.searchBase + "/dictionary/search/__data.json?q=" + url.QueryEscape(spelling),
 		path:      "/dictionary/search/__data.json",
 		retryable: (*Error).retryable,
+		timeout:   c.searchTimeout,
+		attempts:  c.searchAttempts,
 	}, &raw)
 	if err != nil {
 		return nil, err
 	}
-	hits, err := decodeSearch(raw)
+	hits, err := decodeSearch(ctx, raw)
 	if err != nil {
 		return nil, &Error{Kind: ErrBadResponse, Detail: err.Error()}
 	}
@@ -69,8 +71,9 @@ func (r *rawBody) UnmarshalJSON(b []byte) error { *r = append((*r)[:0], b...); r
 
 // decodeSearch reads the `__data.json` of the dictionary search page. SvelteKit sends
 // the page's data in one document: {"type":"data","nodes":[...]}, each node holding a
-// devalue-packed array. The node that carries `searchResults` is the page's own.
-func decodeSearch(raw rawBody) ([]VocabularyHit, error) {
+// devalue-packed array. The node that carries `searchResults` is the page's own. ctx is
+// checked between results, so a payload with very many of them cannot outlive its caller.
+func decodeSearch(ctx context.Context, raw rawBody) ([]VocabularyHit, error) {
 	var doc struct {
 		Nodes []json.RawMessage `json:"nodes"`
 	}
@@ -84,7 +87,7 @@ func decodeSearch(raw rawBody) ([]VocabularyHit, error) {
 		if json.Unmarshal(node, &n) != nil || len(n.Data) == 0 {
 			continue // a null node, a redirect or an error node
 		}
-		p := packed(n.Data)
+		p := newPacked(n.Data)
 		root, ok := p.object(0)
 		if !ok {
 			continue
@@ -93,12 +96,12 @@ func decodeSearch(raw rawBody) ([]VocabularyHit, error) {
 		if results < 0 {
 			continue
 		}
-		return decodeResults(p, results)
+		return decodeResults(ctx, p, results)
 	}
 	return nil, errors.New("the search answer had no results section")
 }
 
-func decodeResults(p packed, results int) ([]VocabularyHit, error) {
+func decodeResults(ctx context.Context, p *packed, results int) ([]VocabularyHit, error) {
 	obj, ok := p.object(results)
 	if !ok {
 		return nil, errors.New("the search results were not an object")
@@ -109,6 +112,9 @@ func decodeResults(p packed, results int) ([]VocabularyHit, error) {
 	}
 	hits := make([]VocabularyHit, 0, len(vocab))
 	for _, at := range vocab {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if hit, ok := decodeHit(p, at); ok {
 			hits = append(hits, hit)
 		}
@@ -121,7 +127,7 @@ func decodeResults(p packed, results int) ([]VocabularyHit, error) {
 
 // decodeHit reads one result, touching only _id, id and forms[]._id/.form/.main. A
 // result without a usable identity cannot be matched to a Target Word and is skipped.
-func decodeHit(p packed, at int) (VocabularyHit, bool) {
+func decodeHit(p *packed, at int) (VocabularyHit, bool) {
 	obj, ok := p.object(at)
 	if !ok {
 		return VocabularyHit{}, false
@@ -137,25 +143,42 @@ func decodeHit(p packed, at int) (VocabularyHit, bool) {
 	hit := VocabularyHit{VocabKey: strings.TrimPrefix(vocabID, vocabularyPrefix), EntSeq: entSeq}
 	forms, _ := p.list(ref(obj, "forms"))
 	for _, f := range forms {
-		fo, ok := p.object(f)
-		if !ok {
-			continue
+		if form, ok := decodeForm(p, f); ok {
+			hit.Forms = append(hit.Forms, form)
 		}
-		id, ok := p.str(ref(fo, "_id"))
-		if !ok || !strings.HasPrefix(id, formPrefix) || len(id) == len(formPrefix) {
-			continue
-		}
-		spelling, ok := p.str(ref(fo, "form"))
-		if !ok || spelling == "" {
-			continue
-		}
-		main, _ := p.boolean(ref(fo, "main"))
-		hit.Forms = append(hit.Forms, Form{ID: id, Spelling: spelling, Main: main})
 	}
 	if len(hit.Forms) == 0 {
 		return VocabularyHit{}, false
 	}
 	return hit, true
+}
+
+// decodeForm reads one form. A form is also referred to from other parts of a result (its
+// current form, its other forms), so each is decoded once per payload.
+func decodeForm(p *packed, at int) (Form, bool) {
+	if c, ok := p.forms[at]; ok {
+		return c.form, c.ok
+	}
+	form, ok := readForm(p, at)
+	p.forms[at] = decodedForm{form, ok}
+	return form, ok
+}
+
+func readForm(p *packed, at int) (Form, bool) {
+	fo, ok := p.object(at)
+	if !ok {
+		return Form{}, false
+	}
+	id, ok := p.str(ref(fo, "_id"))
+	if !ok || !strings.HasPrefix(id, formPrefix) || len(id) == len(formPrefix) {
+		return Form{}, false
+	}
+	spelling, ok := p.str(ref(fo, "form"))
+	if !ok || spelling == "" {
+		return Form{}, false
+	}
+	main, _ := p.boolean(ref(fo, "main"))
+	return Form{ID: id, Spelling: spelling, Main: main}, true
 }
 
 // ref is the index a member refers to, or -1 (which no reader accepts) when the
@@ -170,18 +193,53 @@ func ref(members map[string]int, name string) int {
 // packed is a devalue-packed array: one flat list in which every object, array and
 // value sits at an index, and a structure refers to its parts by index. The readers
 // below follow only the references a caller asks for, so content that nobody asks for is
-// never decoded, only skipped. A reference that does not exist reads as "absent".
-type packed []json.RawMessage
+// never decoded, only skipped. A reference that does not exist reads as "absent". What a
+// reader has decoded is kept by index for the life of one payload, so a structure that
+// many others refer to is parsed once.
+type packed struct {
+	raw     []json.RawMessage
+	objects map[int]decodedRefs
+	lists   map[int]decodedList
+	forms   map[int]decodedForm
+}
 
-func (p packed) at(i int) (json.RawMessage, bool) {
-	if i < 0 || i >= len(p) {
+type (
+	decodedRefs struct {
+		refs map[string]int
+		ok   bool
+	}
+	decodedList struct {
+		refs []int
+		ok   bool
+	}
+	decodedForm struct {
+		form Form
+		ok   bool
+	}
+)
+
+func newPacked(raw []json.RawMessage) *packed {
+	return &packed{raw: raw, objects: map[int]decodedRefs{}, lists: map[int]decodedList{}, forms: map[int]decodedForm{}}
+}
+
+func (p *packed) at(i int) (json.RawMessage, bool) {
+	if i < 0 || i >= len(p.raw) {
 		return nil, false
 	}
-	return p[i], true
+	return p.raw[i], true
 }
 
 // object returns the references of a plain object's members.
-func (p packed) object(i int) (map[string]int, bool) {
+func (p *packed) object(i int) (map[string]int, bool) {
+	if c, ok := p.objects[i]; ok {
+		return c.refs, c.ok
+	}
+	refs, ok := p.readObject(i)
+	p.objects[i] = decodedRefs{refs, ok}
+	return refs, ok
+}
+
+func (p *packed) readObject(i int) (map[string]int, bool) {
 	raw, ok := p.at(i)
 	if !ok || len(raw) == 0 || raw[0] != '{' {
 		return nil, false
@@ -201,7 +259,16 @@ func (p packed) object(i int) (map[string]int, bool) {
 
 // list returns the references of a plain array's elements. An array whose first element
 // is a string is devalue's tag of a typed value (Date, Set...), not a list.
-func (p packed) list(i int) ([]int, bool) {
+func (p *packed) list(i int) ([]int, bool) {
+	if c, ok := p.lists[i]; ok {
+		return c.refs, c.ok
+	}
+	refs, ok := p.readList(i)
+	p.lists[i] = decodedList{refs, ok}
+	return refs, ok
+}
+
+func (p *packed) readList(i int) ([]int, bool) {
 	raw, ok := p.at(i)
 	if !ok || len(raw) == 0 || raw[0] != '[' {
 		return nil, false
@@ -222,7 +289,7 @@ func (p packed) list(i int) ([]int, bool) {
 	return refs, true
 }
 
-func (p packed) str(i int) (string, bool) {
+func (p *packed) str(i int) (string, bool) {
 	raw, ok := p.at(i)
 	if !ok || len(raw) == 0 || raw[0] != '"' {
 		return "", false
@@ -232,7 +299,7 @@ func (p packed) str(i int) (string, bool) {
 }
 
 // int64 reads a whole number that MaruMori sends either as a number or as a string.
-func (p packed) int64(i int) (int64, bool) {
+func (p *packed) int64(i int) (int64, bool) {
 	raw, ok := p.at(i)
 	if !ok {
 		return 0, false
@@ -249,7 +316,7 @@ func (p packed) int64(i int) (int64, bool) {
 	return n, err == nil
 }
 
-func (p packed) boolean(i int) (bool, bool) {
+func (p *packed) boolean(i int) (bool, bool) {
 	raw, ok := p.at(i)
 	if !ok {
 		return false, false
