@@ -98,4 +98,6 @@ func storeContract(t *testing.T, newStore func(*testing.T) auth.Store) {
 			t.Fatalf("deleting a missing session must not error: %v", err)
 		}
 	})
+
+	deviceTokenContract(t, newStore)
 }

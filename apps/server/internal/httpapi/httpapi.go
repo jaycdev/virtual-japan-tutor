@@ -42,11 +42,20 @@ var publicRoutes = map[string]bool{
 	"POST /auth/login": true,
 }
 
+// deviceRoutes are the only routes a Device Token (ADR 0021) can reach, each with the scope
+// it needs. Every other route is session-only: a Device Token on it gets 403
+// insufficient_scope, and so does one without the route's scope. A route opts in with
+// `x-device-scope: <scope>` in api/openapi.yaml (a test keeps the two in agreement), so a
+// new route is session-only unless it is listed here. Keys are Go ServeMux patterns,
+// "METHOD /path", like publicRoutes.
+var deviceRoutes = map[string]auth.Scope{}
+
 // DefaultMaxBodyBytes is the request body cap when WithMaxBodyBytes is not used.
 const DefaultMaxBodyBytes = 1 << 20
 
 type server struct {
 	db           Pinger
+	deviceRoutes map[string]auth.Scope
 	auth         *auth.Service
 	ai           *aiprovider.Service
 	marumori     *marumorisync.Service
@@ -88,7 +97,7 @@ func WithFocusSet(svc *mastery.Service) Option {
 
 // New returns the HTTP handler serving the API defined in api/openapi.yaml.
 func New(db Pinger, authn *auth.Service, opts ...Option) http.Handler {
-	s := &server{db: db, auth: authn, maxBody: DefaultMaxBodyBytes}
+	s := &server{db: db, auth: authn, maxBody: DefaultMaxBodyBytes, deviceRoutes: deviceRoutes}
 	for _, o := range opts {
 		o(s)
 	}
@@ -136,7 +145,8 @@ func writePayloadTooLarge(w http.ResponseWriter) {
 }
 
 // requireSession authenticates every route not in publicRoutes, before the request body
-// is read, and attaches the caller's auth.Identity to the request context.
+// is read, and attaches the caller's auth.Identity to the request context. A session may
+// reach every route; a Device Token only the routes in deviceRoutes it holds the scope for.
 func (s *server) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if publicRoutes[r.Pattern] {
@@ -155,10 +165,19 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 		case err != nil:
 			slog.Error("authenticate", "err", err)
 			writeError(w, http.StatusInternalServerError, "internal", "Internal server error")
+		case id.IsDeviceToken() && !s.deviceMayReach(id, r.Pattern):
+			writeError(w, http.StatusForbidden, "insufficient_scope", "This Device Token is not allowed to use this route")
 		default:
 			next.ServeHTTP(w, r.WithContext(auth.WithIdentity(r.Context(), id)))
 		}
 	})
+}
+
+// deviceMayReach reports whether a Device Token may call the route: the route must be in
+// deviceRoutes and the token must hold the scope it names.
+func (s *server) deviceMayReach(id auth.Identity, pattern string) bool {
+	scope, ok := s.deviceRoutes[pattern]
+	return ok && id.Allows(scope)
 }
 
 // bearerToken extracts the token from "Authorization: Bearer <token>" (scheme is case-insensitive).

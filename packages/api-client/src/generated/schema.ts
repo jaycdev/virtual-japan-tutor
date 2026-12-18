@@ -72,6 +72,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/device-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Learner's Device Tokens
+         * @description The Connected Devices' credentials (ADR 0021), oldest first: name, scopes, when each was created and when it was last used. The token itself is never included; it is shown once, when created. Session-only: a Device Token cannot list Device Tokens.
+         */
+        get: operations["listDeviceTokens"];
+        put?: never;
+        /**
+         * Create a Device Token
+         * @description Makes a long-lived token for a Connected Device, limited to the given scopes. The response carries the token once; only its hash is stored, so it cannot be shown again. Session-only: a Device Token cannot create Device Tokens.
+         */
+        post: operations["createDeviceToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/device-tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a Device Token
+         * @description Deletes the token, so the device using it is refused from its next request. Session-only.
+         */
+        delete: operations["revokeDeviceToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/grammar/points": {
         parameters: {
             query?: never;
@@ -989,6 +1033,35 @@ export interface components {
             /** Format: uuid */
             providerId: string | null;
         };
+        /**
+         * @description What a Device Token may reach (ADR 0021). `mining:write`: OCR, tokenizing, saving and merging Mined Sentences, adding to a Study List. `mining:read`: reading Mined Sentences and their media for a word. `mining:delete`: deleting a Mined Sentence.
+         * @enum {string}
+         */
+        DeviceTokenScope: "mining:read" | "mining:write" | "mining:delete";
+        /** @description A Connected Device's credential, without the secret. It never expires on its own; the Learner revokes it. */
+        DeviceToken: {
+            /** Format: uuid */
+            id: string;
+            /** @description What the Learner calls the device, for example "Scanner". */
+            name: string;
+            scopes: components["schemas"]["DeviceTokenScope"][];
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When the token last authenticated a request (to the minute), or null if never.
+             */
+            lastUsedAt: string | null;
+        };
+        DeviceTokenCreateRequest: {
+            name: string;
+            scopes: components["schemas"]["DeviceTokenScope"][];
+        };
+        DeviceTokenCreated: {
+            /** @description The secret to send as the bearer token. Shown once; only its hash is stored. */
+            token: string;
+            deviceToken: components["schemas"]["DeviceToken"];
+        };
         Error: {
             /** @description Stable machine-readable error code (e.g. unauthorized, invalid_credentials, too_many_attempts). */
             code: string;
@@ -1704,6 +1777,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description A Device Token's id, as listed by GET /device-tokens. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+        DeviceTokenId: string;
         /** @description A Story's UUID. Declared as a plain string for the same reason as ProviderId: the generated router binds path parameters before auth, so the handler parses it itself (404 if malformed). */
         StoryId: string;
         /** @description A Practice Session's id, as returned by POST /practice/sessions. Plain string for the same reason as ProviderId: path parameters bind before auth runs. */
@@ -1842,6 +1917,84 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listDeviceTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Learner's Device Tokens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceToken"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createDeviceToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceTokenCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The new Device Token and its secret, shown once */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTokenCreated"];
+                };
+            };
+            /** @description Name blank or over 60 characters, no scopes, or an unknown scope (`invalid_device_token`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    revokeDeviceToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Device Token's id, as listed by GET /device-tokens. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+                id: components["parameters"]["DeviceTokenId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The token is revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     listGrammarPoints: {

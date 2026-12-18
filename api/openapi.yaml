@@ -9,6 +9,12 @@ servers:
   - url: http://localhost:8080
 # Authenticated by default: every operation requires a bearer session token unless it
 # explicitly opts out with `security: []` (only /health and /auth/login do).
+#
+# A Device Token (ADR 0021) is a second kind of bearer token. It may reach only the routes
+# that opt in with `x-device-scope: <scope>` on the operation; every other route is
+# session-only and answers a Device Token 403 `insufficient_scope`. OpenAPI 3.0 has no scopes
+# for HTTP bearer auth, hence the extension; the server's deviceRoutes map must agree
+# (a test checks).
 security:
   - bearerAuth: []
 paths:
@@ -93,6 +99,68 @@ paths:
                 $ref: "#/components/schemas/User"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /device-tokens:
+    get:
+      operationId: listDeviceTokens
+      summary: The Learner's Device Tokens
+      description: >
+        The Connected Devices' credentials (ADR 0021), oldest first: name, scopes, when each was
+        created and when it was last used. The token itself is never included; it is shown once,
+        when created. Session-only: a Device Token cannot list Device Tokens.
+      responses:
+        "200":
+          description: The Learner's Device Tokens
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeviceToken"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createDeviceToken
+      summary: Create a Device Token
+      description: >
+        Makes a long-lived token for a Connected Device, limited to the given scopes. The
+        response carries the token once; only its hash is stored, so it cannot be shown again.
+        Session-only: a Device Token cannot create Device Tokens.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceTokenCreateRequest"
+      responses:
+        "201":
+          description: The new Device Token and its secret, shown once
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceTokenCreated"
+        "400":
+          description: Name blank or over 60 characters, no scopes, or an unknown scope (`invalid_device_token`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /device-tokens/{id}:
+    delete:
+      operationId: revokeDeviceToken
+      summary: Revoke a Device Token
+      description: >
+        Deletes the token, so the device using it is refused from its next request. Session-only.
+      parameters:
+        - $ref: "#/components/parameters/DeviceTokenId"
+      responses:
+        "204":
+          description: The token is revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /grammar/points:
     get:
       operationId: listGrammarPoints
@@ -1494,6 +1562,16 @@ paths:
           $ref: "#/components/responses/NotFound"
 components:
   parameters:
+    DeviceTokenId:
+      name: id
+      in: path
+      required: true
+      description: >
+        A Device Token's id, as listed by GET /device-tokens. Declared as a plain string for the
+        same reason as ProviderId: path parameters bind before auth runs, so the handler parses
+        it itself (404 if malformed).
+      schema:
+        type: string
     StoryId:
       name: storyId
       in: path
@@ -1556,7 +1634,11 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: "Opaque session token from POST /auth/login, sent as `Authorization: Bearer <token>`."
+      description: >
+        Opaque token sent as `Authorization: Bearer <token>`: a session token from POST
+        /auth/login (full access) or a Device Token from POST /device-tokens (only the routes
+        marked `x-device-scope`, and only with that scope; anything else is 403
+        `insufficient_scope`).
   responses:
     Unauthorized:
       description: Missing, invalid or expired session token
@@ -1708,6 +1790,60 @@ components:
           type: string
           format: uuid
           nullable: true
+    DeviceTokenScope:
+      type: string
+      enum: ["mining:read", "mining:write", "mining:delete"]
+      description: >
+        What a Device Token may reach (ADR 0021). `mining:write`: OCR, tokenizing, saving and
+        merging Mined Sentences, adding to a Study List. `mining:read`: reading Mined Sentences
+        and their media for a word. `mining:delete`: deleting a Mined Sentence.
+    DeviceToken:
+      type: object
+      description: >
+        A Connected Device's credential, without the secret. It never expires on its own; the
+        Learner revokes it.
+      required: [id, name, scopes, createdAt, lastUsedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: What the Learner calls the device, for example "Scanner".
+        scopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeviceTokenScope"
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the token last authenticated a request (to the minute), or null if never.
+    DeviceTokenCreateRequest:
+      type: object
+      required: [name, scopes]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        scopes:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/DeviceTokenScope"
+    DeviceTokenCreated:
+      type: object
+      required: [token, deviceToken]
+      properties:
+        token:
+          type: string
+          description: The secret to send as the bearer token. Shown once; only its hash is stored.
+        deviceToken:
+          $ref: "#/components/schemas/DeviceToken"
     Error:
       type: object
       required: [code, message]
