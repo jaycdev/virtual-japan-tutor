@@ -2,7 +2,15 @@
 // Each call turns the many ways a request can end into a small set of outcomes the picker and
 // the settings window can word in the Interface Language.
 
-import { createApiClient, type ApiClient, type MinedSentence, type MinedSource } from "@vjt/api-client";
+import {
+  createApiClient,
+  type ApiClient,
+  type MaruMoriStudyList,
+  type MaruMoriStudyListAddItem,
+  type MinedSentence,
+  type MinedSentenceTarget,
+  type MinedSource,
+} from "@vjt/api-client";
 import { buildSentenceForm, translatePlain, type SentenceFormInput } from "@vjt/core";
 
 import type { Invoke } from "../ipc/bridge.ts";
@@ -45,6 +53,22 @@ export type SaveOutcome =
 
 /** The Sources the Learner already has, for the Source box's suggestions. */
 export type SourcesOutcome = { kind: "ok"; sources: MinedSource[] } | { kind: "failed" };
+
+/** The Learner's MaruMori Study Lists, for the picker's list chooser (ADR 0018). */
+export type StudyListsOutcome =
+  | { kind: "ok"; lists: MaruMoriStudyList[] }
+  /** 409 `marumori_not_connected`: the Learner has no MaruMori key, so the option is hidden. */
+  | { kind: "notConnected" }
+  /** MaruMori failed (502 `marumori_*`), or the server could not be asked. Worth a retry. */
+  | { kind: "failed" };
+
+/**
+ * How adding Target Words to a Study List ended. Per word, `added`, `not_found` or `failed`;
+ * the call as a whole failing is its own outcome, and never costs the Learner the Mined Sentence.
+ */
+export type StudyListAddOutcome =
+  | { kind: "ok"; results: MaruMoriStudyListAddItem[] }
+  | { kind: "failed" };
 
 /** How a connection test ended. */
 export type ConnectionOutcome =
@@ -170,6 +194,33 @@ export function createScannerApi(invoke: Invoke, override?: RequestOverride) {
       try {
         const { data } = await client.GET("/mining/sources");
         return data ? { kind: "ok", sources: data } : { kind: "failed" };
+      } catch {
+        return { kind: "failed" };
+      }
+    },
+
+    /** The Learner's MaruMori Study Lists (`GET /mining/marumori/study-lists`). */
+    async listStudyLists(): Promise<StudyListsOutcome> {
+      try {
+        const { data, error, response } = await client.GET("/mining/marumori/study-lists");
+        if (data) return { kind: "ok", lists: data };
+        if (response.status === 409 && errorBody(error).code === "marumori_not_connected") return { kind: "notConnected" };
+        return { kind: "failed" };
+      } catch {
+        return { kind: "failed" };
+      }
+    },
+
+    /**
+     * Adds Target Words to one of the Learner's Study Lists (`POST /mining/marumori/study-list-items`).
+     * Only called after the Mined Sentence is saved; whatever happens here, it stays saved.
+     */
+    async addToStudyList(listKey: string, targets: readonly MinedSentenceTarget[]): Promise<StudyListAddOutcome> {
+      try {
+        const { data } = await client.POST("/mining/marumori/study-list-items", {
+          body: { listKey, targets: [...targets] },
+        });
+        return data ? { kind: "ok", results: data.results } : { kind: "failed" };
       } catch {
         return { kind: "failed" };
       }

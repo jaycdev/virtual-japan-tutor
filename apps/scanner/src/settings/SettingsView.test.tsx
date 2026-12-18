@@ -13,6 +13,7 @@ const CONFIGURED: SettingsView = {
     hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
     audioDevice: "",
     rememberedSources: {},
+    marumoriStudyList: { enabled: false, listKey: "" },
   },
   hasToken: true,
   tokenError: null,
@@ -115,8 +116,8 @@ describe("the settings window", () => {
     await userEvent.type(screen.getByLabelText("Device Token"), "vjt_secret");
     await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await screen.findByText("Settings saved.");
-    // The settings window never sends the Sources the picker remembers: Rust keeps its own.
-    const { rememberedSources: _kept, ...saved } = FRESH.settings;
+    // The settings window never sends the Sources or the Study List choice the picker remembers: Rust keeps its own.
+    const { rememberedSources: _kept, marumoriStudyList: _choice, ...saved } = FRESH.settings;
     expect(called(fake, "save_settings")[0]!.args).toEqual({
       settings: { ...saved, serverUrl: "http://nas:8080" },
       token: { kind: "set", value: "vjt_secret" },

@@ -20,6 +20,8 @@ fn main() {
             "encode_voice_clip",
             "remember_source",
             "forget_source",
+            "remember_study_list",
+            "open_marumori_url",
         ]),
     ))
     .expect("failed to run the Tauri build script");

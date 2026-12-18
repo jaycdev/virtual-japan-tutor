@@ -2113,6 +2113,45 @@ export const strings = {
   },
   "scanner.pickerKeepVoice": { en: "Keep the existing Voice Clip", ja: "いまの音声《おんせい》を残《のこ》す" },
   "scanner.pickerUseNewVoice": { en: "Use the new Voice Clip", ja: "新《あたら》しい音声《おんせい》にする" },
+  // The picker: adding Target Words to a MaruMori Study List (issue #154, ADR 0018).
+  "scanner.pickerStudyListLabel": {
+    en: "Add to a MaruMori Study List",
+    ja: "MaruMoriの学習《がくしゅう》リストに追加《ついか》する",
+  },
+  "scanner.pickerStudyListChoose": { en: "Study List", ja: "学習《がくしゅう》リスト" },
+  "scanner.pickerStudyListPlaceholder": { en: "Choose a list", ja: "リストを選《えら》ぶ" },
+  "scanner.pickerStudyListRefresh": { en: "Refresh the lists", ja: "リストを更新《こうしん》する" },
+  "scanner.pickerStudyListNone": {
+    en: "You have no Study Lists on MaruMori to add to.",
+    ja: "MaruMoriに追加先《ついかさき》の学習《がくしゅう》リストがありません。",
+  },
+  "scanner.pickerStudyListFailed": {
+    en: "Couldn't load your MaruMori Study Lists",
+    ja: "MaruMoriの学習《がくしゅう》リストを読《よ》み込《こ》めませんでした",
+  },
+  "scanner.pickerStudyListRetry": { en: "Try again", ja: "もう一度《いちど》試《ため》す" },
+  "scanner.pickerStudyListAdding": {
+    en: "Adding the words to {list}…",
+    ja: "{list}に語《ご》を追加《ついか》しています…",
+  },
+  "scanner.pickerStudyListAdded": {
+    en: "Added {count} word{plural} to {list}",
+    ja: "{list}に{count}語《ご》{plural}を追加《ついか》しました",
+  },
+  "scanner.pickerStudyListProblems": {
+    en: "These words are not on {list} yet. Open them on MaruMori to add them yourself:",
+    ja: "次《つぎ》の語《ご》は{list}にまだ追加《ついか》されていません。MaruMoriで開《ひら》いて、自分《じぶん》で追加《ついか》してください：",
+  },
+  "scanner.pickerStudyListCallFailed": {
+    en: "The words could not be added to {list}. Open them on MaruMori to add them yourself:",
+    ja: "{list}に語《ご》を追加《ついか》できませんでした。MaruMoriで開《ひら》いて、自分《じぶん》で追加《ついか》してください：",
+  },
+  "scanner.pickerStudyListOpen": { en: "Open on MaruMori", ja: "MaruMoriで開《ひら》く" },
+  "scanner.pickerStudyListOpenAria": { en: "Open {word} on MaruMori", ja: "{word}をMaruMoriで開《ひら》く" },
+  "scanner.pickerStudyListOpenFailed": {
+    en: "The page could not be opened.",
+    ja: "ページを開《ひら》けませんでした。",
+  },
 } as const satisfies Record<string, { en: string; ja: string }>;
 
 /** Every table entry key — the type-checked union `keyof typeof strings`. */

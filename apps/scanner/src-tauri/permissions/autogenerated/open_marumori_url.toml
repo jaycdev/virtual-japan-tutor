@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-marumori-url"
+description = "Enables the open_marumori_url command without any pre-configured scope."
+commands.allow = ["open_marumori_url"]
+
+[[permission]]
+identifier = "deny-open-marumori-url"
+description = "Denies the open_marumori_url command without any pre-configured scope."
+commands.deny = ["open_marumori_url"]

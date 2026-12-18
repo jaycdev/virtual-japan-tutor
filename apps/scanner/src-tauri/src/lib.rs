@@ -16,6 +16,7 @@ mod geometry;
 mod hotkey;
 mod hotkeys;
 mod http;
+mod opener;
 mod overlay;
 mod pick;
 mod secrets;
@@ -54,6 +55,8 @@ pub fn run() {
             commands::encode_voice_clip,
             commands::remember_source,
             commands::forget_source,
+            commands::remember_study_list,
+            commands::open_marumori_url,
         ])
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;

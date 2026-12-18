@@ -23,10 +23,20 @@ export interface Settings {
    * `forget_source` change it.
    */
   rememberedSources: Record<string, string>;
+  /** What the picker's "Add to a MaruMori Study List" option was left at. Only `remember_study_list` changes it. */
+  marumoriStudyList: StudyListChoice;
 }
 
-/** What the settings window saves: everything but the Sources the picker remembers. */
-export type SettingsInput = Omit<Settings, "rememberedSources">;
+/** The picker's "Add to a MaruMori Study List" option as the Learner last left it. */
+export interface StudyListChoice {
+  /** The box was ticked. */
+  enabled: boolean;
+  /** MaruMori's key of the list chosen; empty when none was. */
+  listKey: string;
+}
+
+/** What the settings window saves: everything but what the picker remembers. */
+export type SettingsInput = Omit<Settings, "rememberedSources" | "marumoriStudyList">;
 
 /** Why a hotkey is not registered, per hotkey; `null` means it is. */
 export interface HotkeyStatus {

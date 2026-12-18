@@ -17,9 +17,15 @@ import { readingNotice } from "./pickerState.ts";
 import { SaveFailureNotice } from "./SaveFailureNotice.tsx";
 import { SourceField } from "./SourceField.tsx";
 import { defaultSource, sourceMemoryChange, sourceSuggestions } from "./source.ts";
+import { holdsPickerOpen, UNCHECKED } from "./studyList.ts";
+import { StudyListField } from "./StudyListField.tsx";
+import { StudyListResult } from "./StudyListResult.tsx";
 import { TargetWords } from "./TargetWords.tsx";
 import type { PickerModel } from "./usePicker.ts";
 import { useSaveSentence } from "./useSaveSentence.ts";
+import { useStudyListAddition } from "./useStudyListAddition.ts";
+import { useStudyListOption } from "./useStudyListOption.ts";
+import type { StudyListsModel } from "./useStudyLists.ts";
 import { VoiceEditor } from "./VoiceEditor.tsx";
 
 /** How long "Saved" stays up before the picker puts itself away, so it is not in the way mid-game. */
@@ -30,10 +36,13 @@ const NO_SOURCES: Record<string, string> = {};
 export function CaptureEditor({
   picker,
   capture,
+  studyLists,
   extension,
 }: {
   picker: PickerModel;
   capture: CaptureInfo;
+  /** The Learner's MaruMori Study Lists, kept for the Scanner's session by the picker window. */
+  studyLists: StudyListsModel;
   extension: PickerExtension | undefined;
 }) {
   const { t, tp } = useT();
@@ -52,13 +61,39 @@ export function CaptureEditor({
   const source = sourceEdit ?? defaults.value;
   const willRemember = sourceMemoryChange(meta, remembered, source).kind === "remember";
 
+  // "Add to a MaruMori Study List": the lists are asked for when the picker opens on a capture.
+  const { ensure: ensureStudyLists } = studyLists;
+  useEffect(() => {
+    ensureStudyLists();
+  }, [ensureStudyLists]);
+  const studyListOption = useStudyListOption(
+    studyLists.state,
+    settings.status === "ready" ? settings.view.settings.marumoriStudyList : UNCHECKED,
+    commands,
+  );
+  const addition = useStudyListAddition(picker.api);
+  const { run: addToStudyList } = addition;
+  const targetList = studyListOption.selected;
+  // Once the sentence is saved, the words go to the chosen list. The save does not wait for it
+  // and does not depend on it: the call has its own states, which the "Saved" screen shows.
+  const withStudyList = useMemo<PickerExtension>(
+    () => ({
+      render: extension?.render,
+      afterSave: async (saved) => {
+        if (targetList) void addToStudyList(targetList.key, targetList.title, saved.targets);
+        await extension?.afterSave?.(saved);
+      },
+    }),
+    [extension, targetList, addToStudyList],
+  );
+
   const save = useSaveSentence({
     api: picker.api,
     commands,
     result: picker.result,
     window: meta,
     remembered,
-    extension,
+    extension: withStudyList,
   });
   const saveState = save.state;
   const saving = saveState.status === "saving";
@@ -119,11 +154,13 @@ export function CaptureEditor({
   }, []);
 
   // "Saved" is only a moment: the picker puts itself away and the Learner is back in the game.
+  // It waits while the words are being added, and stays when a word needs the Learner's attention.
+  const holdOpen = holdsPickerOpen(addition.state);
   useEffect(() => {
-    if (saveState.status !== "saved") return;
+    if (saveState.status !== "saved" || holdOpen) return;
     const timer = setTimeout(() => void commands.hideWindow(), SAVED_CLOSE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [commands, saveState.status]);
+  }, [commands, saveState.status, holdOpen]);
 
   const notice = readingNotice(state.ocr);
   const windowTitleText = meta?.title.trim() ? meta.title : null;
@@ -145,6 +182,7 @@ export function CaptureEditor({
             />
           </p>
         </Notice>
+        <StudyListResult addition={addition.state} />
         <div>
           <Button variant="outline" onClick={() => void commands.hideWindow()}>
             <T k="scanner.close" />
@@ -259,6 +297,8 @@ export function CaptureEditor({
           </Note>
         ) : null}
       </section>
+
+      <StudyListField studyLists={studyLists} option={studyListOption} disabled={saving} />
 
       <SourceField
         value={source}

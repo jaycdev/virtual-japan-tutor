@@ -1,5 +1,5 @@
 // A stand-in for the server's Mining routes, for the picker's tests: it answers what
-// `api_request` is asked by path (the OCR, the tokenizer, the Sources and the save) and
+// `api_request` is asked by path (the OCR, the tokenizer, the Sources, the Study Lists and the save) and
 // reads the multipart body of a save back into a form.
 
 import type { StoryToken } from "@vjt/api-client";
@@ -54,6 +54,19 @@ export interface ServerScript {
   sources?: Uint8Array | { reject: unknown };
   /** The reply to a save, given the form that was posted. */
   save?: (form: PostedForm, call: InvokeCall) => Uint8Array | { reject: unknown };
+  /** The reply to the Study Lists request. Default: the Learner has not connected MaruMori (409). */
+  studyLists?: Uint8Array | { reject: unknown };
+  /** The reply to adding Target Words to a Study List, given the JSON body that was posted. */
+  studyListAdd?: (
+    body: StudyListAddBody,
+    call: InvokeCall,
+  ) => Uint8Array | { reject: unknown } | Promise<Uint8Array | { reject: unknown }>;
+}
+
+/** What the Scanner posts to `/mining/marumori/study-list-items`. */
+export interface StudyListAddBody {
+  listKey: string;
+  targets: { entSeq: number; spelling: string }[];
 }
 
 function answer(reply: Uint8Array | { reject: unknown }): Uint8Array {
@@ -134,6 +147,16 @@ export function respond(call: InvokeCall, script: ServerScript): unknown {
     }
     case "/mining/sources":
       return answer(script.sources ?? jsonReply(200, []));
+    case "/mining/marumori/study-lists":
+      return answer(
+        script.studyLists ?? jsonReply(409, { code: "marumori_not_connected", message: "MaruMori is not connected" }),
+      );
+    case "/mining/marumori/study-list-items": {
+      const add = script.studyListAdd;
+      if (!add) throw new Error("this test did not expect words to be added to a Study List");
+      // May be a promise: a slow answer, for the test to settle when it likes.
+      return Promise.resolve(add(JSON.parse(new TextDecoder().decode(call.args as Uint8Array)) as StudyListAddBody, call)).then(answer);
+    }
     case "/mining/sentences":
       if (call.headers["x-vjt-method"] === "POST") {
         const save = script.save;

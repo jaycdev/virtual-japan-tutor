@@ -59,6 +59,7 @@ const SETTINGS: SettingsView = {
     hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
     audioDevice: "",
     rememberedSources: {},
+    marumoriStudyList: { enabled: false, listKey: "" },
   },
   hasToken: true,
   tokenError: null,

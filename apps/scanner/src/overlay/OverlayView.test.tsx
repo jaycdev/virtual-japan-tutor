@@ -17,6 +17,7 @@ const SETTINGS = {
     hotkeys: { selectBox: "Ctrl+Alt+S", repeatBox: "Ctrl+Alt+D" },
     audioDevice: "",
     rememberedSources: {},
+    marumoriStudyList: { enabled: false, listKey: "" },
   },
   hasToken: false,
   hotkeyStatus: { selectBox: null, repeatBox: null },

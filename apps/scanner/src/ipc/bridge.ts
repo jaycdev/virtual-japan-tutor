@@ -101,6 +101,16 @@ export function createCommands(invoke: Invoke) {
     /** Forgets a program's remembered Source: its default is the window's title again. */
     forgetSource: (program: string) => invoke("forget_source", { program }) as Promise<SettingsView>,
 
+    /**
+     * Remembers whether the "Add to a MaruMori Study List" option is ticked and which list
+     * (its key; empty for none) was chosen, for the next capture. Resolves to the settings as saved.
+     */
+    rememberStudyList: (enabled: boolean, listKey: string) =>
+      invoke("remember_study_list", { enabled, listKey }) as Promise<SettingsView>,
+
+    /** Opens a MaruMori page in the default browser. Rejects for any other address. */
+    openMarumoriUrl: (url: string) => invoke("open_marumori_url", { url }) as Promise<void>,
+
     /** The audio buffer's state; changes arrive as `EVENTS.audioState`. */
     getAudioState: () => invoke("get_audio_state") as Promise<AudioState>,
     setAudioPaused: (paused: boolean) => invoke("set_audio_paused", { paused }) as Promise<AudioState>,

@@ -1,7 +1,9 @@
-// The seam for what a later step adds to saving a sentence. Issue #154 puts "Add to MaruMori
-// Study List" here: a checkbox and a list chooser between the Source and the Save button, and
-// a call once the Mined Sentence is saved. It is given what it needs and nothing of the
-// picker's own state, so the picker does not change when it arrives.
+// The seam for what a later step adds to saving a sentence: something drawn between the Source
+// and the Save button, and a call once the Mined Sentence is saved. It is given what it needs
+// and nothing of the picker's own state, so the picker does not change when it arrives. ("Add
+// to a MaruMori Study List", issue #154, was the first and is built into the editor instead,
+// because it also decides when the picker puts itself away; it is called through this seam's
+// `afterSave` all the same.)
 
 import type { MinedSentence, MinedSentenceTarget } from "@vjt/api-client";
 import type { ReactNode } from "react";
@@ -25,7 +27,7 @@ export interface SavedSentence {
   sentence: MinedSentence;
   /** True when it was merged into a sentence the Learner already had. */
   merged: boolean;
-  /** The Target Words that were sent, to be added to a Study List. */
+  /** The Target Words that were sent (all this save picked), which the Study List option adds. */
   targets: MinedSentenceTarget[];
 }
 

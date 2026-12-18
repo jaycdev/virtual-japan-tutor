@@ -10,10 +10,10 @@ use crate::audio::{self, AudioDevice, AudioStatus, DeviceChoice};
 use crate::flow::CaptureFailure;
 use crate::geometry::{CssBox, CssSize};
 use crate::http::{self, ApiError, ApiRequest};
-use crate::settings::{self, Settings, SettingsIssue, SourceMemoryError};
+use crate::settings::{self, Settings, SettingsIssue};
 use crate::state::{AppState, CaptureInfo, HotkeyStatus};
 use crate::tray::{TrayLabels, TrayMenu};
-use crate::{hotkeys, overlay};
+use crate::{hotkeys, opener, overlay};
 
 pub const EVENT_SETTINGS_CHANGED: &str = "settings-changed";
 pub const EVENT_AUDIO_STATE: &str = "audio-state";
@@ -77,13 +77,13 @@ pub fn save_settings(
     token: TokenChange,
 ) -> Result<SettingsView, SaveError> {
     refuse_while_unreadable(&state)?;
-    // The remembered Sources are the picker's: whatever the settings window holds of them is
-    // only as fresh as when it opened, so keep the ones saved now.
+    // The remembered Sources and Study List choice are the picker's: whatever the settings
+    // window holds of them is only as fresh as when it opened, so keep the ones saved now.
     let (new, old_server) = {
         let current = state.settings.lock().unwrap();
         let new = settings::validate(&settings)
             .map_err(SaveError::Invalid)?
-            .keeping_sources_of(&current);
+            .keeping_picker_memory_of(&current);
         (new, current.server_url.clone())
     };
     // The saved token was saved for the saved address: moving to another server with it kept
@@ -159,11 +159,12 @@ fn refuse_while_unreadable(state: &AppState) -> Result<(), SaveError> {
     }
 }
 
-/// Saves the settings with one change to the remembered Sources, then tells every window.
-fn change_remembered_sources(
+/// Saves the settings with one change to what the picker remembers (a Source, the Study List
+/// choice), then tells every window.
+fn change_remembered<E: std::fmt::Display>(
     app: &AppHandle<Wry>,
     state: &AppState,
-    change: impl FnOnce(&mut Settings) -> Result<(), SourceMemoryError>,
+    change: impl FnOnce(&mut Settings) -> Result<(), E>,
 ) -> Result<SettingsView, String> {
     if let Some(message) = unreadable_message(state) {
         return Err(message);
@@ -188,7 +189,7 @@ pub fn remember_source(
     program: String,
     source: String,
 ) -> Result<SettingsView, String> {
-    change_remembered_sources(&app, &state, |s| s.remember_source(&program, &source))
+    change_remembered(&app, &state, |s| s.remember_source(&program, &source))
 }
 
 /// Forgets a program's remembered Source: its default is the window's title again.
@@ -198,7 +199,26 @@ pub fn forget_source(
     state: State<'_, AppState>,
     program: String,
 ) -> Result<SettingsView, String> {
-    change_remembered_sources(&app, &state, |s| s.forget_source(&program).map(|_| ()))
+    change_remembered(&app, &state, |s| s.forget_source(&program).map(|_| ()))
+}
+
+/// Remembers the picker's "Add to a MaruMori Study List" option: whether it is ticked and the
+/// key of the list chosen (empty for none), so the next capture starts the same way.
+#[tauri::command]
+pub fn remember_study_list(
+    app: AppHandle<Wry>,
+    state: State<'_, AppState>,
+    enabled: bool,
+    list_key: String,
+) -> Result<SettingsView, String> {
+    change_remembered(&app, &state, |s| s.remember_study_list(enabled, &list_key))
+}
+
+/// Opens a MaruMori page in the default browser. Only `https://marumori.io/...` addresses are
+/// opened (see `opener.rs`).
+#[tauri::command]
+pub fn open_marumori_url(url: String) -> Result<(), String> {
+    opener::open_marumori_url(&url).map_err(|e| e.to_string())
 }
 
 /// A request for the Mining routes of the server, carried for the webview (see `http.rs`).

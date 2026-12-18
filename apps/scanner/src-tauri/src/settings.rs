@@ -93,6 +93,40 @@ pub struct Settings {
     /// Source's default the next time a capture comes from that program (GLOSSARY: Source).
     /// Written only by `remember_source` and `forget_source`, never by the settings window.
     pub remembered_sources: BTreeMap<String, String>,
+    /// What the picker's "Add to a MaruMori Study List" option was left at: ticked or not, and
+    /// the list's key, so the next capture starts the same way (ADR 0018). Written only by
+    /// `remember_study_list`, never by the settings window.
+    pub marumori_study_list: StudyListChoice,
+}
+
+/// What the Learner last chose in the picker's "Add to a MaruMori Study List" option.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StudyListChoice {
+    /// The box was ticked.
+    pub enabled: bool,
+    /// MaruMori's key of the list that was chosen; empty when none was.
+    pub list_key: String,
+}
+
+/// The longest list key the server takes (`MaruMoriStudyListAddRequest.listKey`), in characters.
+pub const MAX_LIST_KEY_CHARS: usize = 100;
+
+/// Why a Study List choice could not be remembered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StudyListMemoryError {
+    /// The list's key is longer than the server takes.
+    ListKeyTooLong,
+}
+
+impl std::fmt::Display for StudyListMemoryError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StudyListMemoryError::ListKeyTooLong => {
+                write!(f, "the list key is over {MAX_LIST_KEY_CHARS} characters")
+            }
+        }
+    }
 }
 
 /// The longest Source the server keeps, in characters.
@@ -137,11 +171,31 @@ pub fn program_key(program: &str) -> Result<String, SourceMemoryError> {
 }
 
 impl Settings {
-    /// These settings with the remembered Sources of `current`. The settings window saves what it
-    /// was opened with, which may be older than a Source the picker has remembered since.
-    pub fn keeping_sources_of(mut self, current: &Settings) -> Settings {
+    /// These settings with what the picker remembers, taken from `current`: the Sources and the
+    /// Study List choice. The settings window saves what it was opened with, which may be older
+    /// than something the picker has remembered since.
+    pub fn keeping_picker_memory_of(mut self, current: &Settings) -> Settings {
         self.remembered_sources = current.remembered_sources.clone();
+        self.marumori_study_list = current.marumori_study_list.clone();
         self
+    }
+
+    /// Remembers whether the Study List option was ticked and which list was chosen (trimmed;
+    /// empty means "none").
+    pub fn remember_study_list(
+        &mut self,
+        enabled: bool,
+        list_key: &str,
+    ) -> Result<(), StudyListMemoryError> {
+        let list_key = list_key.trim();
+        if list_key.chars().count() > MAX_LIST_KEY_CHARS {
+            return Err(StudyListMemoryError::ListKeyTooLong);
+        }
+        self.marumori_study_list = StudyListChoice {
+            enabled,
+            list_key: list_key.to_string(),
+        };
+        Ok(())
     }
 
     /// Remembers `source` (trimmed; empty means "no Source") as the default for `program`.
@@ -401,6 +455,10 @@ mod tests {
             },
             audio_device: "{0.0.0.00000000}.{abc}".into(),
             remembered_sources: BTreeMap::from([("somegame".to_string(), "Some Game".to_string())]),
+            marumori_study_list: StudyListChoice {
+                enabled: true,
+                list_key: "StudyLists/123".into(),
+            },
         };
         let json: serde_json::Value = serde_json::to_value(&s).unwrap();
         assert_eq!(
@@ -410,7 +468,8 @@ mod tests {
                 "interfaceLanguage": "ja-furigana",
                 "hotkeys": { "selectBox": "Ctrl+Alt+S", "repeatBox": "Alt+F2" },
                 "audioDevice": "{0.0.0.00000000}.{abc}",
-                "rememberedSources": { "somegame": "Some Game" }
+                "rememberedSources": { "somegame": "Some Game" },
+                "marumoriStudyList": { "enabled": true, "listKey": "StudyLists/123" }
             })
         );
         let back: Settings = serde_json::from_value(json).unwrap();
@@ -551,6 +610,7 @@ mod tests {
             hotkeys: Hotkeys::default(),
             audio_device: String::new(),
             remembered_sources: BTreeMap::from([("game".to_string(), "出典".to_string())]),
+            marumori_study_list: StudyListChoice::default(),
         };
         file.save(&s).unwrap();
         assert_eq!(file.load().unwrap(), s);
@@ -633,18 +693,84 @@ mod tests {
     }
 
     #[test]
-    fn saving_the_settings_window_keeps_the_sources_the_picker_remembered() {
+    fn saving_the_settings_window_keeps_what_the_picker_remembered() {
         let mut current = Settings::default();
         current.remember_source("game", "Some Game").unwrap();
+        current.remember_study_list(true, "StudyLists/9").unwrap();
         // The window was opened before that, so what it sends has none (or an older one).
         let mut from_window = Settings {
             server_url: "http://new".into(),
             ..Settings::default()
         };
         from_window.remember_source("game", "Old").unwrap();
-        let saved = from_window.keeping_sources_of(&current);
+        let saved = from_window.keeping_picker_memory_of(&current);
         assert_eq!(saved.server_url, "http://new");
         assert_eq!(saved.remembered_sources, current.remembered_sources);
+        assert_eq!(saved.marumori_study_list, current.marumori_study_list);
+    }
+
+    #[test]
+    fn the_study_list_choice_starts_unticked_with_no_list_and_old_files_still_load() {
+        assert_eq!(
+            Settings::default().marumori_study_list,
+            StudyListChoice {
+                enabled: false,
+                list_key: String::new()
+            }
+        );
+        let s: Settings = serde_json::from_str(r#"{"serverUrl":"http://a"}"#).unwrap();
+        assert!(!s.marumori_study_list.enabled);
+        assert_eq!(s.marumori_study_list.list_key, "");
+        // A file with only half the choice keeps the other half at its default.
+        let s: Settings =
+            serde_json::from_str(r#"{"marumoriStudyList":{"enabled":true}}"#).unwrap();
+        assert!(s.marumori_study_list.enabled);
+        assert_eq!(s.marumori_study_list.list_key, "");
+    }
+
+    #[test]
+    fn the_study_list_choice_is_remembered_trimmed_and_replaced_whole() {
+        let mut s = Settings::default();
+        s.remember_study_list(true, "  StudyLists/42 ").unwrap();
+        assert_eq!(
+            s.marumori_study_list,
+            StudyListChoice {
+                enabled: true,
+                list_key: "StudyLists/42".into()
+            }
+        );
+        // Unticking keeps the list, so ticking it again starts on the same one.
+        s.remember_study_list(false, "StudyLists/42").unwrap();
+        assert!(!s.marumori_study_list.enabled);
+        assert_eq!(s.marumori_study_list.list_key, "StudyLists/42");
+        s.remember_study_list(false, "").unwrap();
+        assert_eq!(s.marumori_study_list.list_key, "");
+    }
+
+    #[test]
+    fn a_list_key_the_server_would_refuse_is_not_remembered() {
+        let mut s = Settings::default();
+        s.remember_study_list(true, "StudyLists/1").unwrap();
+        assert_eq!(
+            s.remember_study_list(true, &"k".repeat(101)).unwrap_err(),
+            StudyListMemoryError::ListKeyTooLong
+        );
+        assert_eq!(s.marumori_study_list.list_key, "StudyLists/1");
+        s.remember_study_list(true, &"k".repeat(100)).unwrap();
+    }
+
+    #[test]
+    fn the_study_list_choice_survives_a_round_trip_through_the_file() {
+        let dir = temp_dir("studylist");
+        let file = SettingsFile::new(&dir);
+        let mut s = Settings::default();
+        s.remember_study_list(true, "StudyLists/7").unwrap();
+        file.save(&s).unwrap();
+        assert_eq!(
+            file.load().unwrap().marumori_study_list,
+            s.marumori_study_list
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

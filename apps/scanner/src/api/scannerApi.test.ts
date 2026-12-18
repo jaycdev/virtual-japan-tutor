@@ -339,3 +339,66 @@ describe("listing the Sources", () => {
     ).toEqual({ kind: "failed" });
   });
 });
+
+describe("the MaruMori Study Lists", () => {
+  const lists = [
+    { key: "StudyLists/1", title: "Nouns" },
+    { key: "StudyLists/2", title: "Verbs" },
+  ];
+
+  it("lists them with a GET to /mining/marumori/study-lists", async () => {
+    const invoke = fakeInvoke(() => jsonReply(200, lists));
+    expect(await createScannerApi(invoke).listStudyLists()).toEqual({ kind: "ok", lists });
+    expect(invoke.calls[0]!.headers["x-vjt-method"]).toBe("GET");
+    expect(invoke.calls[0]!.headers["x-vjt-path"]).toBe("/mining/marumori/study-lists");
+  });
+
+  it("is not connected on a 409 marumori_not_connected, and failed on anything else", async () => {
+    const answer = (status: number, body: unknown) => createScannerApi(fakeInvoke(() => jsonReply(status, body))).listStudyLists();
+    expect(await answer(409, { code: "marumori_not_connected", message: "x" })).toEqual({ kind: "notConnected" });
+    expect(await answer(409, { code: "something_else", message: "x" })).toEqual({ kind: "failed" });
+    expect(await answer(502, { code: "marumori_unavailable", message: "x" })).toEqual({ kind: "failed" });
+    expect(await answer(401, { code: "unauthorized", message: "x" })).toEqual({ kind: "failed" });
+    expect(
+      await createScannerApi(
+        fakeInvoke(() => {
+          throw { kind: "network", message: "x" };
+        }),
+      ).listStudyLists(),
+    ).toEqual({ kind: "failed" });
+  });
+
+  it("adds Target Words with a POST of the list and the words to /mining/marumori/study-list-items", async () => {
+    const results = [
+      { entSeq: 1, spelling: "猫", status: "added", marumoriUrl: "https://marumori.io/a" },
+      { entSeq: 2, spelling: "犬", status: "not_found", marumoriUrl: "https://marumori.io/b" },
+    ];
+    const invoke = fakeInvoke(() => jsonReply(200, { results }));
+    const targets = [
+      { entSeq: 1, spelling: "猫" },
+      { entSeq: 2, spelling: "犬" },
+    ];
+    expect(await createScannerApi(invoke).addToStudyList("StudyLists/1", targets)).toEqual({ kind: "ok", results });
+    const call = invoke.calls[0]!;
+    expect(call.headers["x-vjt-method"]).toBe("POST");
+    expect(call.headers["x-vjt-path"]).toBe("/mining/marumori/study-list-items");
+    expect(call.headers["x-vjt-content-type"]).toContain("application/json");
+    expect(JSON.parse(Buffer.from(call.args as Uint8Array).toString("utf8"))).toEqual({ listKey: "StudyLists/1", targets });
+  });
+
+  it("fails as a whole on a refusal, a MaruMori that is not connected or a dead connection", async () => {
+    const targets = [{ entSeq: 1, spelling: "猫" }];
+    const answer = (status: number, body: unknown) =>
+      createScannerApi(fakeInvoke(() => jsonReply(status, body))).addToStudyList("k", targets);
+    expect(await answer(400, { code: "invalid_list_key", message: "x" })).toEqual({ kind: "failed" });
+    expect(await answer(409, { code: "marumori_not_connected", message: "x" })).toEqual({ kind: "failed" });
+    expect(await answer(500, { code: "internal", message: "x" })).toEqual({ kind: "failed" });
+    expect(
+      await createScannerApi(
+        fakeInvoke(() => {
+          throw { kind: "network", message: "x" };
+        }),
+      ).addToStudyList("k", targets),
+    ).toEqual({ kind: "failed" });
+  });
+});
