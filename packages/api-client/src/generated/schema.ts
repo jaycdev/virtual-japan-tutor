@@ -156,6 +156,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mining/sentences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Learner's Mined Sentences, newest first
+         * @description A page of the Learner's Mined Sentences, newest first, for the Mining Library and for a word's page. Each carries its text, Source, Target Words, translation and times, and whether it has a Snapshot and a Voice Clip, but never the media themselves: they come from their own routes. `entSeq` keeps the sentences that have that word as a Target Word (each still lists all its Target Words); `source` keeps those from that Source, and an empty `source` those with none. `limit` defaults to 50 and is at most 200. Scope `mining:read`.
+         */
+        get: operations["listMinedSentences"];
+        put?: never;
+        /**
+         * Save a Mined Sentence
+         * @description Keeps a sentence with its Target Words and, optionally, its Snapshot and Voice Clip (ADR 0019). The body is multipart. Fields: `text` (trimmed, 1 to 200 characters), `source` (trimmed, at most 100 characters, optional), `targets` (a JSON array of `{entSeq, spelling}`: 1 to 50 Target Words, each `entSeq` a dictionary entry), `merge` (`true` to merge into a duplicate instead of being refused), `replaceSnapshot` and `replaceVoiceClip` (`true` to replace the kept media on a merge), and the files `snapshot` and `voiceClip`. The server checks the media by their bytes and refuses what is over the limits; it never re-encodes them.
+         *
+         *     A duplicate is a sentence the Learner already has with the same text (compared in Unicode NFKC form with whitespace removed) and the same Source. Without `merge` nothing is saved and the answer is 409 `duplicate_mined_sentence` carrying the existing sentence, so the client can offer to merge. With `merge` the new Target Words are added to the existing sentence (200) and its Snapshot and Voice Clip are kept, unless `replaceSnapshot` or `replaceVoiceClip` says to take the one sent; a slot the sentence has no media in is filled with the one sent either way. With `merge` and no duplicate, a new sentence is saved (201).
+         *
+         *     Every save and merge adds the Target Words to the Learner's Mined List. The English translation is not waited for: the server asks the `story` AI Provider in the background, and `translation` is null until it has. Scope `mining:write`.
+         */
+        post: operations["saveMinedSentence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mining/sentences/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+                id: components["parameters"]["MinedSentenceId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One Mined Sentence
+         * @description One of the Learner's Mined Sentences, without media. Scope `mining:read`.
+         */
+        get: operations["getMinedSentence"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a Mined Sentence
+         * @description Deletes the sentence with its Target Words, Snapshot and Voice Clip. The words stay on the Mined List. Scope `mining:delete`.
+         */
+        delete: operations["deleteMinedSentence"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit a Mined Sentence
+         * @description Changes the text, the Source and/or the Target Words (the Mining Library's edit and re-target), checked as when saving. Fields left out are kept. `targets` replaces the Target Words, in the order given, and the new ones are added to the Mined List. New text that makes a duplicate (same text and Source as another sentence) changes nothing and is 409 `duplicate_mined_sentence` with the other sentence; text that changes drops the translation and asks the `story` provider for a new one in the background. A `targets` list that is empty deletes the Mined Sentence, as a Mined Sentence never exists without a Target Word: the answer is then 204, where an edit answers 200. Session-only: a Device Token cannot edit.
+         */
+        patch: operations["editMinedSentence"];
+        trace?: never;
+    };
+    "/mining/sentences/{id}/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+                id: components["parameters"]["MinedSentenceId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A Mined Sentence's Snapshot
+         * @description The picture as it was saved, as a WebP. Not found when the sentence has none (see `hasSnapshot`). Scope `mining:read`.
+         */
+        get: operations["getMinedSentenceSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mining/sentences/{id}/voice-clip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+                id: components["parameters"]["MinedSentenceId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A Mined Sentence's Voice Clip
+         * @description The sentence as it was spoken, as Opus in Ogg. Not found when the sentence has none (see `hasVoiceClip`). Scope `mining:read`.
+         */
+        get: operations["getMinedSentenceVoiceClip"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mining/sentences/{id}/translation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+                id: components["parameters"]["MinedSentenceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for the translation of a Mined Sentence again
+         * @description Asks the `story` AI Provider for the English translation now, keeps it and returns the sentence. This call waits for the provider. Use it when `translation` is still null after the background attempt that follows a save failed. With no provider assigned to `story` the answer is 409 `translation_not_assigned`; a provider failure is 502 with a code that says how. Scope `mining:write`.
+         */
+        post: operations["translateMinedSentence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mining/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Sources of the Learner's Mined Sentences
+         * @description The distinct Sources with how many Mined Sentences have each, most used first, for the Mining Library's filter. Sentences with no Source are counted under an empty `source`. Scope `mining:read`.
+         */
+        get: operations["listMinedSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/grammar/points": {
         parameters: {
             query?: never;
@@ -1702,6 +1850,63 @@ export interface components {
             tokens: components["schemas"]["StoryToken"][];
             phrases: components["schemas"]["StoryPhrase"][];
         };
+        /** @description A Target Word: a dictionary entry and the spelling the Learner mined. It does not have to be a Known Item. */
+        MinedSentenceTarget: {
+            /**
+             * Format: int64
+             * @description JMdict ent_seq of the entry.
+             */
+            entSeq: number;
+            /** @description The written form the Learner mined, as it stands in the sentence. */
+            spelling: string;
+        };
+        /** @description A Mined Sentence without its media. The Snapshot and Voice Clip are fetched from their own routes when `hasSnapshot` or `hasVoiceClip` is true. */
+        MinedSentence: {
+            /** Format: uuid */
+            id: string;
+            /** @description The Japanese sentence, 1 to 200 characters. */
+            text: string;
+            /** @description The game, show or other work it came from. Empty when the Learner named none. */
+            source: string;
+            /** @description The Target Words, in the order they were picked. Never empty. */
+            targets: components["schemas"]["MinedSentenceTarget"][];
+            /** @description The English translation from the `story` AI Provider, or null while it has not been made (it is asked for in the background after a save and after a text edit), or when that failed; see `translateMinedSentence`. Clients keep it hidden until the Learner reveals it. */
+            translation: string | null;
+            hasSnapshot: boolean;
+            hasVoiceClip: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        MinedSentencePage: {
+            items: components["schemas"]["MinedSentence"][];
+            /** @description How many sentences match the filters, before paging. */
+            total: number;
+            limit: number;
+            offset: number;
+        };
+        MinedSource: {
+            /** @description The Source, or empty for the sentences that have none. */
+            source: string;
+            count: number;
+        };
+        /** @description Fields left out are kept. */
+        MinedSentenceEdit: {
+            /** @description The new text, trimmed, 1 to 200 characters. */
+            text?: string;
+            /** @description The new Source, trimmed, at most 100 characters; empty clears it. */
+            source?: string;
+            /** @description The new Target Words, in order, replacing the old. An empty list deletes the Mined Sentence. */
+            targets?: components["schemas"]["MinedSentenceTarget"][];
+        };
+        /** @description The problem for a duplicate, with the sentence it would have copied. */
+        MinedSentenceDuplicate: {
+            /** @description Always `duplicate_mined_sentence`. */
+            code: string;
+            message: string;
+            existing: components["schemas"]["MinedSentence"];
+        };
         /** @description Per-Learner reader preferences (issue #11, extended by issue #12), stored so the reading experience is the same in every session and on every device. */
         ReadingSettings: {
             /** @description Blur sentence translations in the Reading Panel until the Learner clicks to reveal them. Defaults to true. */
@@ -1839,6 +2044,71 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description The request is refused, and nothing is saved. `code` says why: `bad_request` (not multipart, a malformed field, or a body that cannot be read), `invalid_text` (not 1 to 200 characters once trimmed), `invalid_source` (over 100 characters), `invalid_targets` (none, more than 50, or one without an `entSeq` or a spelling of 1 to 100 characters), `unknown_entry` (a Target Word is not a dictionary entry), `snapshot_not_webp`, `snapshot_too_wide` (over 1280 pixels), `voice_clip_not_opus` or `voice_clip_too_long` (over 15 seconds). */
+        MinedSentenceInvalid: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description A file or the whole request is too large (`snapshot_too_large`: over 1 MB; `voice_clip_too_large`: over 300 KB; `payload_too_large`: the body as a whole). */
+        MinedSentenceTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The Learner already has a Mined Sentence with this text and Source (code `duplicate_mined_sentence`). Nothing was changed. `existing` is that sentence; the client can offer to merge, by saving again with `merge`. */
+        MinedSentenceExists: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["MinedSentenceDuplicate"];
+            };
+        };
+        /** @description The Snapshot as a WebP. Kept by the browser for the Learner only (`Cache-Control: private`). */
+        MinedSentenceSnapshot: {
+            headers: {
+                "Cache-Control": string;
+                [name: string]: unknown;
+            };
+            content: {
+                "image/webp": string;
+            };
+        };
+        /** @description The Voice Clip as Opus in Ogg. Kept by the browser for the Learner only (`Cache-Control: private`). */
+        MinedSentenceVoiceClip: {
+            headers: {
+                "Cache-Control": string;
+                [name: string]: unknown;
+            };
+            content: {
+                "audio/ogg": string;
+            };
+        };
+        /** @description No AI Provider is assigned to the `story` task (code `translation_not_assigned`). */
+        TranslationNotAssigned: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The translation provider failed. `code` says how, mapped from the AI Provider error kinds: `translation_auth` (key rejected), `translation_unsupported` (no chat endpoint, or the model is unknown to it), `translation_rate_limited`, `translation_timeout`, `translation_unreachable`, `translation_rejected` (the request was refused) or `translation_failed` (anything else). The request can simply be repeated. */
+        TranslationFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description No such resource for the authenticated user (code `not_found`) */
         NotFound: {
             headers: {
@@ -1852,6 +2122,8 @@ export interface components {
     parameters: {
         /** @description A Device Token's id, as listed by GET /device-tokens. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
         DeviceTokenId: string;
+        /** @description A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+        MinedSentenceId: string;
         /** @description A Story's UUID. Declared as a plain string for the same reason as ProviderId: the generated router binds path parameters before auth, so the handler parses it itself (404 if malformed). */
         StoryId: string;
         /** @description A Practice Session's id, as returned by POST /practice/sessions. Plain string for the same reason as ProviderId: path parameters bind before auth runs. */
@@ -2150,6 +2422,255 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listMinedSentences: {
+        parameters: {
+            query?: {
+                entSeq?: number;
+                source?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of Mined Sentences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinedSentencePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    saveMinedSentence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    text: string;
+                    source?: string;
+                    /** @description A JSON array, for example `[{"entSeq": 1223615, "spelling": "暑い"}]`. */
+                    targets: string;
+                    merge?: boolean;
+                    replaceSnapshot?: boolean;
+                    replaceVoiceClip?: boolean;
+                    /**
+                     * Format: binary
+                     * @description WebP, at most 1280 pixels wide and 1 MB.
+                     */
+                    snapshot?: string;
+                    /**
+                     * Format: binary
+                     * @description Opus in Ogg, at most 15 seconds and 300 KB.
+                     */
+                    voiceClip?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The existing Mined Sentence the request was merged into */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinedSentence"];
+                };
+            };
+            /** @description The new Mined Sentence */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinedSentence"];
+                };
+            };
+            400: components["responses"]["MinedSentenceInvalid"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["MinedSentenceExists"];
+            413: components["responses"]["MinedSentenceTooLarge"];
+        };
+    };
+    getMinedSentence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+                id: components["parameters"]["MinedSentenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Mined Sentence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinedSentence"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteMinedSentence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+                id: components["parameters"]["MinedSentenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Mined Sentence is deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    editMinedSentence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+                id: components["parameters"]["MinedSentenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MinedSentenceEdit"];
+            };
+        };
+        responses: {
+            /** @description The edited Mined Sentence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinedSentence"];
+                };
+            };
+            /** @description The Target Words were set to none, so the Mined Sentence is deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["MinedSentenceInvalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["MinedSentenceExists"];
+        };
+    };
+    getMinedSentenceSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+                id: components["parameters"]["MinedSentenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["MinedSentenceSnapshot"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMinedSentenceVoiceClip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+                id: components["parameters"]["MinedSentenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["MinedSentenceVoiceClip"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    translateMinedSentence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string for the same reason as ProviderId: path parameters bind before auth runs, so the handler parses it itself (404 if malformed). */
+                id: components["parameters"]["MinedSentenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Mined Sentence with its translation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinedSentence"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["TranslationNotAssigned"];
+            502: components["responses"]["TranslationFailed"];
+        };
+    };
+    listMinedSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Sources */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinedSource"][];
                 };
             };
             401: components["responses"]["Unauthorized"];

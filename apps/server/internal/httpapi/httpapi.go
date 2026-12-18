@@ -50,8 +50,16 @@ var publicRoutes = map[string]bool{
 // new route is session-only unless it is listed here. Keys are Go ServeMux patterns,
 // "METHOD /path", like publicRoutes.
 var deviceRoutes = map[string]auth.Scope{
-	"POST /mining/ocr":      auth.ScopeMiningWrite,
-	"POST /mining/tokenize": auth.ScopeMiningWrite,
+	"POST /mining/ocr":                        auth.ScopeMiningWrite,
+	"POST /mining/tokenize":                   auth.ScopeMiningWrite,
+	"POST /mining/sentences":                  auth.ScopeMiningWrite,
+	"POST /mining/sentences/{id}/translation": auth.ScopeMiningWrite,
+	"GET /mining/sentences":                   auth.ScopeMiningRead,
+	"GET /mining/sentences/{id}":              auth.ScopeMiningRead,
+	"GET /mining/sentences/{id}/snapshot":     auth.ScopeMiningRead,
+	"GET /mining/sentences/{id}/voice-clip":   auth.ScopeMiningRead,
+	"GET /mining/sources":                     auth.ScopeMiningRead,
+	"DELETE /mining/sentences/{id}":           auth.ScopeMiningDelete,
 }
 
 // DefaultMaxBodyBytes is the request body cap when WithMaxBodyBytes is not used.

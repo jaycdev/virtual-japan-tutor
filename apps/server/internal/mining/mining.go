@@ -1,7 +1,8 @@
 // Package mining holds the server side of Mining (GLOSSARY.md, ADR 0019 to 0021): reading a
 // Japanese sentence off the picture of the box the Learner drew (OCR), and splitting a
 // sentence into the same linked words a Story sentence has, so the picker can offer them as
-// Target Words. Saving Mined Sentences is built on top of it.
+// Target Words, and keeping, merging, reading, editing and deleting the Mined Sentences the
+// Learner saves (library.go, store.go; ADR 0019).
 //
 // OCR goes through the Learner's `ocr` AI Provider, a chat model that accepts images
 // (ADR 0020). It is never assigned by default: with none assigned ReadText says so with
@@ -18,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/aiprovider"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/itemlist"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/llm"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/story"
 )
@@ -63,16 +65,50 @@ type Settings interface {
 	GetSettings(ctx context.Context, userID uuid.UUID) (story.UserSettings, error)
 }
 
+// MinedList is the Learner's Mined List (GLOSSARY.md): the built-in Boosting List every
+// Target Word is added to, through the Item List code so its Boosting List and stretch-item
+// rules apply. *itemlist.Service satisfies it.
+type MinedList interface {
+	// EnsureMinedList returns the Mined List's id, making the list the first time.
+	EnsureMinedList(ctx context.Context, userID uuid.UUID) (uuid.UUID, error)
+	AddItem(ctx context.Context, userID, listID uuid.UUID, item itemlist.ItemKey) error
+}
+
+// Entries says which dictionary entries exist, so a Target Word can only be one that does.
+// *PostgresStore satisfies it.
+type Entries interface {
+	KnownEntSeqs(ctx context.Context, entSeqs []int64) (map[int64]bool, error)
+}
+
 // Service is Mining's server-side logic.
 type Service struct {
-	providers Resolver
-	analyser  Analyser
-	settings  Settings
+	providers  Resolver
+	analyser   Analyser
+	settings   Settings
+	store      Store
+	minedList  MinedList
+	entries    Entries
+	background func(job func())
+}
+
+// Option changes how a Service works; tests use them.
+type Option func(*Service)
+
+// WithBackground sets how the work that finishes after a request, the translation of a
+// saved sentence, is started. The default runs each job in its own goroutine; tests pass a
+// runner that holds the jobs until they are run.
+func WithBackground(run func(job func())) Option {
+	return func(s *Service) { s.background = run }
 }
 
 // NewService wires a Service.
-func NewService(providers Resolver, analyser Analyser, settings Settings) *Service {
-	return &Service{providers: providers, analyser: analyser, settings: settings}
+func NewService(providers Resolver, analyser Analyser, settings Settings, store Store, minedList MinedList, entries Entries, opts ...Option) *Service {
+	s := &Service{providers: providers, analyser: analyser, settings: settings, store: store, minedList: minedList, entries: entries,
+		background: func(job func()) { go job() }}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
 // DetectImage reports the media type of a PNG, JPEG or WebP picture by its leading bytes.

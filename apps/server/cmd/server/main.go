@@ -120,15 +120,19 @@ func run(args []string) error {
 	// speech AI Provider, each clip made on first play and kept in Postgres.
 	readAloudSvc := readaloud.NewService(storySvc, ai, story.NewRefdataLookup(pool), readaloud.NewPostgresStore(pool))
 
-	// Mining (issue #150): the Learner's OCR provider reads a sentence off a
-	// picture, and the same linking a Story sentence gets splits it into words.
-	miningSvc := mining.NewService(ai, story.NewAnalyser(story.NewRefdataLookup(pool),
-		story.NewMasteryFocus(pool, focus), story.NewPostgresStore(pool)), storySvc)
-
 	// Item Lists and Weak Signals (issue #12): named lists feeding the
 	// boosting bonus and Stretch Items, plus the reader's held-lookup and
 	// unblur signals — validated against this Learner's Known Items.
 	itemListSvc := itemlist.NewService(itemlist.NewPostgresStore(pool))
+
+	// Mining (issue #150): the Learner's OCR provider reads a sentence off a
+	// picture, the same linking a Story sentence gets splits it into words, and
+	// Mined Sentences are kept in Postgres with their media (ADR 0019). Every
+	// save adds its Target Words to the Mined List, through the Item List code.
+	miningStore := mining.NewPostgresStore(pool)
+	miningSvc := mining.NewService(ai, story.NewAnalyser(story.NewRefdataLookup(pool),
+		story.NewMasteryFocus(pool, focus), story.NewPostgresStore(pool)), storySvc,
+		miningStore, itemListSvc, miningStore)
 
 	// The grammar store doubles as the JMdict-backed dictionary the example
 	// validator checks words against.

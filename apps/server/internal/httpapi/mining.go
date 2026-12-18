@@ -15,7 +15,8 @@ import (
 )
 
 // WithMining enables the /mining routes (issue #150, ADR 0019 to 0021): reading text off a
-// picture through the ocr AI Provider, and tokenizing it as a Story sentence is.
+// picture through the ocr AI Provider, tokenizing it as a Story sentence is, and keeping,
+// reading, editing and deleting Mined Sentences.
 func WithMining(svc *mining.Service) Option { return func(s *server) { s.mining = svc } }
 
 func (s *server) miningService() (*mining.Service, error) {
@@ -51,7 +52,8 @@ const ocrBodyBytes = mining.MaxImageBytes + 64<<10
 // path parameters can be; the cap replaces the default (or the configured one, when that is
 // larger) for that route alone.
 var routeBodyLimits = map[string]int64{
-	"POST /mining/ocr": ocrBodyBytes,
+	"POST /mining/ocr":       ocrBodyBytes,
+	"POST /mining/sentences": saveBodyBytes,
 }
 
 // ocrProblem maps a provider failure to the problem the Scanner shows, from the same llm

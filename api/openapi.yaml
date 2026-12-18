@@ -248,6 +248,282 @@ paths:
                 $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /mining/sentences:
+    get:
+      operationId: listMinedSentences
+      summary: The Learner's Mined Sentences, newest first
+      x-device-scope: mining:read
+      description: >
+        A page of the Learner's Mined Sentences, newest first, for the Mining Library and for a
+        word's page. Each carries its text, Source, Target Words, translation and times, and
+        whether it has a Snapshot and a Voice Clip, but never the media themselves: they come
+        from their own routes. `entSeq` keeps the sentences that have that word as a Target
+        Word (each still lists all its Target Words); `source` keeps those from that Source,
+        and an empty `source` those with none. `limit` defaults to 50 and is at most 200.
+        Scope `mining:read`.
+      parameters:
+        - name: entSeq
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: source
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: A page of Mined Sentences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinedSentencePage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: saveMinedSentence
+      summary: Save a Mined Sentence
+      x-device-scope: mining:write
+      description: >
+        Keeps a sentence with its Target Words and, optionally, its Snapshot and Voice Clip
+        (ADR 0019). The body is multipart. Fields: `text` (trimmed, 1 to 200 characters),
+        `source` (trimmed, at most 100 characters, optional), `targets` (a JSON array of
+        `{entSeq, spelling}`: 1 to 50 Target Words, each `entSeq` a dictionary entry),
+        `merge` (`true` to merge into a duplicate instead of being refused),
+        `replaceSnapshot` and `replaceVoiceClip` (`true` to replace the kept media on a
+        merge), and the files `snapshot` and `voiceClip`. The server checks the media by their
+        bytes and refuses what is over the limits; it never re-encodes them.
+
+
+        A duplicate is a sentence the Learner already has with the same text (compared in
+        Unicode NFKC form with whitespace removed) and the same Source. Without `merge`
+        nothing is saved and the answer is 409 `duplicate_mined_sentence` carrying the
+        existing sentence, so the client can offer to merge. With `merge` the new Target
+        Words are added to the existing sentence (200) and its Snapshot and Voice Clip are
+        kept, unless `replaceSnapshot` or `replaceVoiceClip` says to take the one sent; a
+        slot the sentence has no media in is filled with the one sent either way. With `merge`
+        and no duplicate, a new sentence is saved (201).
+
+
+        Every save and merge adds the Target Words to the Learner's Mined List. The English
+        translation is not waited for: the server asks the `story` AI Provider in the
+        background, and `translation` is null until it has. Scope `mining:write`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [text, targets]
+              properties:
+                text:
+                  type: string
+                source:
+                  type: string
+                targets:
+                  type: string
+                  description: 'A JSON array, for example `[{"entSeq": 1223615, "spelling": "暑い"}]`.'
+                merge:
+                  type: boolean
+                replaceSnapshot:
+                  type: boolean
+                replaceVoiceClip:
+                  type: boolean
+                snapshot:
+                  type: string
+                  format: binary
+                  description: WebP, at most 1280 pixels wide and 1 MB.
+                voiceClip:
+                  type: string
+                  format: binary
+                  description: Opus in Ogg, at most 15 seconds and 300 KB.
+      responses:
+        "200":
+          description: The existing Mined Sentence the request was merged into
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinedSentence"
+        "201":
+          description: The new Mined Sentence
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinedSentence"
+        "400":
+          $ref: "#/components/responses/MinedSentenceInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/MinedSentenceExists"
+        "413":
+          $ref: "#/components/responses/MinedSentenceTooLarge"
+  /mining/sentences/{id}:
+    parameters:
+      - $ref: "#/components/parameters/MinedSentenceId"
+    get:
+      operationId: getMinedSentence
+      summary: One Mined Sentence
+      x-device-scope: mining:read
+      description: One of the Learner's Mined Sentences, without media. Scope `mining:read`.
+      responses:
+        "200":
+          description: The Mined Sentence
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinedSentence"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: editMinedSentence
+      summary: Edit a Mined Sentence
+      description: >
+        Changes the text, the Source and/or the Target Words (the Mining Library's edit and
+        re-target), checked as when saving. Fields left out are kept. `targets` replaces the
+        Target Words, in the order given, and the new ones are added to the Mined List. New
+        text that makes a duplicate (same text and Source as another sentence) changes nothing
+        and is 409 `duplicate_mined_sentence` with the other sentence; text that changes drops
+        the translation and asks the `story` provider for a new one in the background. A
+        `targets` list that is empty deletes the Mined Sentence, as a Mined Sentence never
+        exists without a Target Word: the answer is then 204, where an edit answers 200.
+        Session-only: a Device Token cannot edit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MinedSentenceEdit"
+      responses:
+        "200":
+          description: The edited Mined Sentence
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinedSentence"
+        "204":
+          description: The Target Words were set to none, so the Mined Sentence is deleted
+        "400":
+          $ref: "#/components/responses/MinedSentenceInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/MinedSentenceExists"
+    delete:
+      operationId: deleteMinedSentence
+      summary: Delete a Mined Sentence
+      x-device-scope: mining:delete
+      description: >
+        Deletes the sentence with its Target Words, Snapshot and Voice Clip. The words stay on
+        the Mined List. Scope `mining:delete`.
+      responses:
+        "204":
+          description: The Mined Sentence is deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /mining/sentences/{id}/snapshot:
+    parameters:
+      - $ref: "#/components/parameters/MinedSentenceId"
+    get:
+      operationId: getMinedSentenceSnapshot
+      summary: A Mined Sentence's Snapshot
+      x-device-scope: mining:read
+      description: >
+        The picture as it was saved, as a WebP. Not found when the sentence has none (see
+        `hasSnapshot`). Scope `mining:read`.
+      responses:
+        "200":
+          $ref: "#/components/responses/MinedSentenceSnapshot"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /mining/sentences/{id}/voice-clip:
+    parameters:
+      - $ref: "#/components/parameters/MinedSentenceId"
+    get:
+      operationId: getMinedSentenceVoiceClip
+      summary: A Mined Sentence's Voice Clip
+      x-device-scope: mining:read
+      description: >
+        The sentence as it was spoken, as Opus in Ogg. Not found when the sentence has none
+        (see `hasVoiceClip`). Scope `mining:read`.
+      responses:
+        "200":
+          $ref: "#/components/responses/MinedSentenceVoiceClip"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /mining/sentences/{id}/translation:
+    parameters:
+      - $ref: "#/components/parameters/MinedSentenceId"
+    post:
+      operationId: translateMinedSentence
+      summary: Ask for the translation of a Mined Sentence again
+      x-device-scope: mining:write
+      description: >
+        Asks the `story` AI Provider for the English translation now, keeps it and returns the
+        sentence. This call waits for the provider. Use it when `translation` is still null
+        after the background attempt that follows a save failed. With no provider assigned to
+        `story` the answer is 409 `translation_not_assigned`; a provider failure is 502 with a
+        code that says how. Scope `mining:write`.
+      responses:
+        "200":
+          description: The Mined Sentence with its translation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinedSentence"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/TranslationNotAssigned"
+        "502":
+          $ref: "#/components/responses/TranslationFailed"
+  /mining/sources:
+    get:
+      operationId: listMinedSources
+      summary: The Sources of the Learner's Mined Sentences
+      x-device-scope: mining:read
+      description: >
+        The distinct Sources with how many Mined Sentences have each, most used first, for the
+        Mining Library's filter. Sentences with no Source are counted under an empty `source`.
+        Scope `mining:read`.
+      responses:
+        "200":
+          description: The Sources
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MinedSource"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /grammar/points:
     get:
       operationId: listGrammarPoints
@@ -1659,6 +1935,16 @@ components:
         it itself (404 if malformed).
       schema:
         type: string
+    MinedSentenceId:
+      name: id
+      in: path
+      required: true
+      description: >
+        A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string
+        for the same reason as ProviderId: path parameters bind before auth runs, so the
+        handler parses it itself (404 if malformed).
+      schema:
+        type: string
     StoryId:
       name: storyId
       in: path
@@ -1784,6 +2070,82 @@ components:
         to it), `ocr_rate_limited`, `ocr_timeout`, `ocr_unreachable`, `ocr_rejected` (the request
         was refused, often because the model does not accept images) or `ocr_failed` (anything
         else). `message` is readable. The request can simply be repeated.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MinedSentenceInvalid:
+      description: >
+        The request is refused, and nothing is saved. `code` says why: `bad_request` (not
+        multipart, a malformed field, or a body that cannot be read), `invalid_text` (not 1 to
+        200 characters once trimmed), `invalid_source` (over 100 characters),
+        `invalid_targets` (none, more than 50, or one without an `entSeq` or a spelling of 1 to
+        100 characters), `unknown_entry` (a Target Word is not a dictionary entry),
+        `snapshot_not_webp`, `snapshot_too_wide` (over 1280 pixels), `voice_clip_not_opus` or
+        `voice_clip_too_long` (over 15 seconds).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MinedSentenceTooLarge:
+      description: >
+        A file or the whole request is too large (`snapshot_too_large`: over 1 MB;
+        `voice_clip_too_large`: over 300 KB; `payload_too_large`: the body as a whole).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MinedSentenceExists:
+      description: >
+        The Learner already has a Mined Sentence with this text and Source (code
+        `duplicate_mined_sentence`). Nothing was changed. `existing` is that sentence; the
+        client can offer to merge, by saving again with `merge`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MinedSentenceDuplicate"
+    MinedSentenceSnapshot:
+      description: >
+        The Snapshot as a WebP. Kept by the browser for the Learner only
+        (`Cache-Control: private`).
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+      content:
+        image/webp:
+          schema:
+            type: string
+            format: binary
+    MinedSentenceVoiceClip:
+      description: >
+        The Voice Clip as Opus in Ogg. Kept by the browser for the Learner only
+        (`Cache-Control: private`).
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+      content:
+        audio/ogg:
+          schema:
+            type: string
+            format: binary
+    TranslationNotAssigned:
+      description: >
+        No AI Provider is assigned to the `story` task (code `translation_not_assigned`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TranslationFailed:
+      description: >
+        The translation provider failed. `code` says how, mapped from the AI Provider error
+        kinds: `translation_auth` (key rejected), `translation_unsupported` (no chat endpoint,
+        or the model is unknown to it), `translation_rate_limited`, `translation_timeout`,
+        `translation_unreachable`, `translation_rejected` (the request was refused) or
+        `translation_failed` (anything else). The request can simply be repeated.
       content:
         application/json:
           schema:
@@ -3080,6 +3442,114 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/StoryPhrase"
+    MinedSentenceTarget:
+      type: object
+      description: >
+        A Target Word: a dictionary entry and the spelling the Learner mined. It does not have
+        to be a Known Item.
+      required: [entSeq, spelling]
+      properties:
+        entSeq:
+          type: integer
+          format: int64
+          description: JMdict ent_seq of the entry.
+        spelling:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The written form the Learner mined, as it stands in the sentence.
+    MinedSentence:
+      type: object
+      description: >
+        A Mined Sentence without its media. The Snapshot and Voice Clip are fetched from
+        their own routes when `hasSnapshot` or `hasVoiceClip` is true.
+      required: [id, text, source, targets, translation, hasSnapshot, hasVoiceClip, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        text:
+          type: string
+          description: The Japanese sentence, 1 to 200 characters.
+        source:
+          type: string
+          description: The game, show or other work it came from. Empty when the Learner named none.
+        targets:
+          type: array
+          description: The Target Words, in the order they were picked. Never empty.
+          items:
+            $ref: "#/components/schemas/MinedSentenceTarget"
+        translation:
+          type: string
+          nullable: true
+          description: >
+            The English translation from the `story` AI Provider, or null while it has not
+            been made (it is asked for in the background after a save and after a text edit),
+            or when that failed; see `translateMinedSentence`. Clients keep it hidden until
+            the Learner reveals it.
+        hasSnapshot:
+          type: boolean
+        hasVoiceClip:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MinedSentencePage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MinedSentence"
+        total:
+          type: integer
+          description: How many sentences match the filters, before paging.
+        limit:
+          type: integer
+        offset:
+          type: integer
+    MinedSource:
+      type: object
+      required: [source, count]
+      properties:
+        source:
+          type: string
+          description: The Source, or empty for the sentences that have none.
+        count:
+          type: integer
+    MinedSentenceEdit:
+      type: object
+      description: Fields left out are kept.
+      properties:
+        text:
+          type: string
+          description: The new text, trimmed, 1 to 200 characters.
+        source:
+          type: string
+          description: The new Source, trimmed, at most 100 characters; empty clears it.
+        targets:
+          type: array
+          description: >
+            The new Target Words, in order, replacing the old. An empty list deletes the
+            Mined Sentence.
+          items:
+            $ref: "#/components/schemas/MinedSentenceTarget"
+    MinedSentenceDuplicate:
+      type: object
+      description: The problem for a duplicate, with the sentence it would have copied.
+      required: [code, message, existing]
+      properties:
+        code:
+          type: string
+          description: Always `duplicate_mined_sentence`.
+        message:
+          type: string
+        existing:
+          $ref: "#/components/schemas/MinedSentence"
     ReadingSettings:
       type: object
       description: >

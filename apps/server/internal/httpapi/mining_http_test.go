@@ -19,7 +19,9 @@ import (
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/auth"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/auth/authtest"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/httpapi"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/itemlist"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mining"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mining/miningtest"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/story"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/story/storytest"
 )
@@ -79,7 +81,25 @@ func (miningCatalogue) DetectPhrases(_ context.Context, sentences []story.Senten
 type miningEnv struct {
 	e      env
 	alice  string // Authorization headers
+	bob    string
 	vision *upstream
+	story  *upstream
+	store  *miningtest.MemStore
+	lists  *memItemListStore // where the Mined List lives
+	jobs   []func()          // background work (translations) held until runJobs
+}
+
+// dictionaryEntries holds the entries 1 to 9999; any other does not exist.
+type dictionaryEntries struct{}
+
+func (dictionaryEntries) KnownEntSeqs(_ context.Context, seqs []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	for _, s := range seqs {
+		if s >= 1 && s <= 9999 {
+			out[s] = true
+		}
+	}
+	return out, nil
 }
 
 func newMiningEnv(t *testing.T) *miningEnv {
@@ -99,26 +119,52 @@ func newMiningEnv(t *testing.T) *miningEnv {
 		"暑い": {EntSeq: 7003, JA: "暑い", Readings: []string{"あつい"}},
 	}
 	known := miningKnown{7003: {IsKnown: true, SRSLevel: 6}}
-	svc := mining.NewService(ai, story.NewAnalyser(dictionary, known, miningCatalogue{}), storySvc)
+	o := &miningEnv{store: miningtest.NewMemStore(), lists: newMemItemListStore()}
+	svc := mining.NewService(ai, story.NewAnalyser(dictionary, known, miningCatalogue{}), storySvc,
+		o.store, itemlist.NewService(o.lists), dictionaryEntries{},
+		mining.WithBackground(func(job func()) { o.jobs = append(o.jobs, job) }))
 
-	o := &miningEnv{e: env{h: httpapi.New(fakeDB{}, authSvc, httpapi.WithAIProviders(ai), httpapi.WithMining(svc)), svc: authSvc, clock: clock, ai: ai}}
+	o.e = env{h: httpapi.New(fakeDB{}, authSvc, httpapi.WithAIProviders(ai), httpapi.WithMining(svc)), svc: authSvc, clock: clock, ai: ai}
 	o.alice = "Bearer " + o.e.login(t, "alice")
+	o.bob = "Bearer " + o.e.login(t, "bob")
 	return o
+}
+
+// runJobs runs the background work the server started, as it would have on its own.
+func (o *miningEnv) runJobs() {
+	jobs := o.jobs
+	o.jobs = nil
+	for _, j := range jobs {
+		j()
+	}
+}
+
+// assign saves up as a provider for alice and assigns it to the task.
+func (o *miningEnv) assign(t *testing.T, task string, up *upstream) {
+	t.Helper()
+	rec := o.e.do(t, "POST", "/ai-providers", o.alice, map[string]any{"name": task + " provider", "baseUrl": up.URL, "model": "test-model", "apiKey": apiKey})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create provider = %d %s", rec.Code, rec.Body)
+	}
+	var p api.AiProvider
+	mustJSON(t, rec, &p)
+	if rec := o.e.do(t, "PUT", "/ai-tasks/"+task, o.alice, map[string]any{"providerId": p.Id}); rec.Code != http.StatusOK {
+		t.Fatalf("assign %s = %d %s", task, rec.Code, rec.Body)
+	}
 }
 
 // assignOCR saves up as a provider for alice and assigns it to the ocr task.
 func (o *miningEnv) assignOCR(t *testing.T, up *upstream) {
 	t.Helper()
 	o.vision = up
-	rec := o.e.do(t, "POST", "/ai-providers", o.alice, map[string]any{"name": "Vision", "baseUrl": up.URL, "model": "vision-test", "apiKey": apiKey})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create provider = %d %s", rec.Code, rec.Body)
-	}
-	var p api.AiProvider
-	mustJSON(t, rec, &p)
-	if rec := o.e.do(t, "PUT", "/ai-tasks/ocr", o.alice, map[string]any{"providerId": p.Id}); rec.Code != http.StatusOK {
-		t.Fatalf("assign ocr = %d %s", rec.Code, rec.Body)
-	}
+	o.assign(t, "ocr", up)
+}
+
+// assignStory does the same for the story task, which translates Mined Sentences.
+func (o *miningEnv) assignStory(t *testing.T, up *upstream) {
+	t.Helper()
+	o.story = up
+	o.assign(t, "story", up)
 }
 
 // visionReplying is a vision provider that answers every request with text.

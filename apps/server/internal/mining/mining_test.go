@@ -18,6 +18,7 @@ import (
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/aiprovider"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/llm"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mining"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mining/miningtest"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/story"
 )
 
@@ -35,19 +36,20 @@ type vision struct {
 	*httptest.Server
 	mu     sync.Mutex
 	bodies []map[string]any
+	reply  string
 	fail   func(w http.ResponseWriter)
 }
 
 func newVision(t *testing.T, reply string) *vision {
 	t.Helper()
-	v := &vision{}
+	v := &vision{reply: reply}
 	v.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		var body map[string]any
 		_ = json.Unmarshal(raw, &body)
 		v.mu.Lock()
 		v.bodies = append(v.bodies, body)
-		fail := v.fail
+		fail, reply := v.fail, v.reply
 		v.mu.Unlock()
 		if fail != nil {
 			fail(w)
@@ -61,36 +63,62 @@ func newVision(t *testing.T, reply string) *vision {
 	return v
 }
 
+// setReply changes what the endpoint answers from now on.
+func (v *vision) setReply(reply string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.reply = reply
+}
+
+// failWith makes the endpoint answer every request with the status.
+func (v *vision) failWith(status int) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.fail = func(w http.ResponseWriter) { w.WriteHeader(status) }
+}
+
 func (v *vision) calls() []map[string]any {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return append([]map[string]any(nil), v.bodies...)
 }
 
-// resolver hands out the endpoint as the ocr task's provider, or none.
+// resolver hands out endpoints as the providers of the ocr and story tasks, or none.
 type resolver struct {
-	client   *llm.Client
+	client   *llm.Client // the ocr task's
 	assigned bool
+	story    *llm.Client // the story task's; none assigned when nil
 }
 
-func newResolver(t *testing.T, v *vision) *resolver {
+func newClient(t *testing.T, v *vision) *llm.Client {
 	t.Helper()
 	c, err := llm.New(llm.Config{BaseURL: v.URL, Model: "vision-test"},
 		llm.WithSleep(func(context.Context, time.Duration) error { return nil }), llm.WithMaxAttempts(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &resolver{client: c, assigned: true}
+	return c
+}
+
+func newResolver(t *testing.T, v *vision) *resolver {
+	t.Helper()
+	return &resolver{client: newClient(t, v), assigned: true}
 }
 
 func (r *resolver) ResolveProvider(_ context.Context, _ uuid.UUID, task aiprovider.Task) (aiprovider.Resolved, error) {
-	if task != aiprovider.TaskOCR {
-		panic("Mining must resolve the ocr task, got " + string(task))
+	switch task {
+	case aiprovider.TaskOCR:
+		if !r.assigned {
+			return aiprovider.Resolved{}, aiprovider.ErrNotAssigned
+		}
+		return aiprovider.Resolved{Client: r.client}, nil
+	case aiprovider.TaskStory:
+		if r.story == nil {
+			return aiprovider.Resolved{}, aiprovider.ErrNotAssigned
+		}
+		return aiprovider.Resolved{Client: r.story}, nil
 	}
-	if !r.assigned {
-		return aiprovider.Resolved{}, aiprovider.ErrNotAssigned
-	}
-	return aiprovider.Resolved{Client: r.client}, nil
+	panic("Mining must resolve the ocr or story task, got " + string(task))
 }
 
 // analyser records what it was asked to tokenize.
@@ -114,7 +142,7 @@ func newService(t *testing.T, v *vision) (*mining.Service, *resolver, *analyser)
 	t.Helper()
 	r := newResolver(t, v)
 	a := &analyser{}
-	return mining.NewService(r, a, settings{threshold: 4}), r, a
+	return mining.NewService(r, a, settings{threshold: 4}, miningtest.NewMemStore(), &minedLists{}, knownEntries{}), r, a
 }
 
 // --- reading the image ---

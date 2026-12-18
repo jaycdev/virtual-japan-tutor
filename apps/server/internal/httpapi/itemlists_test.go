@@ -62,6 +62,21 @@ func (m *memItemListStore) EnsureSaved(_ context.Context, userID uuid.UUID) (uui
 	return id, nil
 }
 
+// EnsureMined makes the built-in Mined List (the Postgres store tells it by a marker; here
+// it is the list made first under that name).
+func (m *memItemListStore) EnsureMined(_ context.Context, userID uuid.UUID) (uuid.UUID, error) {
+	for _, l := range m.userLists(userID) {
+		if l.Name == itemlist.MinedListName {
+			return l.ID, nil
+		}
+	}
+	id := uuid.New()
+	m.lists[id] = &itemlist.List{ID: id, Name: itemlist.MinedListName, Boosting: true}
+	m.owner[id] = userID
+	m.order = append(m.order, id)
+	return id, nil
+}
+
 func (m *memItemListStore) DefaultID(_ context.Context, userID uuid.UUID) (uuid.UUID, bool, error) {
 	id, ok := m.defaults[userID]
 	return id, ok && id != uuid.Nil, nil
