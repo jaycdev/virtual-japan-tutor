@@ -104,7 +104,7 @@ describe("the Mined Sentences", () => {
     const t = setup();
     await t.panel.showWord(1);
     await flush();
-    const reveal = () => t.q("button.translation");
+    const reveal = () => t.q(".translation");
     expect(reveal()?.classList.contains("blurred")).toBe(true);
     expect(reveal()?.textContent).toBe("Third.");
 
@@ -118,11 +118,11 @@ describe("the Mined Sentences", () => {
     const t = setup();
     await t.panel.showWord(1);
     await flush();
-    t.q("button.translation")?.click();
+    t.q(".translation")?.click();
     t.byLabel("Next sentence")?.click();
-    expect(t.q("button.translation")?.classList.contains("blurred")).toBe(true);
+    expect(t.q(".translation")?.classList.contains("blurred")).toBe(true);
     t.byLabel("Next sentence")?.click();
-    expect(t.q("button.translation")).toBeNull();
+    expect(t.q(".translation")).toBeNull();
     expect(t.text()).toContain("No translation yet");
   });
 
@@ -614,22 +614,100 @@ describe("the look", () => {
     expect(t.panel.host.dataset.layout).toBe("full");
   });
 
-  it("has a column layout for a review's info area: a Snapshot of 40% of the card, 220px to 320px, stacked on a narrow screen", () => {
+  /** The declarations of the rule whose selector starts a line (two spaces in) of the style, from `from` on. */
+  const rule = (style: string, selector: string, from = 0) => {
+    const start = style.indexOf(`\n  ${selector} {`, from);
+    expect(start, selector).toBeGreaterThanOrEqual(0);
+    return style.slice(start, style.indexOf("}", start));
+  };
+  const narrowFrom = (style: string) => style.indexOf("@media (max-width: 560px)");
+
+  it("has a column layout for a review's info area: a Snapshot of 45% of the card, 240px to 340px, stacked on a narrow screen", () => {
     const t = setup();
     t.panel.setLayout("column");
     expect(t.panel.host.dataset.layout).toBe("column");
     const style = css();
-    expect(style).toContain(':host([data-layout="column"])');
-    expect(style).toContain("width: clamp(220px, 40%, 320px)");
-    // Below 560px every layout's Snapshot is the card's full width again.
-    const narrow = style.slice(style.indexOf("@media (max-width: 560px)"));
-    expect(narrow).toMatch(/data-layout="column"\]\) \.thumb[^}]*width: 100%/);
-    expect(narrow).toMatch(/data-layout="compact"\]\) \.thumb[^}]*width: 100%/);
+    const column = ':host([data-layout="column"])';
+    expect(rule(style, column)).toContain("--vjt-thumb: clamp(240px, 45%, 340px)");
+    expect(rule(style, column)).toContain("--vjt-flow-max: none");
+    // Below 560px every layout's card stops floating: the Snapshot at the card's full width, then the text, then the meta row.
+    const narrow = narrowFrom(style);
+    expect(narrow).toBeGreaterThan(0);
+    expect(rule(style, ".thumb, .thumb-skeleton", narrow)).toMatch(/float: none[^}]*width: 100%/);
     // The heading matches MaruMori's review headings beside it ("Meaning Story": 20px, 500, measured live).
-    expect(style).toMatch(/data-layout="column"\]\) h3 \{[^}]*font-size: 20px[^}]*font-weight: 500/);
+    expect(rule(style, `${column} h3`)).toMatch(/font-size: 20px[^}]*font-weight: 500/);
     // ...and like the rest of that column it is unboxed, with EDIT-style buttons.
-    expect(style).toMatch(/data-layout="column"\]\) \.card \{[^}]*background: none/);
-    expect(style).toMatch(/data-layout="column"\]\) \.actions \.pill \{[^}]*border-radius: 10px[^}]*background: var\(--vjt-button\)/);
+    expect(rule(style, `${column} .card`)).toContain("background: none");
+    expect(rule(style, `${column} .pager .round, ${column} .actions .pill`)).toMatch(/border-radius: 10px[^}]*background: var\(--vjt-button\)/);
+  });
+
+  it("sizes the Snapshot per layout: 30% (240px to 360px) and a readable text width on a word page, 35% (180px to 240px) when compact", () => {
+    const style = css();
+    const full = rule(style, ":host", style.indexOf("Each layout's own"));
+    expect(full).toContain("--vjt-thumb: clamp(240px, 30%, 360px)");
+    // Lines stop at the Snapshot, its gap and 46rem of text (46rem alone with no Snapshot).
+    expect(full).toContain("--vjt-flow-max: calc(var(--vjt-thumb) + var(--vjt-gap) + 46rem)");
+    expect(full).toContain("--vjt-flow-max-bare: 46rem");
+    expect(rule(style, ".card.no-thumb")).toContain("--vjt-flow-max: var(--vjt-flow-max-bare)");
+    expect(rule(style, ".text")).toContain("max-width: var(--vjt-flow-max)");
+    expect(rule(style, ".meta")).toContain("max-width: var(--vjt-flow-max)");
+    const compact = rule(style, ':host([data-layout="compact"])');
+    expect(compact).toContain("--vjt-thumb: clamp(180px, 35%, 240px)");
+    expect(compact).toContain("--vjt-flow-max: none");
+    expect(compact).toContain("--vjt-flow-max-bare: none");
+  });
+
+  it("floats the Snapshot and the play button for every layout and clears them with the meta row, whole Snapshots", () => {
+    const style = css();
+    const card = rule(style, ".card");
+    expect(card).toContain("display: flow-root");
+    expect(card).not.toContain("grid");
+    const thumb = rule(style, ".thumb");
+    expect(thumb).toContain("float: left");
+    expect(thumb).toContain("width: var(--vjt-thumb)");
+    expect(thumb).toContain("margin: 0 var(--vjt-gap) 12px 0");
+    expect(thumb).toContain("aspect-ratio: 16 / 9");
+    expect(rule(style, ".thumb img")).toContain("object-fit: cover");
+    expect(rule(style, ".thumb-skeleton")).toContain("float: left");
+    expect(rule(style, ".thumb-skeleton")).toContain("width: var(--vjt-thumb)");
+    // The play button follows it, 40px, and its margin box is shorter than a line, so only the first line is narrowed.
+    const play = rule(style, ".play");
+    expect(play).toContain("float: left");
+    expect(play).toMatch(/width: 40px; height: 40px/);
+    expect(play).toMatch(/margin: [^;]*-20px 0/);
+    // The text is plain flow (no flex or grid, which would not run around the floats).
+    const text = rule(style, ".text");
+    expect(text).not.toMatch(/display: (flex|grid)/);
+    expect(rule(style, ".sentence")).not.toMatch(/display: (flex|grid)/);
+    expect(rule(style, ".translation")).toContain("display: block");
+    // The meta row clears both and spans the card; the buttons sit at its right, notes and the delete question take a line across it.
+    const meta = rule(style, ".meta");
+    expect(meta).toContain("clear: both");
+    expect(meta).toContain("flex-wrap: wrap");
+    expect(rule(style, ".actions")).toContain("margin-inline-start: auto");
+    expect(rule(style, ".meta > .error, .meta > .thumb-note, .meta > .confirm")).toContain("flex: 1 1 100%");
+  });
+
+  it("stacks every layout below 560px with no floats: the Snapshot on top, then the play button beside the text, then the meta row", () => {
+    const style = css();
+    const narrow = narrowFrom(style);
+    expect(rule(style, ".thumb, .thumb-skeleton", narrow)).toMatch(/float: none[^}]*width: 100%[^}]*margin: 0 0 16px/);
+    const play = rule(style, ".text[data-voice] > .play", narrow);
+    expect(play).toContain("float: none");
+    expect(rule(style, ".text[data-voice]", narrow)).toContain("grid-template-columns: 40px minmax(0, 1fr)");
+    expect(rule(style, ".card", narrow)).toContain("--vjt-flow-max: none");
+    // Nothing in the narrow rules floats anything.
+    expect(style.slice(narrow)).not.toMatch(/float: (left|right)/);
+  });
+
+  it("lets long text wrap and never clamps it, and keeps a long Source to one line (its full text is its title) on a wide card", () => {
+    const style = css();
+    expect(rule(style, ".sentence")).toContain("overflow-wrap: anywhere");
+    expect(rule(style, ".translation > span")).toContain("overflow-wrap: anywhere");
+    expect(style).not.toContain("line-clamp");
+    expect(rule(style, ".source.pill")).toMatch(/text-overflow: ellipsis[^}]*white-space: nowrap/);
+    // On a narrow screen the Source wraps instead.
+    expect(rule(style, ".source.pill", narrowFrom(style))).toContain("white-space: normal");
   });
 });
 
@@ -667,6 +745,69 @@ describe("the section", () => {
     expect(t.buttonNamed("Delete")?.className).toBe("pill red");
   });
 
+  it("draws the card as three parts: the floated Snapshot, the text flowing around it, and a meta row with the Source and the buttons under both", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    const card = t.q(".card") as HTMLElement;
+    expect([...card.children].map((c) => c.className)).toEqual(["thumb", "text", "meta"]);
+    const meta = t.q(".meta") as HTMLElement;
+    expect([...meta.children].map((c) => c.className)).toEqual(["source pill purple", "actions"]);
+    expect(t.q(".text .sentence")).not.toBeNull();
+    expect(t.q(".text > .play")).not.toBeNull();
+    expect(t.q(".text[data-voice]")).not.toBeNull();
+    expect(t.q(".text > .translation")).not.toBeNull();
+    // The play button comes first, so it floats right after the Snapshot; the text is plain paragraphs after it.
+    expect([...(t.q(".text") as HTMLElement).children].map((c) => c.className)).toEqual(["play", "sentence", "translation blurred"]);
+    expect(t.q(".meta .actions a.pill.blue")).not.toBeNull();
+    expect(t.q(".source")?.getAttribute("title")).toBe("Show C");
+    // Whatever the layout, the DOM is the same.
+    t.panel.setLayout("column");
+    expect([...(t.q(".card") as HTMLElement).children].map((c) => c.className)).toEqual(["thumb", "text", "meta"]);
+    t.panel.setLayout("compact");
+    expect([...(t.q(".card") as HTMLElement).children].map((c) => c.className)).toEqual(["thumb", "text", "meta"]);
+  });
+
+  it("puts the delete question, its failure and the voice failure in the meta row, across the card", async () => {
+    const t = setup(fakeApi({ sentences: { status: "ok", sentences: [newest], total: 1 }, delete: { status: "failed" } }));
+    await t.panel.showWord(1);
+    await flush();
+    t.buttonNamed("Delete")?.click();
+    expect(t.q(".meta .confirm")).not.toBeNull();
+    expect(t.q(".text .confirm")).toBeNull();
+    t.q<HTMLButtonElement>('.confirm button[data-focus="confirm-delete"]')?.click();
+    await flush();
+    expect(t.q(".meta > .error")).not.toBeNull();
+    expect(t.q(".meta .actions")).not.toBeNull();
+  });
+
+  it("gives the text the whole card when there is no Snapshot, and says so when it could not be loaded", async () => {
+    const t = setup(fakeApi({ sentences: { status: "ok", sentences: [middle], total: 1 } }));
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q(".card")?.classList.contains("no-thumb")).toBe(true);
+    expect([...(t.q(".card") as HTMLElement).children].map((c) => c.className)).toEqual(["text", "meta"]);
+
+    const api = fakeApi({ sentences: { status: "ok", sentences: [newest], total: 1 } });
+    api.snapshot.mockResolvedValue({ status: "failed" });
+    const failed = setup(api);
+    await failed.panel.showWord(1);
+    await flush();
+    expect(failed.q(".card")?.classList.contains("no-thumb")).toBe(true);
+    expect(failed.q(".meta > .thumb-note")).not.toBeNull();
+  });
+
+  it("keeps a very long unbroken sentence and Source inside the card's markup (wrapped, not clamped)", async () => {
+    const long = minedSentence({ id: "s9", text: "あ".repeat(200), source: "https://example.com/" + "a".repeat(150), translation: "x".repeat(200), hasVoiceClip: true });
+    const t = setup(fakeApi({ sentences: { status: "ok", sentences: [long], total: 1 } }));
+    await t.panel.showWord(1);
+    await flush();
+    expect(t.q(".sentence")?.textContent).toHaveLength(200);
+    expect(t.q(".translation > span")?.textContent).toHaveLength(200);
+    expect(t.q(".source")?.getAttribute("title")).toContain("a".repeat(150));
+    expect(t.q(".text > .play")).not.toBeNull();
+  });
+
   it("holds the Snapshot's place with a placeholder while it loads", async () => {
     let release: () => void = () => undefined;
     const api = fakeApi({ sentences: { status: "ok", sentences: [newest], total: 1 } });
@@ -682,12 +823,55 @@ describe("the section", () => {
     expect(t.q(".thumb")).not.toBeNull();
   });
 
+  it("makes the translation a paragraph with role button, so it flows around the floats: Enter and Space toggle it, never a stray <button> in the text", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    const reveal = () => t.q(".translation") as HTMLElement;
+    expect(reveal().tagName).toBe("P");
+    expect(reveal().getAttribute("role")).toBe("button");
+    expect(reveal().tabIndex).toBe(0);
+    expect(reveal().getAttribute("aria-label")).toBe("Translation");
+    expect(reveal().getAttribute("aria-pressed")).toBe("false");
+    expect(reveal().querySelector("span")?.getAttribute("lang")).toBe("en");
+    // The only button in the text is the play button.
+    expect([...t.root.querySelectorAll(".text button")].map((b) => b.className)).toEqual(["play"]);
+    expect(t.q(".text > .translation button")).toBeNull();
+
+    const press = (key: string, extra: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...extra });
+      reveal().dispatchEvent(event);
+      return event;
+    };
+    const enter = press("Enter");
+    expect(enter.defaultPrevented).toBe(true);
+    expect(reveal().getAttribute("aria-pressed")).toBe("true");
+    expect(reveal().classList.contains("blurred")).toBe(false);
+    press(" ");
+    expect(reveal().getAttribute("aria-pressed")).toBe("false");
+    expect(reveal().classList.contains("blurred")).toBe(true);
+    // Other keys, a held key and shortcuts do nothing.
+    press("a");
+    press("Enter", { repeat: true });
+    press("Enter", { ctrlKey: true });
+    expect(reveal().getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("keeps the focus on the translation after it is toggled by key", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    (t.q(".translation") as HTMLElement).focus();
+    t.q(".translation")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect(t.root.activeElement?.classList.contains("translation")).toBe(true);
+  });
+
   it("hints that the translation is hidden until it is shown", async () => {
     const t = setup();
     await t.panel.showWord(1);
     await flush();
     expect(t.q(".translation .hint")).not.toBeNull();
-    t.q("button.translation")?.click();
+    t.q(".translation")?.click();
     expect(t.q(".translation .hint")).toBeNull();
   });
 
@@ -696,6 +880,29 @@ describe("the section", () => {
     await t.panel.showWord(1);
     await flush();
     expect(t.q(".card.note button.pill.blue")?.textContent).toBe("Set Device Token");
+  });
+});
+
+describe("keys pressed in the panel", () => {
+  it("never reach MaruMori's own shortcuts, where Enter moves a review on", async () => {
+    const t = setup();
+    await t.panel.showWord(1);
+    await flush();
+    const seen: string[] = [];
+    const listen = (event: KeyboardEvent) => seen.push(`${event.type}:${event.key}`);
+    for (const type of ["keydown", "keyup", "keypress"] as const) document.addEventListener(type, listen);
+    try {
+      for (const selector of [".translation", ".play", ".actions a"]) {
+        for (const type of ["keydown", "keypress", "keyup"]) {
+          t.q(selector)?.dispatchEvent(new KeyboardEvent(type, { key: "Enter", bubbles: true, composed: true, cancelable: true }));
+        }
+      }
+      expect(seen).toEqual([]);
+      // The translation still toggled: the panel handles its own keys before stopping them.
+      expect(t.q(".translation")?.getAttribute("aria-pressed")).toBe("true");
+    } finally {
+      for (const type of ["keydown", "keyup", "keypress"] as const) document.removeEventListener(type, listen);
+    }
   });
 });
 

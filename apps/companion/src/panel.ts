@@ -78,60 +78,100 @@ export interface Panel {
 }
 
 // The colours, sizes and base look are in styles.ts: MaruMori's own theme variables.
-// The compact layout keeps the Snapshot beside the sentence, only smaller: a Snapshot is a
-// whole window, and cropping it to a strip cuts off the dialogue box at its bottom. Only a
-// narrow screen stacks the card, and then the Snapshot keeps its full 16:9 shape.
+// The card flows around the Snapshot, the same in every layout: the Snapshot ("thumb") floats left
+// and the play button floats left after it, so the sentence and the translation (plain text, in
+// "text") run beside them and then, once past the picture, on at the card's full width. Under both,
+// one row ("meta") clears the floats and spans the card: the Source, the buttons and any note or the
+// delete question. A layout only sets how wide the Snapshot is (--vjt-thumb), the gap after it
+// (--vjt-gap) and how wide the content may get (--vjt-flow-max). A Snapshot is a whole window (16:9),
+// so it is never cropped to a strip: only a narrow screen stops the floating, and then the Snapshot
+// is the card's full width on top, still 16:9.
 const COMPACT = ':host([data-layout="compact"])';
 const COLUMN = ':host([data-layout="column"])';
 const STACKED = `
-  .card { flex-direction: column; align-items: stretch; gap: 16px; padding: 16px; }
-  .thumb, .thumb-skeleton, ${COMPACT} .thumb, ${COMPACT} .thumb-skeleton, ${COLUMN} .thumb, ${COLUMN} .thumb-skeleton { width: 100%; }
-  .sentence { font-size: var(--vjt-lg); }
+  .card { --vjt-sentence-size: var(--vjt-lg); --vjt-flow-max: none; padding: 16px; }
+  ${COLUMN} .card { padding: 10px 0 0; }
+  .thumb, .thumb-skeleton { float: none; width: 100%; margin: 0 0 16px; }
+  .meta { margin-top: 16px; }
+  .text[data-voice] { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 16px; align-items: start; }
+  .text[data-voice] > :not(.play) { grid-column: 2; }
+  .text[data-voice] > .play { grid-column: 1; grid-row: 1 / span 2; float: none; margin: calc((var(--vjt-sentence-size) * 1.7 - 40px) / 2) 0 0; }
+  .source.pill { max-width: 100%; white-space: normal; }
 `;
 
 const STYLE = `
-  :host { display: block; margin: 32px 0; }
+  /* Each layout's own: the Snapshot's width, the gap after it, and how far the text and the meta row may run
+     (a word page keeps its lines readable: the Snapshot, the gap and 46rem of text; with no Snapshot, 46rem).
+     The percentage is of the card's content box, for the Snapshot and for these caps alike. */
+  :host {
+    display: block; margin: 32px 0; --vjt-thumb: clamp(240px, 30%, 360px); --vjt-gap: 20px;
+    --vjt-flow-max: calc(var(--vjt-thumb) + var(--vjt-gap) + 46rem); --vjt-flow-max-bare: 46rem; --vjt-sentence-size: var(--vjt-xl);
+  }
   /* As wide as MaruMori's answer box on a review page (700px, measured live). */
-  ${COMPACT} { width: 100%; max-width: 700px; margin: 16px auto; }
+  ${COMPACT} {
+    width: 100%; max-width: 700px; margin: 16px auto; --vjt-thumb: clamp(180px, 35%, 240px); --vjt-gap: 16px;
+    --vjt-flow-max: none; --vjt-flow-max-bare: none; --vjt-sentence-size: var(--vjt-lg);
+  }
   /* In the right column of a review's info area: the column's width, and a story section's spacing below. */
-  ${COLUMN} { margin: 0 0 24px; }
+  ${COLUMN} { margin: 0 0 24px; --vjt-thumb: clamp(240px, 45%, 340px); --vjt-flow-max: none; --vjt-flow-max-bare: none; }
   .panel { color: var(--vjt-text); font-size: var(--vjt-base); line-height: 1.5; }
+  /* On a wide word page the section itself ends where its readable content does (the largest
+     Snapshot, the gap, 46rem of text and the card's padding), so the card has no empty half. */
+  :host(:not([data-layout="compact"]):not([data-layout="column"])) .panel { max-width: calc(360px + 20px + 46rem + 40px); }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
   .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
   h3 { margin: 0; color: var(--vjt-title); font-size: var(--vjt-2xl); font-weight: 700; line-height: 2rem; }
   .origin { color: var(--vjt-text); font-size: var(--vjt-base); font-weight: 400; }
   .pager { display: flex; align-items: center; gap: 8px; color: var(--vjt-text); font-size: var(--vjt-sm); }
-  .card { display: flex; align-items: flex-start; gap: 20px; padding: 20px; border-radius: 16px; background: var(--vjt-card); }
+  /* flow-root: the card holds its floats, so its background always reaches below the Snapshot. */
+  .card { display: flow-root; padding: 20px; border-radius: 16px; background: var(--vjt-card); }
+  .card.no-thumb { --vjt-flow-max: var(--vjt-flow-max-bare); }
   .card.note { display: block; }
   .thumb {
-    position: relative; display: block; flex: none; width: 200px; aspect-ratio: 16 / 9; padding: 0; overflow: hidden;
-    border-radius: 12px; transition: var(--vjt-transition);
+    position: relative; display: block; float: left; width: var(--vjt-thumb); margin: 0 var(--vjt-gap) 12px 0; aspect-ratio: 16 / 9; padding: 0;
+    overflow: hidden; border-radius: 12px; transition: var(--vjt-transition);
   }
   .thumb:hover { transform: translateY(-2px); box-shadow: 0 6px 16px color-mix(in srgb, CanvasText 22%, transparent); }
   .thumb img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
-  .content { display: flex; flex: 1; flex-direction: column; gap: 12px; min-width: 0; }
-  .row { display: flex; align-items: flex-start; gap: 16px; }
-  .lines { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
-  .sentence { margin: 0; color: var(--vjt-title); font-size: var(--vjt-xl); font-weight: 500; line-height: 1.7; }
+  /* Plain text, not a flex box: it runs beside the floats (the Snapshot, the play button) and under them. */
+  .text { min-width: 0; max-width: var(--vjt-flow-max); }
+  .sentence { margin: 0; color: var(--vjt-title); font-size: var(--vjt-sentence-size); font-weight: 500; line-height: 1.7; overflow-wrap: anywhere; }
   /* Narrower than MaruMori's English keyword chip: Japanese has no spaces, so wide side padding reads as gaps in the sentence. */
   mark { padding: 2px 2px; border-radius: 5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; color: var(--vjt-accent); background: var(--vjt-accent-soft); font-weight: 700; }
+  /* 40px, centred on the sentence's first line. Its margin box is shorter than a line, so only the first
+     line makes room for it: the second line runs on at the Snapshot's edge. */
   .play {
-    display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 10px;
+    display: inline-flex; align-items: center; justify-content: center; float: left; width: 40px; height: 40px; padding: 10px;
+    margin: calc((var(--vjt-sentence-size) * 1.7 - 40px) / 2) 16px -20px 0;
     border-radius: 50%; color: var(--vjt-white); background: var(--vjt-accent); transition: var(--vjt-transition);
   }
   .play:hover:not(:disabled) { filter: brightness(1.1); }
-  .source { align-self: flex-start; margin: 0; }
-  .translation { display: flex; align-items: flex-start; gap: 8px; padding: 0; color: var(--vjt-title); font-weight: 500; text-align: left; }
-  .translation.blurred span { filter: blur(5px); user-select: none; }
-  .translation .hint { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--vjt-text); }
-  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .text > .quiet { margin-top: 8px; }
+  /* The row under the Snapshot and the text, across the card (it clears both floats): the Source at the left, the buttons
+     at the right (they wrap onto a second line only when they do not fit), notes and the delete question on a line of their own.
+     A long Source is cut short with an ellipsis (its full text is its title) rather than push the buttons down. */
+  .meta { display: flex; flex-wrap: wrap; clear: both; align-items: center; gap: 8px 16px; min-width: 0; max-width: var(--vjt-flow-max); margin-top: 12px; }
+  .meta > .error, .meta > .thumb-note, .meta > .confirm { flex: 1 1 100%; }
+  .source.pill {
+    display: block; flex: 0 1 auto; min-width: 0; max-width: max(10rem, calc(100% - 17rem)); margin: 0; overflow: hidden;
+    overflow-wrap: anywhere; text-overflow: ellipsis; white-space: nowrap;
+  }
+  /* A paragraph that works as a button (not a <button>, which would not run around the floats and would
+     keep its lines in a box of its own); the text is blurred until it is clicked, with the hint after it. */
+  .translation { display: block; margin: 8px 0 0; border-radius: 6px; color: var(--vjt-title); font-weight: 500; cursor: pointer; }
+  .translation:focus-visible { outline: 2px solid var(--vjt-accent); outline-offset: 2px; }
+  .translation > span { overflow-wrap: anywhere; }
+  .translation.blurred > span { filter: blur(5px); user-select: none; }
+  .translation .hint { display: inline-block; width: 18px; height: 18px; margin-inline-start: 8px; vertical-align: -3px; color: var(--vjt-text); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; }
   .confirm { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-radius: 12px; background: var(--vjt-red-soft); }
   .confirm p { margin: 0; color: var(--vjt-title); font-weight: 500; }
   .confirm p.quiet { color: var(--vjt-text); font-weight: 400; }
   .confirm .buttons { display: flex; gap: 8px; }
   .skeleton { border-radius: 8px; background: var(--vjt-skeleton); opacity: 0.5; animation: vjt-pulse 1.4s ease-in-out infinite; }
-  .thumb-skeleton { flex: none; width: 200px; aspect-ratio: 16 / 9; border-radius: 12px; }
+  .thumb-skeleton { float: left; width: var(--vjt-thumb); margin: 0 var(--vjt-gap) 12px 0; aspect-ratio: 16 / 9; border-radius: 12px; }
   .bar { height: 16px; }
+  .bar + .bar { margin-top: 12px; }
   .bar.wide { width: 80%; }
   .bar.narrow { width: 55%; }
   .bar.pill-sized { width: 96px; height: 24px; border-radius: 16px; }
@@ -143,11 +183,8 @@ const STYLE = `
   ${COMPACT} .origin { font-size: var(--vjt-sm); }
   ${COMPACT} .head { margin-bottom: 8px; }
   ${COMPACT} .pager .round { width: 28px; height: 28px; padding: 5px; }
-  ${COMPACT} .card { gap: 16px; padding: 16px; }
-  ${COMPACT} .thumb, ${COMPACT} .thumb-skeleton { width: 140px; }
-  ${COMPACT} .sentence { font-size: var(--vjt-lg); }
-  /* Full-size heading and card; the Snapshot is 40% of the card, between 220px and 320px (16:9 shows whole). */
-  ${COLUMN} .thumb, ${COLUMN} .thumb-skeleton { width: clamp(220px, 40%, 320px); }
+  ${COMPACT} .card { padding: 16px; }
+  /* Full-size heading and card; the Snapshot is 45% of the card, between 240px and 340px (16:9 shows whole). */
   /* MaruMori's review headings beside it ("Meaning Story") are 20px, 500, 28px high, 10px above their content. */
   ${COLUMN} h3 { font-size: 20px; font-weight: 500; line-height: 28px; }
   ${COLUMN} .origin { font-size: 0.88em; }
@@ -218,6 +255,10 @@ export function createPanel(options: PanelOptions): Panel {
   const body = doc.createElement("div");
   body.className = "panel";
   root.append(style, body);
+  // Keys pressed in the panel stay in it: MaruMori listens on the page for its own shortcuts
+  // (Enter moves a review on), so Enter on the translation or a button would also skip ahead.
+  // The panel's own handlers run first, on the element itself.
+  for (const type of ["keydown", "keyup", "keypress"]) body.addEventListener(type, (event) => event.stopPropagation());
 
   // — State. —
   let view: { kind: "empty" } | { kind: "loading" } | { kind: "failure"; failure: Failure } | { kind: "sentences" } = { kind: "empty" };
@@ -463,9 +504,9 @@ export function createPanel(options: PanelOptions): Panel {
     const el = card("loading");
     el.setAttribute("role", "status");
     el.setAttribute("aria-label", t("companion.loading"));
-    const content = div("content");
-    content.append(div("skeleton bar wide"), div("skeleton bar narrow"), div("skeleton bar pill-sized"));
-    el.append(div("skeleton thumb-skeleton"), content);
+    const text = div("text");
+    text.append(div("skeleton bar wide"), div("skeleton bar narrow"), div("skeleton bar pill-sized"));
+    el.append(div("skeleton thumb-skeleton"), text);
     return el;
   };
 
@@ -484,7 +525,9 @@ export function createPanel(options: PanelOptions): Panel {
 
   const drawCard = (sentence: MinedSentence): HTMLElement => {
     const el = card();
-    const content = div("content");
+    // The card's three parts: the Snapshot (floats beside the text), the text, and the meta row under both.
+    const meta = div("meta");
+    let hasThumb = false;
 
     if (sentence.hasSnapshot && snapshot?.id === sentence.id) {
       if (snapshot.status === "ready") {
@@ -504,18 +547,25 @@ export function createPanel(options: PanelOptions): Panel {
           render();
         });
         el.append(thumb);
+        hasThumb = true;
       } else if (snapshot.status === "loading") {
         const placeholder = div("skeleton thumb-skeleton");
         placeholder.setAttribute("aria-hidden", "true");
         el.append(placeholder);
+        hasThumb = true;
       } else {
-        content.append(textEl("p", "mining.snapshotFailed", undefined, "quiet thumb-note"));
+        meta.append(textEl("p", "mining.snapshotFailed", undefined, "quiet thumb-note"));
       }
     }
+    // With no Snapshot the text takes the whole width.
+    if (!hasThumb) el.classList.add("no-thumb");
 
-    const row = div("row");
-    if (sentence.hasVoiceClip) row.append(drawPlayButton(sentence));
-    const lines = div("lines");
+    // The text is plain flow: the play button floats (after the Snapshot), the sentence and the translation run around them.
+    const textArea = div("text");
+    if (sentence.hasVoiceClip) {
+      textArea.dataset.voice = "";
+      textArea.append(drawPlayButton(sentence));
+    }
     const text = doc.createElement("p");
     text.className = "sentence";
     text.lang = "ja";
@@ -528,15 +578,18 @@ export function createPanel(options: PanelOptions): Panel {
         text.append(doc.createTextNode(part.text));
       }
     }
-    lines.append(text);
+    textArea.append(text);
 
     if (sentence.translation === null) {
-      lines.append(textEl("p", "mining.noTranslation", undefined, "quiet"));
+      textArea.append(textEl("p", "mining.noTranslation", undefined, "quiet"));
     } else {
-      const reveal = doc.createElement("button");
-      reveal.type = "button";
+      // A paragraph with role "button", so it flows around the floats like the rest of the text; Enter and Space
+      // work as they do on a button (revealing needs no trusted event: it deletes nothing).
+      const reveal = doc.createElement("p");
       reveal.className = revealed ? "translation" : "translation blurred";
       reveal.dataset.focus = "translation";
+      reveal.setAttribute("role", "button");
+      reveal.tabIndex = 0;
       reveal.setAttribute("aria-label", t("mining.translationAria"));
       reveal.setAttribute("aria-pressed", String(revealed));
       const translation = doc.createElement("span");
@@ -548,25 +601,31 @@ export function createPanel(options: PanelOptions): Panel {
         hint.classList.add("hint");
         reveal.append(hint);
       }
-      reveal.addEventListener("click", () => {
+      const toggle = () => {
         revealed = !revealed;
         render();
+      };
+      reveal.addEventListener("click", toggle);
+      reveal.addEventListener("keydown", (event) => {
+        if ((event.key !== "Enter" && event.key !== " ") || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        toggle();
       });
-      lines.append(reveal);
+      textArea.append(reveal);
     }
-    row.append(lines);
-    content.append(row);
+    el.append(textArea);
 
     if (sentence.source !== "") {
       const source = doc.createElement("p");
       source.className = "source pill purple";
+      source.title = sentence.source;
       appendRuby(doc, source, sayRuby(language, "mining.source", { source: sentence.source }));
-      content.append(source);
+      meta.append(source);
     }
-    if (voice?.id === sentence.id && voice.status === "error") content.append(textEl("p", "mining.voiceClipFailed", undefined, "error"));
+    if (voice?.id === sentence.id && voice.status === "error") meta.append(textEl("p", "mining.voiceClipFailed", undefined, "error"));
 
     if (deleteFailure) {
-      content.append(deleteFailure === "failed" ? textEl("p", "companion.deleteFailed", undefined, "error") : failureLine(deleteFailure, "error"));
+      meta.append(deleteFailure === "failed" ? textEl("p", "companion.deleteFailed", undefined, "error") : failureLine(deleteFailure, "error"));
     }
 
     if (deleting === "no") {
@@ -589,7 +648,7 @@ export function createPanel(options: PanelOptions): Panel {
           true,
         ),
       );
-      content.append(actions);
+      meta.append(actions);
     } else {
       const confirm = div("confirm");
       confirm.setAttribute("role", "group");
@@ -607,9 +666,9 @@ export function createPanel(options: PanelOptions): Panel {
       yes.disabled = no.disabled = deleting === "busy";
       buttons.append(yes, no);
       confirm.append(textEl("p", "mining.deleteTitle"), textEl("p", "mining.deleteBody", { text: sentence.text }, "quiet"), buttons);
-      content.append(confirm);
+      meta.append(confirm);
     }
-    el.append(content);
+    el.append(meta);
     return el;
   };
 
