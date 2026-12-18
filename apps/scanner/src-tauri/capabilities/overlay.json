@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "overlay",
+  "description": "The box-drawing overlay: it reports the box it drew, or that it was cancelled, and hears when it opens.",
+  "windows": ["overlay"],
+  "permissions": [
+    "allow-get-settings",
+    "allow-overlay-commit",
+    "allow-overlay-cancel",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

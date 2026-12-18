@@ -215,6 +215,7 @@ export default tseslint.config(
       "**/.turbo/**",
       "**/src/generated/**",
       "apps/server/**",
+      "apps/scanner/src-tauri/**",
       "**/assets/**",
     ],
   },
@@ -251,7 +252,7 @@ export default tseslint.config(
     // -title-sm - or through the Learner's saved Story text size, never through
     // a number in a style object. apps/web (ADR-0010) follows the same rule on
     // the DOM: a text-* class, or var(--story-text-size), never "16px".
-    files: ["apps/mobile/src/**/*.tsx", "apps/web/src/**/*.{ts,tsx}"],
+    files: ["apps/mobile/src/**/*.tsx", "apps/web/src/**/*.{ts,tsx}", "apps/scanner/src/**/*.{ts,tsx}"],
     rules: { "vjt/no-inline-font-size": "error" },
   },
   {
@@ -259,8 +260,8 @@ export default tseslint.config(
     // files only - tests may quote raw copy. Mobile copy also comes from the
     // @vjt/core table via <T> / <TableText>; tp() covers the string-only slots
     // (accessibilityLabel, placeholder, Alert titles, header/tab titles).
-    files: ["apps/web/src/**/*.tsx", "apps/mobile/**/*.tsx"],
-    ignores: ["apps/web/src/**/*.test.tsx", "apps/mobile/**/*.test.tsx"],
+    files: ["apps/web/src/**/*.tsx", "apps/mobile/**/*.tsx", "apps/scanner/src/**/*.tsx"],
+    ignores: ["apps/web/src/**/*.test.tsx", "apps/mobile/**/*.test.tsx", "apps/scanner/src/**/*.test.tsx"],
     rules: { "vjt/no-raw-jsx-text": "error" },
   },
   {

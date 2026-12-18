@@ -1,0 +1,47 @@
+[package]
+name = "vjt-scanner"
+version = "0.0.0"
+description = "The Windows Scanner: captures a sentence and its window, reads it through the server, and mines it."
+edition = "2024"
+publish = false
+
+[lib]
+name = "vjt_scanner_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# PNG for the OCR box; the WebP encoder below is the only lossy one (the `image` crate's
+# own WebP encoder is lossless only).
+image = { version = "0.25", default-features = false, features = ["png"] }
+webp = "0.3"
+# Windows' own TLS (schannel), so a certificate the Learner trusts in Windows is trusted here
+# (as on Android, ADR 0013). No default features: that drops rustls and its C build.
+reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
+# The Windows Credential Manager, for the Device Token.
+keyring = "4"
+
+[target.'cfg(windows)'.dependencies]
+# Windows Graphics Capture, for the box's monitor and the window under it.
+windows-capture = "2"
+# The same `windows` that windows-capture builds on, for the window list and process names.
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

@@ -1685,6 +1685,200 @@ export const strings = {
     ja: "コピーできませんでした。トークンを選択《せんたく》して手《て》でコピーしてください。",
   },
   "devices.tokenHide": { en: "Hide the token", ja: "トークンを隠《かく》す" },
+  // — The Windows Scanner (issue #152, ADR 0020) —
+  // The Scanner has its own Interface Language choice and reads this table like the apps do.
+  "scanner.settingsTitle": { en: "Scanner settings", ja: "スキャナーの設定《せってい》" },
+  "scanner.settingsIntro": {
+    en: "The Scanner reads a sentence off your screen and saves it to your server as a Mined Sentence.",
+    ja: "スキャナーは画面《がめん》の文《ぶん》を読《よ》み取《と》り、サーバーに採集《さいしゅう》した文《ぶん》として保存《ほぞん》します。",
+  },
+  "scanner.firstRun": {
+    en: "Enter the server address and paste a Device Token to start mining.",
+    ja: "サーバーのアドレスを入力《にゅうりょく》し、デバイストークンを貼《は》り付《つ》けると、採集《さいしゅう》を始《はじ》められます。",
+  },
+  "scanner.serverLabel": { en: "Server address", ja: "サーバーのアドレス" },
+  "scanner.serverHint": {
+    en: "The address of your Virtual Japan Tutor server, for example http://192.168.1.20:8080.",
+    ja: "Virtual Japan Tutorのサーバーのアドレスです。例《れい》：http://192.168.1.20:8080",
+  },
+  "scanner.serverNotHttp": {
+    en: "Enter an address that starts with http:// or https://.",
+    ja: "http://またはhttps://で始《はじ》まるアドレスを入力《にゅうりょく》してください。",
+  },
+  "scanner.serverNoHost": { en: "The address has no host name.", ja: "アドレスにホスト名《めい》がありません。" },
+  "scanner.serverCredentials": {
+    en: "Leave the user name and password out of the address. The Device Token goes in the field below.",
+    ja: "アドレスにユーザー名《めい》とパスワードを含《ふく》めないでください。デバイストークンは下《した》の欄《らん》に入力《にゅうりょく》します。",
+  },
+  "scanner.serverExtra": {
+    en: "Enter only the address, without a ? or # part.",
+    ja: "?や#の付《つ》いた部分《ぶぶん》を除《のぞ》き、アドレスだけを入力《にゅうりょく》してください。",
+  },
+  "scanner.tokenLabel": { en: "Device Token", ja: "デバイストークン" },
+  "scanner.tokenHint": {
+    en: "In the web app, open Settings, then Connected devices, add a Scanner and paste its token here. It is kept in Windows Credential Manager, not in a file.",
+    ja: "ウェブアプリの設定《せってい》の「接続済《せつぞくず》みデバイス」でスキャナーを追加《ついか》し、そのトークンをここに貼《は》り付《つ》けてください。トークンはファイルではなく、Windowsの資格情報《しかくじょうほう》マネージャーに保存《ほぞん》されます。",
+  },
+  "scanner.tokenSaved": {
+    en: "A token is saved. Paste a new one to replace it.",
+    ja: "トークンは保存《ほぞん》されています。置《お》き換《か》えるには、新《あたら》しいトークンを貼《は》り付《つ》けてください。",
+  },
+  "scanner.tokenNone": { en: "No token is saved yet.", ja: "トークンはまだ保存《ほぞん》されていません。" },
+  "scanner.tokenRemove": { en: "Remove the saved token", ja: "保存《ほぞん》したトークンを削除《さくじょ》する" },
+  "scanner.tokenWillRemove": {
+    en: "The saved token will be removed when you save.",
+    ja: "保存《ほぞん》すると、トークンが削除《さくじょ》されます。",
+  },
+  "scanner.tokenKeep": { en: "Keep the saved token", ja: "保存《ほぞん》したトークンを残《のこ》す" },
+  "scanner.testConnection": { en: "Test connection", ja: "接続《せつぞく》をテスト" },
+  "scanner.testing": { en: "Testing…", ja: "テスト中《ちゅう》…" },
+  "scanner.testOk": {
+    en: "Connected. The Device Token works.",
+    ja: "接続《せつぞく》できました。デバイストークンは使《つか》えます。",
+  },
+  "scanner.testNeedServer": {
+    en: "Enter the server address first.",
+    ja: "先《さき》にサーバーのアドレスを入力《にゅうりょく》してください。",
+  },
+  "scanner.testNeedToken": {
+    en: "Paste a Device Token first.",
+    ja: "先《さき》にデバイストークンを貼《は》り付《つ》けてください。",
+  },
+  "scanner.testUnauthorized": {
+    en: "The server did not accept this token. It may have been revoked, or it is not a Device Token.",
+    ja: "サーバーがこのトークンを受《う》け付《つ》けませんでした。取《と》り消《け》されたか、デバイストークンではない可能性《かのうせい》があります。",
+  },
+  "scanner.testForbidden": {
+    en: "This token cannot be used for Mining. Add a Scanner in Connected devices and use its token.",
+    ja: "このトークンは採集《さいしゅう》に使《つか》えません。接続済《せつぞくず》みデバイスでスキャナーを追加《ついか》し、そのトークンを使《つか》ってください。",
+  },
+  "scanner.testUnreachable": {
+    en: "Cannot reach the server. Check the address, and that the server is running.",
+    ja: "サーバーに接続《せつぞく》できません。アドレスと、サーバーが動《うご》いているかを確《たし》かめてください。",
+  },
+  "scanner.testNotServer": {
+    en: "That address answered, but it does not look like a Virtual Japan Tutor server (status {status}).",
+    ja: "そのアドレスから応答《おうとう》はありましたが、Virtual Japan Tutorのサーバーではないようです（状態《じょうたい》{status}）。",
+  },
+  "scanner.testFailed": {
+    en: "The server answered with an error (status {status}).",
+    ja: "サーバーがエラーを返《かえ》しました（状態《じょうたい》{status}）。",
+  },
+  "scanner.hotkeysHeading": { en: "Hotkeys", ja: "ホットキー" },
+  "scanner.hotkeySelectLabel": { en: "Draw a box", ja: "枠《わく》を描《か》く" },
+  "scanner.hotkeySelectHint": {
+    en: "Dims the screen so you can drag a box around the sentence. Esc cancels.",
+    ja: "画面《がめん》を暗《くら》くし、文《ぶん》の周《まわ》りをドラッグで囲《かこ》めるようにします。Escで取《と》り消《け》します。",
+  },
+  "scanner.hotkeyRepeatLabel": {
+    en: "Capture the last box again",
+    ja: "前回《ぜんかい》の枠《わく》をもう一度《いちど》読《よ》み取《と》る",
+  },
+  "scanner.hotkeyRepeatHint": {
+    en: "Captures the same part of the screen again, with no overlay.",
+    ja: "同《おな》じ場所《ばしょ》をもう一度《いちど》、画面《がめん》を暗《くら》くせずに読《よ》み取《と》ります。",
+  },
+  "scanner.hotkeyChange": { en: "Change", ja: "変更《へんこう》" },
+  "scanner.hotkeyRecording": { en: "Press the new keys…", ja: "新《あたら》しいキーを押《お》してください…" },
+  "scanner.hotkeyCancel": { en: "Cancel", ja: "やめる" },
+  "scanner.hotkeyEmpty": { en: "Choose a hotkey.", ja: "ホットキーを選《えら》んでください。" },
+  "scanner.hotkeyNeedsModifier": {
+    en: "Use Ctrl, Alt or Win together with one key, for example Ctrl+Alt+S.",
+    ja: "Ctrl・Alt・Winのどれかと、キーを1つ組《く》み合《あ》わせてください。例《れい》：Ctrl+Alt+S",
+  },
+  "scanner.hotkeyInvalid": {
+    en: "The Scanner cannot use that combination of keys.",
+    ja: "そのキーの組《く》み合《あ》わせはスキャナーでは使《つか》えません。",
+  },
+  "scanner.hotkeySame": {
+    en: "The two hotkeys must be different.",
+    ja: "2つのホットキーは別々《べつべつ》にしてください。",
+  },
+  "scanner.hotkeyRegisterFailed": {
+    en: "{hotkey} could not be registered. Another program may already use it. Choose different keys.",
+    ja: "{hotkey}を登録《とうろく》できませんでした。ほかのプログラムが使《つか》っている可能性《かのうせい》があります。別《べつ》のキーを選《えら》んでください。",
+  },
+  "scanner.hotkeyInactive": {
+    en: "{hotkey} is not active: Windows would not register it. Another program may already use it. Choose different keys and save.",
+    ja: "{hotkey}は無効《むこう》です。Windowsが登録《とうろく》できませんでした。ほかのプログラムが使《つか》っている可能性《かのうせい》があります。別《べつ》のキーを選《えら》んで保存《ほぞん》してください。",
+  },
+  "scanner.languageHint": {
+    en: "This is the Scanner's own choice. The web app and the Android app each keep theirs.",
+    ja: "スキャナーだけの設定《せってい》です。ウェブアプリとAndroidアプリには、それぞれ別《べつ》の設定《せってい》があります。",
+  },
+  "scanner.save": { en: "Save settings", ja: "設定《せってい》を保存《ほぞん》" },
+  "scanner.saving": { en: "Saving…", ja: "保存中《ほぞんちゅう》…" },
+  "scanner.saved": { en: "Settings saved.", ja: "設定《せってい》を保存《ほぞん》しました。" },
+  "scanner.saveFailed": {
+    en: "Could not save the settings: {message}",
+    ja: "設定《せってい》を保存《ほぞん》できませんでした：{message}",
+  },
+  "scanner.close": { en: "Close", ja: "閉《と》じる" },
+  "scanner.pickerTitle": { en: "Captured sentence", ja: "読《よ》み取《と》った文《ぶん》" },
+  "scanner.pickerEmpty": {
+    en: "Nothing has been captured yet. Press {hotkey} and drag a box around a sentence.",
+    ja: "まだ何《なに》も読《よ》み取《と》っていません。{hotkey}を押《お》して、文《ぶん》の周《まわ》りをドラッグで囲《かこ》んでください。",
+  },
+  "scanner.pickerNoLastBox": {
+    en: "There is no box to repeat yet. Press {hotkey} and draw one first.",
+    ja: "繰《く》り返《かえ》す枠《わく》がまだありません。先《さき》に{hotkey}を押《お》して枠《わく》を描《か》いてください。",
+  },
+  "scanner.pickerCaptureFailed": {
+    en: "The screen could not be captured.",
+    ja: "画面《がめん》を取《と》り込《こ》めませんでした。",
+  },
+  "scanner.pickerDetail": { en: "Details: {detail}", ja: "詳《くわ》しい情報《じょうほう》：{detail}" },
+  "scanner.pickerWindow": { en: "Window", ja: "ウィンドウ" },
+  "scanner.pickerProgram": { en: "Program", ja: "プログラム" },
+  "scanner.pickerNoWindow": {
+    en: "No window was found under the box.",
+    ja: "枠《わく》の下《した》にウィンドウが見《み》つかりませんでした。",
+  },
+  "scanner.pickerUntitled": { en: "(no title)", ja: "（タイトルなし）" },
+  "scanner.pickerSnapshotAlt": { en: "Snapshot of {window}", ja: "{window}のスクリーンショット" },
+  "scanner.pickerSnapshotLabel": { en: "Snapshot", ja: "スクリーンショット" },
+  "scanner.pickerSnapshotFallback": {
+    en: "The window could not be captured, so the Snapshot is only the box you drew. Games in exclusive full screen cannot be captured; try windowed or borderless mode.",
+    ja: "ウィンドウを取《と》り込《こ》めなかったため、スクリーンショットは描《か》いた枠《わく》の部分《ぶぶん》だけです。排他的《はいたてき》フルスクリーンのゲームは取《と》り込《こ》めません。ウィンドウモードかボーダーレスモードをお試《ため》しください。",
+  },
+  "scanner.pickerBoxAlt": { en: "The box you drew", ja: "描《か》いた枠《わく》の中《なか》" },
+  "scanner.pickerTextHint": {
+    en: "Correct any mistakes in the text.",
+    ja: "読《よ》み間違《まちが》いがあれば直《なお》してください。",
+  },
+  "scanner.pickerReading": { en: "Reading the text…", ja: "文字《もじ》を読《よ》み取《と》っています…" },
+  "scanner.pickerNoText": {
+    en: "No text was found in the box. Type the sentence yourself, or capture again.",
+    ja: "枠《わく》の中《なか》に文字《もじ》が見《み》つかりませんでした。文《ぶん》を自分《じぶん》で入力《にゅうりょく》するか、もう一度《いちど》読《よ》み取《と》ってください。",
+  },
+  "scanner.pickerNotAssigned": {
+    en: "No text-reading AI Provider is assigned, so type the sentence yourself. You can assign one in the web app under Settings, AI Providers.",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーが設定《せってい》されていないため、文《ぶん》を自分《じぶん》で入力《にゅうりょく》してください。ウェブアプリの設定《せってい》の「AIプロバイダー」で設定《せってい》できます。",
+  },
+  "scanner.pickerReadFailed": {
+    en: "The text could not be read: {message}. Type the sentence yourself, or try again.",
+    ja: "文字《もじ》を読《よ》み取《と》れませんでした：{message}。文《ぶん》を自分《じぶん》で入力《にゅうりょく》するか、もう一度《いちど》お試《ため》しください。",
+  },
+  "scanner.pickerRetry": { en: "Read the text again", ja: "もう一度《いちど》読《よ》み取《と》る" },
+  "scanner.pickerNeedsSetup": {
+    en: "Set the server address and the Device Token in the settings to read the text. You can still type the sentence yourself.",
+    ja: "文字《もじ》を読《よ》み取《と》るには、設定《せってい》でサーバーのアドレスとデバイストークンを入力《にゅうりょく》してください。文《ぶん》を自分《じぶん》で入力《にゅうりょく》することもできます。",
+  },
+  "scanner.pickerUnauthorized": {
+    en: "The server did not accept the Device Token. Check it in the settings. You can still type the sentence yourself.",
+    ja: "サーバーがデバイストークンを受《う》け付《つ》けませんでした。設定《せってい》で確《たし》かめてください。文《ぶん》を自分《じぶん》で入力《にゅうりょく》することもできます。",
+  },
+  "scanner.pickerOpenSettings": { en: "Open settings", ja: "設定《せってい》を開《ひら》く" },
+  "scanner.overlayHint": {
+    en: "Drag a box around the sentence. Esc cancels.",
+    ja: "文《ぶん》の周《まわ》りをドラッグで囲《かこ》んでください。Escで取《と》り消《け》します。",
+  },
+  "scanner.trayTooltip": { en: "Scanner", ja: "スキャナー" },
+  "scanner.traySettings": { en: "Settings…", ja: "設定《せってい》…" },
+  "scanner.trayLastCapture": { en: "Show the last capture", ja: "前回《ぜんかい》の読《よ》み取《と》りを表示《ひょうじ》" },
+  "scanner.trayPauseAudio": { en: "Pause the audio buffer", ja: "音声《おんせい》バッファを一時停止《いちじていし》" },
+  "scanner.trayResumeAudio": { en: "Resume the audio buffer", ja: "音声《おんせい》バッファを再開《さいかい》" },
+  "scanner.trayQuit": { en: "Quit", ja: "終了《しゅうりょう》" },
 } as const satisfies Record<string, { en: string; ja: string }>;
 
 /** Every table entry key — the type-checked union `keyof typeof strings`. */

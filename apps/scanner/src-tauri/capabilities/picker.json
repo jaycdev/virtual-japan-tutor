@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "picker",
+  "description": "The picker: reads the last capture, reads the text through the server, opens settings.",
+  "windows": ["picker"],
+  "permissions": [
+    "allow-get-settings",
+    "allow-get-capture-view",
+    "allow-get-capture-image",
+    "allow-api-request",
+    "allow-open-settings",
+    "allow-hide-window",
+    "allow-set-tray-labels",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

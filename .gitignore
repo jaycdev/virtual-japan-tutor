@@ -13,3 +13,7 @@ bin/
 .refdata-cache/
 refdata-cache/
 .DS_Store
+
+# The Scanner's Rust build output and generated Tauri schemas.
+apps/scanner/src-tauri/target/
+apps/scanner/src-tauri/gen/

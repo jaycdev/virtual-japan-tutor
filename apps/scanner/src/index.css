@@ -1,0 +1,59 @@
+/* The design tokens (palette, type scale, radii) live in packages/design and are generated into
+   web.css (ADR-0010). Do not add tokens here; the vjt/no-hardcoded-color lint rule keeps hex and
+   rgb values out of the app. The Scanner has no bundled web fonts: it is a Windows app, and
+   Windows ships Yu Gothic UI and Meiryo UI for Japanese. */
+@import "tailwindcss";
+@import "@vjt/design/web.css";
+
+@theme {
+  --font-sans: "Yu Gothic UI", "Meiryo UI", "Segoe UI", system-ui, sans-serif;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible:not([class*="ring"]) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* The overlay is a transparent window: nothing paints behind the dim and the box. */
+  html.overlay-view,
+  html.overlay-view body {
+    background: transparent;
+    overflow: hidden;
+    user-select: none;
+  }
+}
+
+/* Furigana in interface chrome (the same markup as apps/web: Ruby.tsx draws <ruby class="ui-ruby">). */
+ruby.ui-ruby {
+  ruby-align: center;
+  ruby-overhang: auto;
+  line-height: 1.9;
+  text-decoration: inherit;
+}
+ruby.ui-ruby rt {
+  font-size: max(0.5em, 9px);
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: inherit;
+  opacity: 0.75;
+  user-select: none;
+  -webkit-user-select: none;
+}
