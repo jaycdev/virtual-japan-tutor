@@ -66,6 +66,12 @@ describe("createHtmlAudioPlayer", () => {
     expect(FakeAudio.last.paused).toBe(true);
   });
 
+  it("plays a Voice Clip as an Ogg blob when asked for one", async () => {
+    const player = createHtmlAudioPlayer("audio/ogg");
+    await player.load(bytes("clip"));
+    expect(created).toEqual(["blob:clip-0:audio/ogg"]);
+  });
+
   it("revokes the old clip's URL when the next one replaces it, and on dispose", async () => {
     const player = createHtmlAudioPlayer();
     await player.load(bytes("one"));

@@ -2,7 +2,7 @@
 // drives it: hover and focus for the Lookup, click and Enter for the menu, the
 // arrow keys for sentences, and a real selection for the copy. The network is a
 // stateful fake of the API; the reader itself is the real component.
-import { createApiClient, type ApiClient, type Story } from "@vjt/api-client";
+import { createApiClient, type ApiClient, type MinedSentence, type Story } from "@vjt/api-client";
 import { InterfaceLanguageProvider, useStory, type InterfaceLanguage } from "@vjt/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -78,6 +78,19 @@ const KONO_GORO_ENTRY = {
   srsLevel: null,
   mastery: 0,
   kanji: [],
+};
+
+// A Mined Sentence whose Target Word is the Story's 学校 (issue #151).
+const MINED_SCHOOL: MinedSentence = {
+  id: "11111111-1111-4111-8111-111111111111",
+  text: "毎日学校に行く。",
+  source: "Persona 5",
+  targets: [{ entSeq: 990101, spelling: "学校" }],
+  translation: "I go to school every day.",
+  hasSnapshot: false,
+  hasVoiceClip: false,
+  createdAt: "2026-12-01T10:00:00Z",
+  updatedAt: "2026-12-01T10:00:00Z",
 };
 
 function makeStory(overrides: Partial<Story> = {}): Story {
@@ -158,6 +171,8 @@ function fakeApi(
     speech?: boolean;
     /** Replaces the answer for a clip, keyed `title` or the sentence index. */
     clip?: Record<string, () => Response>;
+    /** The Learner's Mined Sentences (issue #151); a Dictionary Entry lists those that target its word. */
+    mined?: MinedSentence[];
   } = {},
 ) {
   const story = opts.story ?? makeStory();
@@ -219,6 +234,12 @@ function fakeApi(
       const override = opts.clip?.[which];
       if (override) return override();
       return new Response(new TextEncoder().encode(which), { status: 200, headers: { "Content-Type": "audio/mpeg" } });
+    }
+    // The Dictionary Entry's Mined Sentences (issue #151): none unless a test gives some.
+    if (path === "/mining/sentences" && method === "GET") {
+      const entSeq = Number(url.searchParams.get("entSeq"));
+      const items = (opts.mined ?? []).filter((m) => m.targets.some((t) => t.entSeq === entSeq));
+      return json(200, { items, total: items.length, limit: 50, offset: 0 });
     }
     if (path === "/dictionary/entries/990101") return json(200, SCHOOL_ENTRY);
     if (path === "/dictionary/entries/990103") return json(404, { message: "no such entry" });
@@ -749,6 +770,37 @@ describe("Story reader: Lookup", () => {
     expect(within(dialog).getByText("Noun")).toBeTruthy();
     expect(within(dialog).getByText("colloquial reading")).toBeTruthy();
     expect(within(dialog).getByText("downstep after mora 3")).toBeTruthy();
+  });
+
+  it("the Dictionary Entry lists the word's Mined Sentences, with its Target Word highlighted (issue 151)", async () => {
+    const { container } = await renderReader({ mined: [MINED_SCHOOL] });
+    fireEvent.click(token(container, 0, 0));
+    fireEvent.click(await screen.findByRole("button", { name: "Dictionary" }));
+    const dialog = await screen.findByTestId("dictionary-window");
+    const section = await within(dialog).findByTestId("mined-sentences");
+    expect(within(section).getByRole("heading", { name: "Mined Sentences" })).toBeTruthy();
+    expect(section.querySelector("mark")?.textContent).toBe("学校");
+    expect(section.textContent).toContain("Source: Persona 5");
+  });
+
+  it("the Lookup never shows Mined Sentences, and does not ask for them (issue 151)", async () => {
+    const { container, requests } = await renderReader({ mined: [MINED_SCHOOL] });
+    fireEvent.mouseEnter(token(container, 0, 0));
+    await waitFor(() => expect(screen.getByTestId("reading-panel").textContent).toContain("school"));
+    expect(screen.queryByTestId("mined-sentences")).toBeNull();
+    expect(requestsTo(requests, "/mining/sentences")).toHaveLength(0);
+  });
+
+  it("a word with no Mined Sentences shows no section at all, not an empty state (issue 151)", async () => {
+    const { container, requests } = await renderReader({ mined: [] });
+    fireEvent.click(token(container, 0, 0));
+    fireEvent.click(await screen.findByRole("button", { name: "Dictionary" }));
+    const dialog = await screen.findByTestId("dictionary-window");
+    await waitFor(() => expect(requestsTo(requests, "/mining/sentences", "GET")).toHaveLength(1));
+    await waitFor(() => expect(dialog.querySelector('[aria-busy="true"]')).toBeNull());
+    expect(within(dialog).queryByTestId("mined-sentences")).toBeNull();
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    expect(dialog.textContent).not.toContain("Mined");
   });
 
   it("the Grammar Point opens its detail dialog without a request", async () => {

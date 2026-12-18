@@ -2,6 +2,12 @@ import type { ReadAloudPlayer } from "@vjt/core";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 
+/** What the Read Aloud clip files are called: MP3. */
+const READ_ALOUD_CLIP = { name: "read-aloud", extension: "mp3" };
+
+/** The clip files of a Mined Sentence's Voice Clip: Opus in Ogg. */
+export const VOICE_CLIP_FILE = { name: "voice-clip", extension: "ogg" };
+
 /**
  * The Android Read Aloud player (issue #143): one expo-audio player fed a clip
  * at a time. expo-audio plays from a uri, so each clip's bytes are written to a
@@ -15,8 +21,13 @@ import { File, Paths } from "expo-file-system";
  *   new source may reset it; pitch correction stays on (the library default).
  * - `onEnded` comes from the player's status updates (`didJustFinish`), once
  *   per clip. A clip that was replaced or paused never reports it.
+ * - Read Aloud clips are MP3. A Mined Sentence's Voice Clip is Opus in Ogg
+ *   (ADR 0019, issue #151): the same player takes a `.ogg` file. Android's
+ *   ExoPlayer (behind expo-audio) reads Ogg and decodes Opus with the
+ *   platform's decoder, a format Android has played since 5.0; the extension
+ *   only labels the file, ExoPlayer sniffs the container itself.
  */
-export function createExpoAudioPlayer(): ReadAloudPlayer {
+export function createExpoAudioPlayer(clip: { name: string; extension: string } = READ_ALOUD_CLIP): ReadAloudPlayer {
   let player: AudioPlayer | null = null;
   let subscription: { remove(): void } | null = null;
   let current: File | null = null;
@@ -37,7 +48,7 @@ export function createExpoAudioPlayer(): ReadAloudPlayer {
   return {
     async load(audio) {
       if (disposed) return;
-      const file = new File(Paths.cache, `read-aloud-${Date.now()}-${++clips}.mp3`);
+      const file = new File(Paths.cache, `${clip.name}-${Date.now()}-${++clips}.${clip.extension}`);
       file.create({ overwrite: true });
       await file.write(new Uint8Array(audio));
       if (disposed) {

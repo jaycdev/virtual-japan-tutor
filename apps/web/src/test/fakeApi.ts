@@ -6,6 +6,7 @@ import {
   createApiClient,
   type ApiClient,
   type FocusSet,
+  type MinedSentence,
   type MaruMoriStatus,
   type MaruMoriSyncRun,
   type Story,
@@ -45,6 +46,8 @@ export interface FakeApiOptions {
   /** Vocabulary headwords for /dictionary/entries/{entSeq} and patterns for /grammar/points/{id}. */
   vocabulary?: Record<string, { headword: string; reading?: string }>;
   grammar?: Record<string, { pattern: string }>;
+  /** The Learner's Mined Sentences for GET /mining/sentences (newest first); a word's page lists those that target it. */
+  mined?: MinedSentence[];
   marumori?: MaruMoriStatus;
   generation?: StoryGenerationProgress;
   suggestions?: { genres: string[]; themes: string[] };
@@ -171,6 +174,29 @@ export function fakeApi(options: FakeApiOptions = {}): FakeApi {
       if (req.method === "GET" && path === "/focus-set") {
         if (api.failFocus) return json({ message: "focus read failed" }, 500);
         return json(focus);
+      }
+
+      if (req.method === "GET" && path === "/mining/sentences") {
+        const entSeq = url.searchParams.get("entSeq");
+        const items = (options.mined ?? []).filter(
+          (m) => entSeq === null || m.targets.some((t) => String(t.entSeq) === entSeq),
+        );
+        const limit = Number(url.searchParams.get("limit") ?? "50");
+        const offset = Number(url.searchParams.get("offset") ?? "0");
+        return json({ items: items.slice(offset, offset + limit), total: items.length, limit, offset });
+      }
+
+      // The media routes: the bytes are `snapshot:<id>` / `voice-clip:<id>`, so a test can tell what it was given.
+      const mediaMatch = /^\/mining\/sentences\/([^/]+)\/(snapshot|voice-clip)$/.exec(path);
+      if (req.method === "GET" && mediaMatch) {
+        const [, id, kind] = mediaMatch;
+        const sentence = (options.mined ?? []).find((m) => m.id === id);
+        const has = kind === "snapshot" ? sentence?.hasSnapshot : sentence?.hasVoiceClip;
+        if (!has) return notFound();
+        return new Response(new TextEncoder().encode(`${kind}:${id}`), {
+          status: 200,
+          headers: { "Content-Type": kind === "snapshot" ? "image/webp" : "audio/ogg", "Cache-Control": "private" },
+        });
       }
 
       const entryMatch = entryGroup(/^\/dictionary\/entries\/([^/]+)$/, path);

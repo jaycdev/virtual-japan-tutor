@@ -1,4 +1,4 @@
-import type { ApiClient, StorySentence } from "@vjt/api-client";
+import type { ApiClient, MinedSentence, StorySentence } from "@vjt/api-client";
 import { createApiClient } from "@vjt/api-client";
 import { InterfaceLanguageProvider, useStory, type InterfaceLanguage } from "@vjt/core";
 import { PortalHost } from "@rn-primitives/portal";
@@ -94,6 +94,19 @@ const MISE_ENTRY = {
  * Stateful fake of the API — same fixtures as the web Stories tests, so both
  * hosts prove the same behaviour. `requests` records method, path and body.
  */
+// A Mined Sentence whose Target Word is the Story's 店 (issue 151).
+const MINED_MISE: MinedSentence = {
+  id: "22222222-2222-4222-8222-222222222222",
+  text: "あの店は安い。",
+  source: "Yakuza 0",
+  targets: [{ entSeq: 990103, spelling: "店" }],
+  translation: "That shop is cheap.",
+  hasSnapshot: false,
+  hasVoiceClip: false,
+  createdAt: "2026-12-01T10:00:00Z",
+  updatedAt: "2026-12-01T10:00:00Z",
+};
+
 function fakeApi(
   opts: {
     blurTranslation?: boolean;
@@ -112,6 +125,8 @@ function fakeApi(
     phrases?: { start: number; end: number; entSeq: number; ja: string; en: string }[];
     /** Tags the second token of the first sentence Known, so a Phrase over it is all Known (issue #97). */
     allKnownPhrase?: boolean;
+    /** The Learner's Mined Sentences (issue #151); a Dictionary Entry lists those that target its word. */
+    mined?: MinedSentence[];
   } = {},
 ) {
   const storyView = {
@@ -273,6 +288,11 @@ function fakeApi(
       }
       Object.assign(readingSettings, body as Partial<typeof readingSettings>);
       return json(200, readingSettings);
+    }
+    if (pathname === "/mining/sentences" && request.method === "GET") {
+      const entSeq = Number(new URL(request.url).searchParams.get("entSeq"));
+      const items = (opts.mined ?? []).filter((m) => m.targets.some((t) => t.entSeq === entSeq));
+      return json(200, { items, total: items.length, limit: 50, offset: 0 });
     }
     const entry = pathname.match(/^\/dictionary\/entries\/(\d+)$/)?.[1];
     if (entry === "990101") return json(200, SCHOOL_ENTRY);
@@ -879,6 +899,34 @@ describe("Story reader gestures (mobile)", () => {
     expect(within(win).getByText("N5")).toBeTruthy();
     expect(within(win).getByText(/heiban \(flat\)/)).toBeTruthy();
     expect(within(win).getByTestId("pitch-graph")).toBeTruthy();
+  });
+
+  it("the Dictionary Entry window lists the word's Mined Sentences with the Target Word highlighted (issue 151)", async () => {
+    const { client } = fakeApi({ mined: [MINED_MISE] });
+    await openStory(client);
+
+    await pressAndHold(1, 0); // みせ
+    releaseAt(1, 0, 300, 337); // over Dictionary
+
+    const win = await screen.findByTestId("dictionary-window");
+    const section = await within(win).findByTestId("mined-sentences");
+    expect(within(section).getByText("Mined Sentences")).toBeTruthy();
+    expect(within(section).getByTestId("mined-target").textContent).toBe("店");
+    expect(section.textContent).toContain("Source: Yakuza 0");
+  });
+
+  it("a word with no Mined Sentences shows no section in its Dictionary Entry, and the Lookup asks for none (issue 151)", async () => {
+    const { client, requests } = fakeApi({ mined: [] });
+    await openStory(client);
+
+    await pressAndHold(1, 0); // みせ
+    expect(requests.some((r) => r.path === "/mining/sentences")).toBe(false);
+    releaseAt(1, 0, 300, 337); // over Dictionary
+
+    const win = await screen.findByTestId("dictionary-window");
+    await waitFor(() => expect(requests.filter((r) => r.path === "/mining/sentences")).toHaveLength(1));
+    await waitFor(() => expect(within(win).queryByTestId("mined-sentences")).toBeNull());
+    expect(win.textContent).not.toContain("Mined");
   });
 
   it("answers a comprehension question once and locks the buttons", async () => {

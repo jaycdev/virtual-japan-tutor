@@ -87,7 +87,7 @@ vi.mock("expo-audio", () => ({
   },
 }));
 
-import { createExpoAudioPlayer } from "./audioPlayer.ts";
+import { createExpoAudioPlayer, VOICE_CLIP_FILE } from "./audioPlayer.ts";
 
 const clip = (n: number) => new Uint8Array([n, n, n]).buffer;
 
@@ -109,6 +109,14 @@ describe("createExpoAudioPlayer", () => {
     expect(fakes.players[0]?.playing).toBe(true);
     player.pause();
     expect(fakes.players[0]?.playing).toBe(false);
+  });
+
+  it("writes a Voice Clip to an .ogg file, so the platform player reads it as Opus in Ogg", async () => {
+    const player = createExpoAudioPlayer(VOICE_CLIP_FILE);
+    await player.load(clip(1));
+    const [uri] = [...fakes.files.keys()];
+    expect(uri).toMatch(/^file:\/\/\/cache\/voice-clip-.*\.ogg$/);
+    expect(fakes.players[0]?.source).toEqual({ uri });
   });
 
   it("replaces the source with the next clip and deletes the previous file", async () => {

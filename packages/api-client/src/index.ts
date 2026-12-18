@@ -67,6 +67,9 @@ export type ItemListMember = components["schemas"]["ItemListMember"];
 export type ItemListItemsResponse = components["schemas"]["ItemListItemsResponse"];
 export type WeakSignalRequest = components["schemas"]["WeakSignalRequest"];
 export type WeakSignalBatchRequest = components["schemas"]["WeakSignalBatchRequest"];
+export type MinedSentence = components["schemas"]["MinedSentence"];
+export type MinedSentencePage = components["schemas"]["MinedSentencePage"];
+export type MinedSentenceTarget = components["schemas"]["MinedSentenceTarget"];
 export type ApiMiddleware = Middleware;
 
 export interface ApiClientOptions {

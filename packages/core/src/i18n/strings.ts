@@ -1332,6 +1332,33 @@ export const strings = {
     en: "A session is about twenty exercises drawn from your Focus Set — recognition and grammar cloze — and every answer feeds your mastery record.",
     ja: "1回《かい》の練習《れんしゅう》は重点項目《じゅうてんこうもく》から作《つく》る約《やく》20問《もん》。意味《いみ》を問《と》う問題《もんだい》と文法《ぶんぽう》の穴埋《あなう》め問題《もんだい》です。答《こた》えはすべて習熟《しゅうじゅく》記録《きろく》に反映《はんえい》します。",
   },
+
+  // — Mined Sentences in the Dictionary Entry (issue #151) —
+  "mining.sectionTitle": { en: "Mined Sentences", ja: "採集《さいしゅう》した文《ぶん》" },
+  "mining.loadFailed": {
+    en: "Could not load the Mined Sentences — {message}",
+    ja: "採集《さいしゅう》した文《ぶん》を読《よ》み込《こ》めませんでした — {message}",
+  },
+  "mining.showMore": { en: "Show more ({count})", ja: "もっと見《み》る（{count}）" },
+  "mining.snapshotAlt": {
+    en: "Snapshot of the window this sentence was mined from",
+    ja: "この文《ぶん》を採集《さいしゅう》したウィンドウのスクリーンショット",
+  },
+  "mining.snapshotEnlargeAria": { en: "Enlarge the Snapshot", ja: "スクリーンショットを拡大《かくだい》する" },
+  "mining.snapshotCloseAria": { en: "Close the Snapshot", ja: "スクリーンショットを閉《と》じる" },
+  "mining.snapshotFailed": {
+    en: "The Snapshot could not be loaded",
+    ja: "スクリーンショットを読《よ》み込《こ》めませんでした",
+  },
+  "mining.voiceClipPlay": { en: "Play the Voice Clip", ja: "音声《おんせい》を再生《さいせい》する" },
+  "mining.voiceClipStop": { en: "Stop the Voice Clip", ja: "音声《おんせい》を止《と》める" },
+  "mining.voiceClipFailed": {
+    en: "The Voice Clip could not be played",
+    ja: "音声《おんせい》を再生《さいせい》できませんでした",
+  },
+  "mining.source": { en: "Source: {source}", ja: "出典《しゅってん》：{source}" },
+  "mining.translationAria": { en: "Translation", ja: "訳《やく》" },
+  "mining.noTranslation": { en: "No translation yet", ja: "訳《やく》はまだありません" },
 } as const satisfies Record<string, { en: string; ja: string }>;
 
 /** Every table entry key — the type-checked union `keyof typeof strings`. */

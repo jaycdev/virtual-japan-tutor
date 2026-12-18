@@ -1,4 +1,4 @@
-import type { DictionaryEntry, StoryGrammarSpan } from "@vjt/api-client";
+import type { ApiClient, DictionaryEntry, StoryGrammarSpan } from "@vjt/api-client";
 import { type RubyText, sensePartOfSpeechLabels, type StringKey, useT } from "@vjt/core";
 import * as DialogPrimitives from "@rn-primitives/dialog";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Icon } from "../components/ui/icon";
 import { TableText } from "../components/Text.tsx";
 import { useSheetBottomInset } from "../components/ui/sheet.ts";
+import { MinedSentences } from "../mining/MinedSentences.tsx";
 import { JlptBadge, SrsLevelText } from "./parts.tsx";
 import { PitchGraph } from "./PitchGraph.tsx";
 
@@ -86,10 +87,13 @@ function WindowCard({
   );
 }
 
+/** The Dictionary Entry window; below the senses it lists the word's Mined Sentences when it has any (issue #151). */
 export function DictionaryWindow({
+  client,
   entry,
   onClose,
 }: {
+  client: ApiClient;
   entry: DictionaryEntry;
   onClose: () => void;
 }) {
@@ -127,6 +131,7 @@ export function DictionaryWindow({
           ))}
         </View>
       ))}
+      <MinedSentences client={client} entSeq={entry.entSeq} />
     </WindowCard>
   );
 }

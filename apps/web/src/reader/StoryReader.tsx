@@ -663,7 +663,7 @@ export function StoryReader({ client, view, story }: { client: ApiClient; view: 
         onCloseAutoFocus={returnFocus}
       >
         {dialogEntry ? (
-          <DictionaryBody entry={dialogEntry} />
+          <DictionaryBody client={client} entry={dialogEntry} />
         ) : dialogFailed && dialogKey !== null ? (
           <div className="flex flex-col items-start gap-3">
             <p className="text-body text-destructive">

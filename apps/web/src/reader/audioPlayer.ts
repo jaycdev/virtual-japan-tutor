@@ -5,9 +5,11 @@ import type { ReadAloudPlayer } from "@vjt/core";
  * time. Each clip becomes a Blob behind an object URL, which is revoked as soon
  * as the next clip replaces it (and on dispose), so no clip outlives its turn.
  * The rate is kept on the element's default too, since loading a new source
- * resets `playbackRate` to the default.
+ * resets `playbackRate` to the default. Read Aloud clips are MP3; a Mined
+ * Sentence's Voice Clip is Opus in Ogg (ADR 0019), which Chromium and Firefox
+ * play natively, so the caller says which one it feeds.
  */
-export function createHtmlAudioPlayer(): ReadAloudPlayer {
+export function createHtmlAudioPlayer(mimeType = "audio/mpeg"): ReadAloudPlayer {
   const audio = new Audio();
   let url: string | null = null;
   let rate = 1;
@@ -26,7 +28,7 @@ export function createHtmlAudioPlayer(): ReadAloudPlayer {
   return {
     load(clip) {
       release();
-      url = URL.createObjectURL(new Blob([clip], { type: "audio/mpeg" }));
+      url = URL.createObjectURL(new Blob([clip], { type: mimeType }));
       audio.src = url;
       audio.defaultPlaybackRate = rate;
       audio.playbackRate = rate;

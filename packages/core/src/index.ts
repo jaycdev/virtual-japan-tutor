@@ -196,3 +196,18 @@ export type {
   ReadAloudStory,
   ReadAloudView,
 } from "./reader/useReadAloud.ts";
+// Mined Sentences in the Dictionary Entry (issue #151, ADR 0019): the listing
+// for one word, the highlight, and the Snapshot and Voice Clip read on demand.
+export { highlightTargets } from "./mining/highlight.ts";
+export type { HighlightPart } from "./mining/highlight.ts";
+export { MINED_SENTENCES_PREVIEW, MINED_SENTENCES_STEP, useMinedSentences } from "./mining/useMinedSentences.ts";
+export type { MinedSentencesRead, MinedSentencesState } from "./mining/useMinedSentences.ts";
+export { useMinedSnapshot, useMinedVoiceClips } from "./mining/useMinedMedia.ts";
+export type {
+  MinedSnapshotRead,
+  MinedSnapshotState,
+  SnapshotHost,
+  SnapshotUrl,
+  VoiceClips,
+  VoiceClipState,
+} from "./mining/useMinedMedia.ts";

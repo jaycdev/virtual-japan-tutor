@@ -1,4 +1,4 @@
-import type { DictionaryEntry, ItemList, StoryGrammarSpan } from "@vjt/api-client";
+import type { ApiClient, DictionaryEntry, ItemList, StoryGrammarSpan } from "@vjt/api-client";
 import { sensePartOfSpeechLabels, useT } from "@vjt/core";
 import { useState, type ReactNode } from "react";
 
@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { MinedSentences } from "../mining/MinedSentences.tsx";
 import { JlptBadge, SrsLevelText } from "./parts.tsx";
 import { PitchGraph, pitchCaption } from "./PitchGraph.tsx";
 
@@ -67,8 +68,11 @@ export function ReaderDialog({
   );
 }
 
-/** A Dictionary Entry: headword, reading, JLPT level, pitch and every sense. */
-export function DictionaryBody({ entry }: { entry: DictionaryEntry }) {
+/**
+ * A Dictionary Entry: headword, reading, JLPT level, pitch and every sense, and
+ * below them the word's Mined Sentences when it has any (issue #151).
+ */
+export function DictionaryBody({ client, entry }: { client: ApiClient; entry: DictionaryEntry }) {
   const { t, language } = useT();
   const reading = entry.reading !== entry.headword ? entry.reading : null;
   // Each sense's Part of Speech (issue #132), with a repeat of the sense above left out.
@@ -100,6 +104,7 @@ export function DictionaryBody({ entry }: { entry: DictionaryEntry }) {
           ))}
         </div>
       ))}
+      <MinedSentences client={client} entSeq={entry.entSeq} />
     </div>
   );
 }
