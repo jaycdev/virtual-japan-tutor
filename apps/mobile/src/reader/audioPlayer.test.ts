@@ -18,7 +18,9 @@ const fakes = vi.hoisted(() => {
     emit: (status: { didJustFinish: boolean }) => void;
     listenerRemoved: boolean;
   }> = [];
-  return { files, players };
+  // A test sets this to hold a write until it lets it go.
+  const hold: { beforeWrite: ((content: Uint8Array) => Promise<void>) | null } = { beforeWrite: null };
+  return { files, players, hold };
 });
 
 vi.mock("expo-file-system", () => {
@@ -34,6 +36,7 @@ vi.mock("expo-file-system", () => {
       fakes.files.set(this.uri, new Uint8Array());
     }
     async write(content: Uint8Array) {
+      await fakes.hold.beforeWrite?.(content);
       fakes.files.set(this.uri, content);
     }
     delete() {
@@ -94,6 +97,7 @@ const clip = (n: number) => new Uint8Array([n, n, n]).buffer;
 beforeEach(() => {
   fakes.files.clear();
   fakes.players.length = 0;
+  fakes.hold.beforeWrite = null;
 });
 
 describe("createExpoAudioPlayer", () => {
@@ -157,6 +161,27 @@ describe("createExpoAudioPlayer", () => {
     await player.load(clip(2)); // a new clip can end again
     fakes.players[0]?.emit({ didJustFinish: true });
     expect(ended).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets the latest load win when an earlier one is still writing, and removes only its own file", async () => {
+    const player = createExpoAudioPlayer();
+    let releaseFirst: () => void = () => undefined;
+    fakes.hold.beforeWrite = (content) =>
+      content[0] === 1 ? new Promise<void>((resolve) => (releaseFirst = resolve)) : Promise.resolve();
+    const first = player.load(clip(1));
+    await player.load(clip(2));
+    const second = [...fakes.files.keys()].find((uri) => [...fakes.files.get(uri)!][0] === 2)!;
+    await player.play();
+    expect(fakes.players[0]?.source).toEqual({ uri: second });
+    expect(fakes.players[0]?.playing).toBe(true);
+
+    releaseFirst();
+    await first;
+    // The slow, superseded clip neither stops the newer one nor takes its place or its file.
+    expect(fakes.players[0]?.source).toEqual({ uri: second });
+    expect(fakes.players[0]?.playing).toBe(true);
+    expect(fakes.files.has(second)).toBe(true);
+    expect(fakes.files.size).toBe(1);
   });
 
   it("releases the player and deletes the file on dispose", async () => {

@@ -105,6 +105,9 @@ export function MiningLibrary({
   }
 
   const page = library.library.status === "ready" ? library.library.page : null;
+  // The last sentence of a later page was just deleted: the page is empty while the
+  // hook reads the new last page, which is neither "nothing mined" nor a range.
+  const steppingBack = page !== null && page.items.length === 0 && page.total > 0 && page.offset > 0;
   const filtered = source !== undefined || entSeq !== undefined;
   // The word filter's label is the spelling the sentences on screen were mined with.
   const wordSpelling =
@@ -187,7 +190,7 @@ export function MiningLibrary({
         />
       ) : null}
 
-      {library.library.status === "loading" ? (
+      {library.library.status === "loading" || steppingBack ? (
         <div className="flex flex-col gap-3" aria-busy="true">
           {[0, 1, 2].map((i) => (
             <Card key={i} className="px-6">
@@ -217,7 +220,7 @@ export function MiningLibrary({
             </li>
           ))}
         </ul>
-      ) : page ? (
+      ) : page && !steppingBack ? (
         <Card className="gap-4 px-6" data-testid="mining-empty">
           {filtered ? (
             <EmptyState
@@ -243,7 +246,7 @@ export function MiningLibrary({
         </Card>
       ) : null}
 
-      {page && page.total > page.items.length ? (
+      {page && !steppingBack && page.total > page.items.length ? (
         <div className="flex items-center justify-between gap-3" data-testid="mining-pager">
           <Button
             variant="outline"
@@ -374,7 +377,9 @@ function MinedSentenceRow({
 
   return (
     <Card className="relative gap-2 px-6" data-testid={`mined-card-${sentence.id}`}>
-      {sentence.hasSnapshot ? <Snapshot client={client} id={sentence.id} host={snapshotHost} /> : null}
+      {sentence.hasSnapshot ? (
+        <Snapshot client={client} id={sentence.id} version={sentence.updatedAt} host={snapshotHost} />
+      ) : null}
       <div className="flex items-start gap-2">
         <HighlightedSentence sentence={sentence} />
         {sentence.hasVoiceClip ? <VoiceClipButton id={sentence.id} clips={clips} /> : null}

@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createApiClient, type MinedSentence } from "@vjt/api-client";
-import { createElement, type ReactNode } from "react";
+import { createElement, useLayoutEffect, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { InterfaceLanguageProvider } from "../i18n/context.ts";
 import { MINED_SENTENCES_PREVIEW, MINED_SENTENCES_STEP, useMinedSentences } from "./useMinedSentences.ts";
@@ -96,6 +96,22 @@ describe("useMinedSentences", () => {
     expect(state.sentences).toHaveLength(12);
     expect(state.remaining).toBe(0);
     expect(calls).toHaveLength(1);
+  });
+
+  it("reveals more even when pressed as soon as the first page has committed", async () => {
+    const { client } = fakeServer(12);
+    // Press from a layout effect: that is after the page's commit and before any passive effect has run.
+    const { result } = renderHook(() => {
+      const read = useMinedSentences(client, 1000);
+      useLayoutEffect(() => {
+        if (read.state.status === "ready" && read.state.sentences.length === MINED_SENTENCES_PREVIEW) read.showMore();
+      });
+      return read;
+    });
+    await waitFor(() => expect(result.current.state.status).toBe("ready"));
+    await waitFor(() =>
+      expect(ready(result.current.state).sentences).toHaveLength(MINED_SENTENCES_PREVIEW + MINED_SENTENCES_STEP),
+    );
   });
 
   it("asks for the next page when the loaded ones run out, and keeps each sentence once", async () => {

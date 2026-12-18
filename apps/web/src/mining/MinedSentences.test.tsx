@@ -5,6 +5,7 @@
 import { createApiClient, type MinedSentence } from "@vjt/api-client";
 import { InterfaceLanguageProvider, type InterfaceLanguage, type ReadAloudPlayer } from "@vjt/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeApi, type FakeApi } from "../test/fakeApi.ts";
@@ -96,9 +97,11 @@ function renderSection(
   api = fakeApi({ mined: sentences });
   const player = opts.player ?? fakePlayer();
   const view = render(
-    <InterfaceLanguageProvider language={opts.language ?? "en"} setLanguage={() => undefined}>
-      <MinedSentences client={api.client} entSeq={opts.ent ?? ENT_SEQ} createPlayer={() => player} snapshotHost={blobSnapshotHost} />
-    </InterfaceLanguageProvider>,
+    <MemoryRouter>
+      <InterfaceLanguageProvider language={opts.language ?? "en"} setLanguage={() => undefined}>
+        <MinedSentences client={api.client} entSeq={opts.ent ?? ENT_SEQ} createPlayer={() => player} snapshotHost={blobSnapshotHost} />
+      </InterfaceLanguageProvider>
+    </MemoryRouter>,
   );
   return { ...view, player };
 }
@@ -124,6 +127,12 @@ describe("Mined Sentences in the Dictionary Entry", () => {
       expect.stringContaining("毎日学校に行く1。"),
     ]);
     expect(api.calls[0]).toMatchObject({ method: "GET", path: "/mining/sentences", search: `entSeq=${ENT_SEQ}&limit=50` });
+  });
+
+  it("links to the Mining Library filtered to this word", async () => {
+    renderSection([mined(1)]);
+    const link = within(await section()).getByRole("link", { name: "See all in the Mining Library" });
+    expect(link.getAttribute("href")).toBe(`/mining?word=${ENT_SEQ}`);
   });
 
   it("highlights every occurrence of the Target Word's mined spelling", async () => {
@@ -254,9 +263,11 @@ describe("Mined Sentences in the Dictionary Entry", () => {
       );
       const client = createApiClient({ baseUrl: "http://api.test", fetch: failing });
       render(
-        <InterfaceLanguageProvider language="en" setLanguage={() => undefined}>
-          <MinedSentences client={client} entSeq={ENT_SEQ} createPlayer={fakePlayer} snapshotHost={blobSnapshotHost} />
-        </InterfaceLanguageProvider>,
+        <MemoryRouter>
+          <InterfaceLanguageProvider language="en" setLanguage={() => undefined}>
+            <MinedSentences client={client} entSeq={ENT_SEQ} createPlayer={fakePlayer} snapshotHost={blobSnapshotHost} />
+          </InterfaceLanguageProvider>
+        </MemoryRouter>,
       );
       const alert = await screen.findByText("The Snapshot could not be loaded");
       fail = false;
@@ -358,9 +369,11 @@ describe("Mined Sentences in the Dictionary Entry", () => {
             : original(req),
       });
       render(
-        <InterfaceLanguageProvider language="en" setLanguage={() => undefined}>
-          <MinedSentences client={client} entSeq={ENT_SEQ} createPlayer={fakePlayer} />
-        </InterfaceLanguageProvider>,
+        <MemoryRouter>
+          <InterfaceLanguageProvider language="en" setLanguage={() => undefined}>
+            <MinedSentences client={client} entSeq={ENT_SEQ} createPlayer={fakePlayer} />
+          </InterfaceLanguageProvider>
+        </MemoryRouter>,
       );
       const alert = await screen.findByRole("alert");
       expect(alert.textContent).toContain("Could not load the Mined Sentences — mining down");

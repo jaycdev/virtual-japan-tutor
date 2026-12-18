@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { createApiClient } from "@vjt/api-client";
 import { describe, expect, it } from "vitest";
 import type { ReadAloudPlayer } from "../reader/useReadAloud.ts";
-import { useMinedSnapshot, useMinedVoiceClips, type SnapshotHost } from "./useMinedMedia.ts";
+import { useMinedSnapshot, useMinedVoiceClips, useReadAloudExclusion, type ReadAloudAside, type SnapshotHost } from "./useMinedMedia.ts";
 
 const ID_A = "00000000-0000-4000-8000-00000000000a";
 const ID_B = "00000000-0000-4000-8000-00000000000b";
@@ -83,6 +83,20 @@ describe("useMinedSnapshot", () => {
     await waitFor(() => expect(result.current.state).toEqual({ status: "ready", url: `blob:snapshot:${ID_B}` }));
   });
 
+  it("reads the Snapshot again when the sentence's version changes (a merge that replaced the picture)", async () => {
+    const { client, requests } = fakeServer();
+    const { host, released } = fakeHost();
+    const { result, rerender } = renderHook(({ version }) => useMinedSnapshot(client, ID_A, host, version), {
+      initialProps: { version: "2026-12-01T10:00:00Z" },
+    });
+    await waitFor(() => expect(result.current.state.status).toBe("ready"));
+    rerender({ version: "2026-12-02T10:00:00Z" });
+    expect(released).toEqual([`blob:snapshot:${ID_A}`]);
+    expect(result.current.state.status).toBe("loading");
+    await waitFor(() => expect(result.current.state.status).toBe("ready"));
+    expect(requests).toHaveLength(2);
+  });
+
   it("releases a Snapshot that arrives after the component has gone, and aborts the request", async () => {
     let release: (value: Response) => void = () => {};
     const { client, requests } = fakeServer({ snapshot: () => new Promise<Response>((resolve) => (release = resolve)) });
@@ -94,6 +108,18 @@ describe("useMinedSnapshot", () => {
     release(new Response(bytesOf("late"), { headers: { "Content-Type": "image/webp" } }));
     await new Promise((r) => setTimeout(r, 10));
     expect(created).toEqual([]);
+  });
+
+  it("says the Snapshot could not be loaded, not that the server is unreachable, when the platform cannot make it", async () => {
+    const { client } = fakeServer();
+    const host: SnapshotHost = {
+      create() {
+        throw new Error("disk full");
+      },
+    };
+    const { result } = renderHook(() => useMinedSnapshot(client, ID_A, host));
+    await waitFor(() => expect(result.current.state.status).toBe("error"));
+    expect(result.current.state).toEqual({ status: "error", message: "The Snapshot could not be loaded" });
   });
 
   it("surfaces a failed read with the server's message, and recovers on reload", async () => {
@@ -185,6 +211,25 @@ describe("useMinedVoiceClips", () => {
     expect(result.current.state).toEqual({ status: "idle" });
   });
 
+  it("stops a clip that is loading or playing from outside, and leaves an idle one and an error alone", async () => {
+    const { client } = fakeServer({ voiceClip: (id) => (id === ID_B ? json(404, { code: "not_found", message: "no clip" }) : new Response(bytesOf("x"))) });
+    const player = fakePlayer();
+    const { result } = renderHook(() => useMinedVoiceClips(client, () => player));
+    act(() => result.current.stop());
+    expect(result.current.state).toEqual({ status: "idle" });
+
+    act(() => result.current.toggle(ID_A));
+    await waitFor(() => expect(result.current.state.status).toBe("playing"));
+    act(() => result.current.stop());
+    expect(result.current.state).toEqual({ status: "idle" });
+    expect(player.events.at(-1)).toBe("pause");
+
+    act(() => result.current.toggle(ID_B));
+    await waitFor(() => expect(result.current.state.status).toBe("error"));
+    act(() => result.current.stop());
+    expect(result.current.state).toEqual({ status: "error", id: ID_B, message: "no clip" });
+  });
+
   it("plays one clip at a time: another sentence's button replaces the one playing", async () => {
     const { client } = fakeServer();
     const player = fakePlayer();
@@ -245,5 +290,67 @@ describe("useMinedVoiceClips", () => {
     );
     unmount();
     expect(created).toBe(0);
+  });
+});
+
+describe("useReadAloudExclusion", () => {
+  function setup() {
+    const { client } = fakeServer();
+    const player = fakePlayer();
+    const pauses: number[] = [];
+    let busy = false;
+    const view = renderHook(
+      ({ readAloud }: { readAloud: ReadAloudAside | undefined }) => {
+        const clips = useMinedVoiceClips(client, () => player);
+        useReadAloudExclusion(clips, readAloud);
+        return clips;
+      },
+      // `pause` is a new function on every render, as the reader's is.
+      { initialProps: { readAloud: { busy, pause: () => pauses.push(1) } as ReadAloudAside | undefined } },
+    );
+    return {
+      ...view,
+      pauses,
+      player,
+      readAloud: (next: boolean) => {
+        busy = next;
+        view.rerender({ readAloud: { busy, pause: () => pauses.push(1) } });
+      },
+    };
+  }
+
+  it("pauses Read Aloud when a Voice Clip starts, once", async () => {
+    const { result, pauses, rerender } = setup();
+    expect(pauses).toEqual([]);
+    act(() => result.current.toggle(ID_A));
+    await waitFor(() => expect(result.current.state.status).toBe("playing"));
+    expect(pauses).toHaveLength(1);
+    rerender({ readAloud: { busy: false, pause: () => pauses.push(1) } });
+    expect(pauses).toHaveLength(1);
+  });
+
+  it("stops the Voice Clip when Read Aloud starts", async () => {
+    const { result, readAloud, player } = setup();
+    act(() => result.current.toggle(ID_A));
+    await waitFor(() => expect(result.current.state.status).toBe("playing"));
+    readAloud(true);
+    expect(result.current.state).toEqual({ status: "idle" });
+    expect(player.events.at(-1)).toBe("pause");
+  });
+
+  it("does not pause Read Aloud again when it resumes while a clip was stopped by it", async () => {
+    const { result, readAloud, pauses } = setup();
+    act(() => result.current.toggle(ID_A));
+    await waitFor(() => expect(result.current.state.status).toBe("playing"));
+    expect(pauses).toHaveLength(1);
+    readAloud(true);
+    expect(pauses).toHaveLength(1);
+  });
+
+  it("does nothing without a Read Aloud", async () => {
+    const { result, rerender } = setup();
+    rerender({ readAloud: undefined });
+    act(() => result.current.toggle(ID_A));
+    await waitFor(() => expect(result.current.state.status).toBe("playing"));
   });
 });

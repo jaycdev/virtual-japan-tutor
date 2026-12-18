@@ -9,14 +9,15 @@ import {
   type CreatedDeviceToken,
 } from "@vjt/core";
 import * as Clipboard from "expo-clipboard";
-import { useState } from "react";
-import { Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { AccessibilityInfo, Text, View } from "react-native";
 
 import { Card } from "./components/ui/Card.tsx";
 import { Field } from "./components/ui/Field.tsx";
 import { LinkButton } from "./components/ui/LinkButton.tsx";
 import { Row } from "./components/ui/Row.tsx";
 import { T } from "./components/Text.tsx";
+import { useSettingsScroll } from "./settingsScroll.tsx";
 import { ActionButton } from "./stories-parts.tsx";
 import { InlineError, Skeleton, SkeletonBar } from "./state/states.tsx";
 
@@ -87,7 +88,7 @@ export function ConnectedDevicesSettings({ client }: { client: ApiClient }) {
           <T k="devices.revoked" params={{ name: notice.name }} className="text-body text-success" />
         </View>
       ) : null}
-      {devices.created ? <NewToken created={devices.created} onDone={devices.dismissCreated} /> : null}
+      {devices.created ? <NewToken key={devices.created.deviceToken.id} created={devices.created} onDone={devices.dismissCreated} /> : null}
 
       <T k="devices.listHeading" className="text-small font-semibold uppercase text-muted-foreground" />
       {state.tokens.length === 0 ? (
@@ -154,17 +155,18 @@ export function ConnectedDevicesSettings({ client }: { client: ApiClient }) {
 
 /** What a device can do, then when it was made and last used. */
 function DeviceFacts({ token }: { token: DeviceToken }) {
+  const { language } = useT();
   return (
     <View className="gap-0.5">
       <T k="devices.canDo" className="text-small text-muted-foreground" />
       {deviceAbilityKeys(token.scopes).map((key) => (
         <T key={key} k={key} className="text-small text-muted-foreground" />
       ))}
-      <T k="devices.created" params={{ date: deviceDate(token.createdAt) }} className="text-small text-muted-foreground" />
+      <T k="devices.created" params={{ date: deviceDate(token.createdAt, language) }} className="text-small text-muted-foreground" />
       {token.lastUsedAt === null ? (
         <T k="devices.lastUsedNever" className="text-small text-muted-foreground" />
       ) : (
-        <T k="devices.lastUsed" params={{ date: deviceDate(token.lastUsedAt) }} className="text-small text-muted-foreground" />
+        <T k="devices.lastUsed" params={{ date: deviceDate(token.lastUsedAt, language) }} className="text-small text-muted-foreground" />
       )}
     </View>
   );
@@ -177,6 +179,20 @@ function DeviceFacts({ token }: { token: DeviceToken }) {
  */
 function NewToken({ created, onDone }: { created: CreatedDeviceToken; onDone: () => void }) {
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  const { tp } = useT();
+  const scroll = useSettingsScroll();
+  // The panel appears at the top while the Learner pressed a button at the bottom:
+  // bring them to it, and tell a screen reader (web moves focus to the heading).
+  useEffect(() => {
+    scroll?.scrollToTop();
+    try {
+      AccessibilityInfo.announceForAccessibility(tp("devices.tokenHeading", { name: created.deviceToken.name }));
+    } catch {
+      // An announcement is an enhancement; a host without it must not break the panel.
+    }
+    // Once per token: the panel is keyed by it, so this runs when the panel appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const copyToken = async () => {
     try {

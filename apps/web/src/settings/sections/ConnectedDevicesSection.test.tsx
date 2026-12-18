@@ -46,7 +46,7 @@ describe("Settings › Connected devices", () => {
     expect(scanner.parentElement?.children).toHaveLength(2);
     expect(within(scanner).getByText("Desk Scanner")).toBeTruthy();
     expect(scanner.textContent).toContain("Can: read text and save Mined Sentences, see Mined Sentences");
-    expect(scanner.textContent).toMatch(/Created: 2026-10-0[12] · Last used: 2026-10-(19|20|21)/);
+    expect(scanner.textContent).toMatch(/Created: October [12], \d{2}:\d{2} · Last used: October (19|20|21), \d{2}:\d{2}/);
     expect(scanner.textContent).not.toContain("mining:");
 
     expect(within(companion).getByText("MaruMori Companion")).toBeTruthy();
@@ -119,6 +119,25 @@ describe("Settings › Connected devices", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy token" }));
     expect(await screen.findByText("Copied.")).toBeTruthy();
     expect(writeText).toHaveBeenCalledWith("secret-dev-1");
+  });
+
+  it("starts a second token's panel afresh: not copied yet, and the Learner is brought to it", async () => {
+    stubClipboard(async () => undefined);
+    renderDevices();
+    await screen.findByRole("button", { name: "Add Scanner" });
+    fireEvent.click(screen.getByRole("button", { name: "Add Scanner" }));
+    await screen.findByLabelText("Token");
+    fireEvent.click(screen.getByRole("button", { name: "Copy token" }));
+    await screen.findByText("Copied.");
+
+    // Move focus off the first panel, as a click on the form would.
+    fireEvent.change(screen.getByLabelText("Device name"), { target: { value: "Bedroom" } });
+    (screen.getByLabelText("Device name") as HTMLInputElement).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Add Scanner" }));
+
+    await waitFor(() => expect((screen.getByLabelText("Token") as HTMLInputElement).value).toBe("secret-dev-2"));
+    expect(screen.queryByText("Copied.")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Token for Bedroom" }));
   });
 
   it("tells the Learner to copy by hand when the browser refuses the clipboard", async () => {

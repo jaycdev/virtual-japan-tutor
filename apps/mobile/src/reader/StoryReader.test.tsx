@@ -37,6 +37,13 @@ vi.mock("expo-secure-store", () => ({
   },
 }));
 
+// The Voice Clip player of a Dictionary Entry's Mined Sentences (issue 151): a test hands it a fake one.
+const voiceClipHook = vi.hoisted(() => ({ make: null as null | (() => import("@vjt/core").ReadAloudPlayer) }));
+vi.mock("../mining/media.ts", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("../mining/media.ts")>();
+  return { ...mod, createVoiceClipPlayer: () => (voiceClipHook.make ?? mod.createVoiceClipPlayer)() };
+});
+
 afterEach(cleanup);
 
 /**
@@ -293,6 +300,9 @@ function fakeApi(
       const entSeq = Number(new URL(request.url).searchParams.get("entSeq"));
       const items = (opts.mined ?? []).filter((m) => m.targets.some((t) => t.entSeq === entSeq));
       return json(200, { items, total: items.length, limit: 50, offset: 0 });
+    }
+    if (/^\/mining\/sentences\/[^/]+\/voice-clip$/.test(pathname) && request.method === "GET") {
+      return new Response(new TextEncoder().encode("voice-clip"), { status: 200, headers: { "Content-Type": "audio/ogg" } });
     }
     const entry = pathname.match(/^\/dictionary\/entries\/(\d+)$/)?.[1];
     if (entry === "990101") return json(200, SCHOOL_ENTRY);
@@ -1528,6 +1538,56 @@ describe("Story reader: Read Aloud (mobile)", () => {
     expect(requests.filter((r) => r.path === "/stories/st-1/sentences/1/audio")).toHaveLength(1);
     expect(requests.filter((r) => r.path === "/reading-settings" && r.method === "PUT")).toHaveLength(0);
     expect(screen.getByTestId("translation-hidden-note")).toBeTruthy();
+  });
+
+  describe("with a Voice Clip in the Dictionary Entry (issue 151)", () => {
+    const WITH_CLIP: MinedSentence = { ...MINED_MISE, hasVoiceClip: true };
+    let voicePlayers: FakePlayer[];
+
+    beforeEach(() => {
+      voicePlayers = [];
+      voiceClipHook.make = () => {
+        const made = new FakePlayer();
+        FakePlayer.all.pop(); // Read Aloud's player is the one `player()` means
+        voicePlayers.push(made);
+        return made;
+      };
+    });
+    afterEach(() => {
+      voiceClipHook.make = null;
+    });
+
+    async function openDictionary() {
+      await pressAndHold(1, 0); // みせ
+      releaseAt(1, 0, 300, 337); // over Dictionary
+      const win = await screen.findByTestId("dictionary-window");
+      return within(await within(win).findByTestId("mined-sentences"));
+    }
+
+    it("pauses Read Aloud when a Voice Clip is played", async () => {
+      await open({ speech: true, mined: [WITH_CLIP] });
+      fireEvent.click(within(await bar()).getByRole("button", { name: "Play" }));
+      await waitFor(() => expect(player().playing).toBe(true));
+
+      const mined = await openDictionary();
+      fireEvent.click(mined.getByRole("button", { name: "Play the Voice Clip" }));
+      await waitFor(() => expect(voicePlayers[0]?.playing).toBe(true));
+      expect(player().playing).toBe(false);
+    });
+
+    it("stops the Voice Clip when Read Aloud starts", async () => {
+      await open({ speech: true, mined: [WITH_CLIP] });
+      await bar();
+      const mined = await openDictionary();
+      fireEvent.click(mined.getByRole("button", { name: "Play the Voice Clip" }));
+      await waitFor(() => expect(voicePlayers[0]?.playing).toBe(true));
+
+      // The window hides the bar from assistive tech, so find its Play button by its label.
+      fireEvent.click(screen.getByTestId("read-aloud-bar").querySelector('[aria-label="Play"]') as HTMLElement);
+      await waitFor(() => expect(player().playing).toBe(true));
+      expect(voicePlayers[0]?.playing).toBe(false);
+      expect(mined.getByRole("button", { name: "Play the Voice Clip" })).toBeTruthy();
+    });
   });
 
   it("has a Repeat button between previous and play, disabled until something plays", async () => {

@@ -4,7 +4,9 @@ import {
   useMinedSentences,
   useMinedSnapshot,
   useMinedVoiceClips,
+  useReadAloudExclusion,
   useT,
+  type ReadAloudAside,
   type ReadAloudPlayer,
   type SnapshotHost,
   type VoiceClips,
@@ -38,9 +40,12 @@ export function MinedSentences({
   entSeq,
   createPlayer = createVoiceClipPlayer,
   snapshotHost = fileSnapshotHost,
+  readAloud,
 }: {
   client: ApiClient;
   entSeq: number;
+  /** The reader's Read Aloud, when this is shown in the reader: a Voice Clip and Read Aloud never play together. */
+  readAloud?: ReadAloudAside;
   /** Overrides the Voice Clip player (tests; the app plays through expo-audio). */
   createPlayer?: () => ReadAloudPlayer;
   snapshotHost?: SnapshotHost;
@@ -48,6 +53,7 @@ export function MinedSentences({
   const { tp } = useT();
   const { state, showMore, reload } = useMinedSentences(client, entSeq);
   const clips = useMinedVoiceClips(client, createPlayer);
+  useReadAloudExclusion(clips, readAloud);
 
   if (state.status === "loading") return <Skeleton lines={1} />;
   if (state.status === "error") {
@@ -112,7 +118,7 @@ function MinedSentenceCard({
   const clipError = clips.state.status === "error" && clips.state.id === sentence.id ? clips.state.message : null;
   return (
     <View testID={`mined-sentence-${sentence.id}`} className="gap-2 rounded-lg border border-border p-3">
-      {sentence.hasSnapshot ? <Snapshot client={client} id={sentence.id} host={snapshotHost} /> : null}
+      {sentence.hasSnapshot ? <Snapshot client={client} id={sentence.id} version={sentence.updatedAt} host={snapshotHost} /> : null}
       <View style={styles.sentenceRow}>
         <Text testID="mined-text" className={`text-title-sm text-foreground ${jp.regular}`} style={styles.sentence}>
           {parts.map((part, i) =>
@@ -197,9 +203,19 @@ function Translation({ id, translation }: { id: string; translation: string | nu
   );
 }
 
-function Snapshot({ client, id, host }: { client: ApiClient; id: string; host: SnapshotHost }) {
+function Snapshot({
+  client,
+  id,
+  version,
+  host,
+}: {
+  client: ApiClient;
+  id: string;
+  version: string;
+  host: SnapshotHost;
+}) {
   const { tp } = useT();
-  const { state, reload } = useMinedSnapshot(client, id, host);
+  const { state, reload } = useMinedSnapshot(client, id, host, version);
   const [open, setOpen] = useState(false);
 
   if (state.status === "loading") return <SkeletonBar width={THUMB.width} height={THUMB.height} />;

@@ -4,13 +4,16 @@ import {
   useMinedSentences,
   useMinedSnapshot,
   useMinedVoiceClips,
+  useReadAloudExclusion,
   useT,
+  type ReadAloudAside,
   type ReadAloudPlayer,
   type SnapshotHost,
   type VoiceClips,
 } from "@vjt/core";
 import { Loader2, Square, Volume2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { Link } from "react-router";
 
 import { T } from "@/components/Text.tsx";
 import { ErrorState, SkeletonLines } from "@/components/states";
@@ -28,7 +31,8 @@ import { blobSnapshotHost, createVoiceClipPlayer } from "./media.ts";
  * for the Voice Clip, the Source, and its translation, blurred until revealed.
  *
  * A word with none shows nothing at all, not an empty state. A few are shown
- * with "show more" for the rest. Media are fetched only for what is shown or
+ * with "show more" for the rest and a link to the Mining Library filtered to
+ * the word. Media are fetched only for what is shown or
  * played (`useMinedSnapshot`, `useMinedVoiceClips`). The Lookup does not show
  * this section.
  */
@@ -37,15 +41,19 @@ export function MinedSentences({
   entSeq,
   createPlayer = createVoiceClipPlayer,
   snapshotHost = blobSnapshotHost,
+  readAloud,
 }: {
   client: ApiClient;
   entSeq: number;
+  /** The reader's Read Aloud, when this is shown in the reader: a Voice Clip and Read Aloud never play together. */
+  readAloud?: ReadAloudAside;
   /** Overrides the Voice Clip player (tests; the app plays through an audio element). */
   createPlayer?: () => ReadAloudPlayer;
   snapshotHost?: SnapshotHost;
 }) {
   const { state, showMore, reload } = useMinedSentences(client, entSeq);
   const clips = useMinedVoiceClips(client, createPlayer);
+  useReadAloudExclusion(clips, readAloud);
 
   if (state.status === "loading") return <SkeletonLines lines={1} />;
   if (state.status === "error") {
@@ -75,11 +83,19 @@ export function MinedSentences({
           <T k="mining.loadFailed" params={{ message: state.moreError }} />
         </p>
       ) : null}
-      {state.remaining > 0 ? (
-        <Button variant="outline" className="self-start" disabled={state.loadingMore} onClick={showMore}>
-          <T k="mining.showMore" params={{ count: state.remaining }} />
-        </Button>
-      ) : null}
+      <div className="flex flex-wrap items-center gap-3">
+        {state.remaining > 0 ? (
+          <Button variant="outline" disabled={state.loadingMore} onClick={showMore}>
+            <T k="mining.showMore" params={{ count: state.remaining }} />
+          </Button>
+        ) : null}
+        <Link
+          to={`/mining?word=${entSeq}`}
+          className="text-small text-primary underline-offset-4 hover:underline focus-visible:underline"
+        >
+          <T k="mining.seeAll" />
+        </Link>
+      </div>
     </section>
   );
 }
@@ -97,7 +113,7 @@ function MinedSentenceCard({
 }) {
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
-      {sentence.hasSnapshot ? <Snapshot client={client} id={sentence.id} host={snapshotHost} /> : null}
+      {sentence.hasSnapshot ? <Snapshot client={client} id={sentence.id} version={sentence.updatedAt} host={snapshotHost} /> : null}
       <div className="flex items-start gap-2">
         <HighlightedSentence sentence={sentence} />
         {sentence.hasVoiceClip ? <VoiceClipButton id={sentence.id} clips={clips} /> : null}
@@ -212,9 +228,19 @@ export function Translation({
   );
 }
 
-export function Snapshot({ client, id, host }: { client: ApiClient; id: string; host: SnapshotHost }) {
+export function Snapshot({
+  client,
+  id,
+  version,
+  host,
+}: {
+  client: ApiClient;
+  id: string;
+  version: string;
+  host: SnapshotHost;
+}) {
   const { tp } = useT();
-  const { state, reload } = useMinedSnapshot(client, id, host);
+  const { state, reload } = useMinedSnapshot(client, id, host, version);
   const [open, setOpen] = useState(false);
 
   if (state.status === "loading") return <Skeleton aria-busy="true" className="h-20 w-36" />;

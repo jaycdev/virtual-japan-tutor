@@ -1,5 +1,5 @@
 import type { ApiClient, MinedSentence } from "@vjt/api-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useInterfaceLanguage } from "../i18n/context.ts";
 import { apiFailure, renderFailure, UNREACHABLE_FAILURE, type Failure } from "../i18n/failure.ts";
 
@@ -94,9 +94,11 @@ export function useMinedSentences(client: ApiClient, filter: number | MinedSente
   const key = `${entSeq ?? ""}:${source === undefined ? "-" : `s${source}`}:${attempt}`;
   const [held, setHeld] = useState<Held | null>(null);
 
-  // The latest of what the callbacks below read, so they stay stable.
+  // The latest of what the callbacks below read, so they stay stable. Written in a
+  // layout effect, so a press right after a commit sees that commit's page and not
+  // the one before (a passive effect may not have run by then).
   const latest = useRef({ held, key, client, entSeq, source });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { held, key, client, entSeq, source };
   });
 

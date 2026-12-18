@@ -1473,6 +1473,10 @@ export const strings = {
     ja: "採集《さいしゅう》した文《ぶん》を読《よ》み込《こ》めませんでした — {message}",
   },
   "mining.showMore": { en: "Show more ({count})", ja: "もっと見《み》る（{count}）" },
+  "mining.seeAll": {
+    en: "See all in the Mining Library",
+    ja: "採集《さいしゅう》ライブラリですべて見《み》る",
+  },
   "mining.snapshotAlt": {
     en: "Snapshot of the window this sentence was mined from",
     ja: "この文《ぶん》を採集《さいしゅう》したウィンドウのスクリーンショット",

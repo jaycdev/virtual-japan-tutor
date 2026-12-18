@@ -4,7 +4,10 @@
 // this is only how they read to the Learner.
 
 import type { DeviceTokenScope } from "@vjt/api-client";
+import type { InterfaceLanguage } from "../i18n/language.ts";
 import type { StringKey } from "../i18n/strings.ts";
+import { formatInstantRuby } from "../learnerTime.ts";
+import type { RubyText } from "../i18n/ruby.ts";
 
 /** What "Add Scanner" asks for: it reads text and saves Mined Sentences, and reads them back. */
 export const SCANNER_SCOPES: readonly DeviceTokenScope[] = ["mining:write", "mining:read"];
@@ -38,12 +41,11 @@ export function isValidDeviceName(name: string): boolean {
   return length >= 1 && length <= DEVICE_NAME_MAX_LENGTH;
 }
 
-const DATE = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" });
-
 /**
- * A device's date as 2026-11-01: digits only, so it reads the same in every
- * Interface Language and needs no furigana.
+ * When a device was made or last used, in the Interface Language like the other
+ * settings screens' instants: "November 1, 08:00", "11月1日 08:00", and with
+ * furigana for 月 and the day. In the device's timezone, as the MaruMori section does.
  */
-export function deviceDate(iso: string): string {
-  return DATE.format(new Date(iso));
+export function deviceDate(iso: string, language: InterfaceLanguage): RubyText {
+  return formatInstantRuby(iso, undefined, language);
 }

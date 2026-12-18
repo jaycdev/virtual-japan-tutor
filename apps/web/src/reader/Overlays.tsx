@@ -1,5 +1,5 @@
 import type { ApiClient, DictionaryEntry, ItemList, StoryGrammarSpan } from "@vjt/api-client";
-import { sensePartOfSpeechLabels, useT } from "@vjt/core";
+import { sensePartOfSpeechLabels, useT, type ReadAloudAside } from "@vjt/core";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -72,7 +72,15 @@ export function ReaderDialog({
  * A Dictionary Entry: headword, reading, JLPT level, pitch and every sense, and
  * below them the word's Mined Sentences when it has any (issue #151).
  */
-export function DictionaryBody({ client, entry }: { client: ApiClient; entry: DictionaryEntry }) {
+export function DictionaryBody({
+  client,
+  entry,
+  readAloud,
+}: {
+  client: ApiClient;
+  entry: DictionaryEntry;
+  readAloud?: ReadAloudAside;
+}) {
   const { t, language } = useT();
   const reading = entry.reading !== entry.headword ? entry.reading : null;
   // Each sense's Part of Speech (issue #132), with a repeat of the sense above left out.
@@ -104,7 +112,7 @@ export function DictionaryBody({ client, entry }: { client: ApiClient; entry: Di
           ))}
         </div>
       ))}
-      <MinedSentences client={client} entSeq={entry.entSeq} />
+      <MinedSentences client={client} entSeq={entry.entSeq} readAloud={readAloud} />
     </div>
   );
 }

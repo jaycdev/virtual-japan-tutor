@@ -30,7 +30,14 @@ describe("isValidDeviceName", () => {
 });
 
 describe("deviceDate", () => {
-  it("writes digits only, year first", () => {
-    expect(deviceDate("2026-11-01T12:00:00Z")).toMatch(/^2026-11-0[12]$/);
+  const flat = (text: ReturnType<typeof deviceDate>) => text.map((segment) => segment.text).join("");
+
+  it("writes the instant in the Interface Language, as the other settings screens do", () => {
+    expect(flat(deviceDate("2026-11-01T12:00:00Z", "en"))).toMatch(/^November [12], \d{2}:\d{2}$/);
+    expect(flat(deviceDate("2026-11-01T12:00:00Z", "ja"))).toMatch(/^11月[12]日 \d{2}:\d{2}$/);
+  });
+
+  it("puts readings over the kanji with furigana", () => {
+    expect(deviceDate("2026-11-01T12:00:00Z", "ja-furigana").some((segment) => segment.ruby !== undefined)).toBe(true);
   });
 });

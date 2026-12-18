@@ -6,7 +6,7 @@ import type {
   MinedSentenceTarget,
   MinedSource,
 } from "@vjt/api-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useInterfaceLanguage } from "../i18n/context.ts";
 import { apiFailure, renderFailure, UNREACHABLE_FAILURE, type Failure } from "../i18n/failure.ts";
 import type { InterfaceLanguage } from "../i18n/language.ts";
@@ -123,9 +123,10 @@ export function useMiningLibrary(
   const [sourcesAttempt, setSourcesAttempt] = useState(0);
   const [heldSources, setHeldSources] = useState<HeldSources | null>(null);
 
-  // The latest of what the callbacks below read, so they stay stable.
+  // The latest of what the callbacks below read, so they stay stable. Written in a
+  // layout effect, so a call right after a commit sees that commit and not the one before.
   const latest = useRef({ client, language, key, filterKey, pageSize, translationDelays });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { client, language, key, filterKey, pageSize, translationDelays };
   });
 
@@ -196,6 +197,7 @@ export function useMiningLibrary(
   // Translation watch: read a sentence again until the background job has made
   // its translation, a couple of times at most.
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const disposed = useRef(false);
   const watchTranslation = useCallback(
     (id: string) => {
       const step = (index: number) => {
@@ -206,10 +208,13 @@ export function useMiningLibrary(
           latest.current.client
             .GET("/mining/sentences/{id}", { params: { path: { id } } })
             .then(({ data }) => {
+              if (disposed.current) return;
               if (data && data.translation !== null) replaceSentence(data);
               else step(index + 1);
             })
-            .catch(() => step(index + 1));
+            .catch(() => {
+              if (!disposed.current) step(index + 1);
+            });
         }, delay);
         timers.current.add(timer);
       };
@@ -219,7 +224,9 @@ export function useMiningLibrary(
   );
   useEffect(() => {
     const pending = timers.current;
+    disposed.current = false;
     return () => {
+      disposed.current = true;
       for (const timer of pending) clearTimeout(timer);
       pending.clear();
     };

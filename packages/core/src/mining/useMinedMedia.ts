@@ -1,5 +1,5 @@
 import type { ApiClient } from "@vjt/api-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useInterfaceLanguage } from "../i18n/context.ts";
 import { apiFailure, renderFailure, UNREACHABLE_FAILURE, type Failure } from "../i18n/failure.ts";
 import type { ReadAloudPlayer } from "../reader/useReadAloud.ts";
@@ -43,12 +43,13 @@ type HeldSnapshot = { key: string; url: string } | { key: string; failure: Failu
  * (the Dictionary Entry mounts it only for the sentences it shows) and given
  * back to the platform when it unmounts, when `id` changes or a `reload` starts
  * over, so a Snapshot never outlives its turn on screen. `host` must be a
- * stable reference.
+ * stable reference. `version` is the sentence's `updatedAt`: when it changes
+ * (a merge that replaced the picture) the Snapshot is read again.
  */
-export function useMinedSnapshot(client: ApiClient, id: string, host: SnapshotHost): MinedSnapshotRead {
+export function useMinedSnapshot(client: ApiClient, id: string, host: SnapshotHost, version = ""): MinedSnapshotRead {
   const { language } = useInterfaceLanguage();
   const [attempt, setAttempt] = useState(0);
-  const key = `${id}:${attempt}`;
+  const key = `${id}@${version}:${attempt}`;
   const [held, setHeld] = useState<HeldSnapshot | null>(null);
 
   useEffect(() => {
@@ -70,7 +71,14 @@ export function useMinedSnapshot(client: ApiClient, id: string, host: SnapshotHo
           fail(apiFailure(res.error as { code?: string; message?: string } | undefined, res.response.status));
           return;
         }
-        const made = await host.create(res.data as ArrayBuffer);
+        let made: SnapshotUrl;
+        try {
+          made = await host.create(res.data as ArrayBuffer);
+        } catch {
+          // The server answered; it is this device that could not make the picture.
+          fail({ source: "table", key: "mining.snapshotFailed" });
+          return;
+        }
         if (cancelled) {
           made.release();
           return;
@@ -119,6 +127,8 @@ export interface VoiceClips {
    * and kept in memory until the hook unmounts.
    */
   toggle(id: string): void;
+  /** Stop the clip that is loading or playing, if any (Read Aloud starting): an idle or failed state is left as it is. */
+  stop(): void;
 }
 
 const PLAY_FAILED: Failure = { source: "table", key: "mining.voiceClipFailed" };
@@ -239,6 +249,11 @@ export function useMinedVoiceClips(client: ApiClient, createPlayer: () => ReadAl
     [start, stop],
   );
 
+  const stopPlaying = useCallback(() => {
+    const current = statusRef.current;
+    if (current.status === "loading" || current.status === "playing") stop();
+  }, [stop]);
+
   // Leaving the Dictionary Entry: nothing keeps playing, and the clips go.
   useEffect(() => {
     const clipStore = clips.current;
@@ -257,5 +272,36 @@ export function useMinedVoiceClips(client: ApiClient, createPlayer: () => ReadAl
     return { status: "error", id: held.id, message: renderFailure(language, held.failure) };
   }, [held, language]);
 
-  return { state, toggle };
+  return { state, toggle, stop: stopPlaying };
+}
+
+/**
+ * What a Voice Clip needs to know of the reader's Read Aloud: whether it is
+ * loading or playing, and a way to pause it (`ReadAloudView` has both).
+ */
+export interface ReadAloudAside {
+  busy: boolean;
+  pause(): void;
+}
+
+/**
+ * Keeps a Voice Clip and Read Aloud from being heard together: a clip that
+ * starts loading pauses Read Aloud, and Read Aloud starting stops the clip.
+ * Without a Read Aloud (a Dictionary Entry outside the reader) it does nothing.
+ */
+export function useReadAloudExclusion(clips: Pick<VoiceClips, "state" | "stop">, readAloud: ReadAloudAside | undefined) {
+  const clipLive = clips.state.status === "loading" || clips.state.status === "playing";
+  const busy = readAloud?.busy ?? false;
+  const { stop } = clips;
+  // `pause` changes on every render of the reader; only a clip starting should call it.
+  const pauseReadAloud = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    pauseReadAloud.current = readAloud?.pause;
+  });
+  useEffect(() => {
+    if (clipLive) pauseReadAloud.current?.();
+  }, [clipLive]);
+  useEffect(() => {
+    if (busy) stop();
+  }, [busy, stop]);
 }

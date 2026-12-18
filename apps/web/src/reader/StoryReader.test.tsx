@@ -241,6 +241,10 @@ function fakeApi(
       const items = (opts.mined ?? []).filter((m) => m.targets.some((t) => t.entSeq === entSeq));
       return json(200, { items, total: items.length, limit: 50, offset: 0 });
     }
+    const voiceClip = path.match(/^\/mining\/sentences\/([^/]+)\/voice-clip$/);
+    if (voiceClip && method === "GET") {
+      return new Response(new TextEncoder().encode("voice-clip"), { status: 200, headers: { "Content-Type": "audio/ogg" } });
+    }
     if (path === "/dictionary/entries/990101") return json(200, SCHOOL_ENTRY);
     if (path === "/dictionary/entries/990103") return json(404, { message: "no such entry" });
     if (path === "/dictionary/entries/1000001") return json(200, KONO_GORO_ENTRY);
@@ -1242,6 +1246,42 @@ describe("Story reader: Read Aloud", () => {
     const alert = await region.findByRole("alert");
     expect(within(alert).getByRole("button", { name: "Retry" })).toBeTruthy();
     expect((region.getByRole("button", { name: "Replay this sentence" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  describe("with a Voice Clip in the Dictionary Entry (issue 151)", () => {
+    const WITH_CLIP: MinedSentence = { ...MINED_SCHOOL, hasVoiceClip: true };
+    const heard = () => FakeAudio.all.filter((a) => !a.paused).map((a) => blobText.get(a.src));
+
+    async function openDictionary(container: HTMLElement) {
+      fireEvent.click(token(container, 0, 0));
+      fireEvent.click(await screen.findByRole("button", { name: "Dictionary" }));
+      const dialog = await screen.findByTestId("dictionary-window");
+      return within(await within(dialog).findByTestId("mined-sentences"));
+    }
+
+    it("pauses Read Aloud when a Voice Clip is played", async () => {
+      const { container } = await renderReader({ speech: true, mined: [WITH_CLIP] });
+      fireEvent.click(within(await bar()).getByRole("button", { name: "Play" }));
+      await waitFor(() => expect(heard()).toEqual(["title"]));
+
+      const mined = await openDictionary(container);
+      fireEvent.click(mined.getByRole("button", { name: "Play the Voice Clip" }));
+      await waitFor(() => expect(heard()).toEqual(["voice-clip"]));
+      expect(within(screen.getByTestId("read-aloud-bar")).getByRole("button", { name: "Play", hidden: true })).toBeTruthy();
+    });
+
+    it("stops the Voice Clip when Read Aloud starts", async () => {
+      const { container } = await renderReader({ speech: true, mined: [WITH_CLIP] });
+      await bar();
+      const mined = await openDictionary(container);
+      fireEvent.click(mined.getByRole("button", { name: "Play the Voice Clip" }));
+      await waitFor(() => expect(heard()).toEqual(["voice-clip"]));
+
+      // The dialog is modal, so the bar is hidden from the accessibility tree: press it by its test id.
+      fireEvent.click(within(screen.getByTestId("read-aloud-bar")).getByRole("button", { name: "Play", hidden: true }));
+      await waitFor(() => expect(heard()).toEqual(["title"]));
+      expect(mined.getByRole("button", { name: "Play the Voice Clip" })).toBeTruthy();
+    });
   });
 
   it("reads the whole Story from the title, selecting each sentence as it goes", async () => {

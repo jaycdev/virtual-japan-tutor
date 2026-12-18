@@ -4,7 +4,7 @@
 // were given; the picture conversion itself is tested in snapshotImage.test.ts.
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { createApiClient, type MinedSentence } from "@vjt/api-client";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -371,6 +371,28 @@ describe("Mining Library: delete", () => {
     await waitFor(() => expect(calls("GET", "/mining/sources").length).toBeGreaterThan(1));
   });
 
+  it("does not say there is nothing mined, or show an impossible range, while it steps back a page", async () => {
+    renderLibrary(Array.from({ length: 21 }, (_, i) => mined(21 - i)));
+    await screen.findByTestId("mining-page-summary");
+    await userEvent.click(screen.getByTestId("pager-older"));
+    await waitFor(() => expect(screen.getByTestId("mining-page-summary").textContent).toBe("21-21 of 21"));
+
+    // Watch every change of the page from the delete until it has settled on page one.
+    const seen: string[] = [];
+    const watch = () => {
+      if (screen.queryByTestId("mining-empty")) seen.push("empty state");
+      const range = screen.queryByTestId("mining-page-summary")?.textContent;
+      if (range === "21-20 of 20") seen.push(range);
+    };
+    const observer = new MutationObserver(watch);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await openMenu(1, "menu-delete");
+    await userEvent.click(within(await screen.findByTestId("delete-sentence-dialog")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.getAllByTestId(/^mined-card-/)).toHaveLength(20));
+    observer.disconnect();
+    expect(seen).toEqual([]);
+  });
+
   it("keeps the sentence and says why when the delete fails", async () => {
     renderLibrary([mined(1)]);
     // The sentence is gone on the server already: a delete is a 404.
@@ -587,6 +609,53 @@ describe("Mining Library: mining by hand", () => {
       await userEvent.click(within(dialog).getByRole("button", { name: "Add sentence" }));
       await waitFor(() => expect(api.mining.saves).toHaveLength(1));
       expect(api.mining.saves[0]!.snapshot).toBeNull();
+    });
+
+    /** createImageBitmap that waits for the test to release each picture, so conversions can finish in any order. */
+    function slowBitmaps() {
+      const releases: Array<() => void> = [];
+      vi.stubGlobal(
+        "createImageBitmap",
+        vi.fn(
+          () =>
+            new Promise((resolve) => {
+              releases.push(() => resolve({ width: 2000, height: 1000, close: () => undefined }));
+            }),
+        ),
+      );
+      return releases;
+    }
+
+    it("does not bring a picture back that was removed while it was still being prepared", async () => {
+      const releases = slowBitmaps();
+      renderLibrary([]);
+      const dialog = await openAdd();
+      await typeText(dialog, "毎日学校に行く。");
+      await userEvent.click(await within(dialog).findByRole("button", { name: "学校" }));
+      await choose(dialog);
+      await waitFor(() => expect(releases).toHaveLength(1));
+      await userEvent.click(within(dialog).getByRole("button", { name: "Remove the picture" }));
+      await act(async () => releases[0]!());
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(within(dialog).queryByTestId("picture-ready")).toBeNull();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Add sentence" }));
+      await waitFor(() => expect(api.mining.saves).toHaveLength(1));
+      expect(api.mining.saves[0]!.snapshot).toBeNull();
+    });
+
+    it("keeps the picture chosen last when an earlier one finishes preparing after it", async () => {
+      const releases = slowBitmaps();
+      renderLibrary([]);
+      const dialog = await openAdd();
+      await choose(dialog, "first.png");
+      await waitFor(() => expect(releases).toHaveLength(1));
+      await choose(dialog, "second.png");
+      await waitFor(() => expect(releases).toHaveLength(2));
+      await act(async () => releases[1]!());
+      expect((await within(dialog).findByTestId("picture-ready")).textContent).toContain("second.png");
+      await act(async () => releases[0]!());
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(within(dialog).getByTestId("picture-ready").textContent).toContain("second.png");
     });
 
     it("refuses a picture it cannot read, with a message, and still lets the sentence be added", async () => {

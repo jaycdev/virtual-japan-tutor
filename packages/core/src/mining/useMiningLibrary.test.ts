@@ -427,4 +427,33 @@ describe("useMiningLibrary: the translation that is still coming", () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(reads()).toBe(0);
   });
+
+  it("does not read again after it has unmounted with a read still in flight", async () => {
+    const waiting = sentence(60, { text: "訳待ち", translation: null });
+    let reads = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { client } = fakeServer(1, (req, url) => {
+      if (req.method === "POST" && url.pathname === "/mining/sentences") return json(201, waiting);
+      if (req.method === "GET" && url.pathname === `/mining/sentences/${waiting.id}`) {
+        reads += 1;
+        return gate.then(() => json(200, waiting));
+      }
+      return undefined;
+    });
+    const { result, unmount } = renderHook(() => useMiningLibrary(client, {}, { translationDelaysMs: [3, 3] }), {
+      wrapper: wrapper(),
+    });
+    await waitFor(() => expect(result.current.library.status).toBe("ready"));
+    await act(async () => {
+      await result.current.save(input);
+    });
+    await waitFor(() => expect(reads).toBe(1));
+    unmount();
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(reads).toBe(1);
+  });
 });

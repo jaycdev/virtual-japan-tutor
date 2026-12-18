@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AccessibilityInfo } from 'react-native';
 
 import { ConnectedDevicesSettings } from './ConnectedDevicesSettings.tsx';
+import { SettingsScrollContext } from './settingsScroll.tsx';
 import { clipboardWrites, failNextCopy } from '../test/expo-clipboard-stub.ts';
 import { createApiClient } from '@vjt/api-client';
 
@@ -104,8 +106,8 @@ describe('mobile ConnectedDevicesSettings', () => {
     expect(screen.getByText('read text and save Mined Sentences')).toBeTruthy();
     expect(screen.getAllByText('see Mined Sentences')).toHaveLength(2);
     expect(screen.getByText('delete Mined Sentences')).toBeTruthy();
-    expect(screen.getByText(/^Created: 2026-10-0[12]$/)).toBeTruthy();
-    expect(screen.getByText(/^Last used: 2026-10-(19|20|21)$/)).toBeTruthy();
+    expect(screen.getByText(/^Created: October [12], \d{2}:\d{2}$/)).toBeTruthy();
+    expect(screen.getByText(/^Last used: October (19|20|21), \d{2}:\d{2}$/)).toBeTruthy();
     expect(screen.getByText('Last used: never')).toBeTruthy();
     expect(screen.queryByText(/mining:/)).toBeNull();
   });
@@ -170,6 +172,38 @@ describe('mobile ConnectedDevicesSettings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy token' }));
     expect(await screen.findByText('Copied.')).toBeTruthy();
     expect(clipboardWrites).toEqual(['secret-dev-1']);
+  });
+
+  it('scrolls the new token into view and announces it for a screen reader', async () => {
+    const scrollToTop = vi.fn();
+    const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const client = createApiClient({ baseUrl: 'http://localhost', fetch: fetchMock as unknown as typeof fetch });
+    render(
+      <SettingsScrollContext.Provider value={{ scrollToTop }}>
+        <ConnectedDevicesSettings client={client} />
+      </SettingsScrollContext.Provider>,
+    );
+    await screen.findByRole('button', { name: 'Add Scanner' });
+    expect(scrollToTop).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Device name'), { target: { value: 'Living room' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Scanner' }));
+    await screen.findByText('secret-dev-1');
+    expect(scrollToTop).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith('Token for Living room');
+    announce.mockRestore();
+  });
+
+  it("starts a second token's panel afresh: not copied yet", async () => {
+    renderApp();
+    await screen.findByRole('button', { name: 'Add Scanner' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Scanner' }));
+    await screen.findByText('secret-dev-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy token' }));
+    await screen.findByText('Copied.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Scanner' }));
+    await screen.findByText('secret-dev-2');
+    expect(screen.queryByText('Copied.')).toBeNull();
   });
 
   it('tells the Learner to copy by hand when the clipboard refuses, and keeps the token on screen', async () => {

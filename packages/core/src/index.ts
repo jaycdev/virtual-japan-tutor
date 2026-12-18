@@ -207,10 +207,11 @@ export {
   useMinedSentences,
 } from "./mining/useMinedSentences.ts";
 export type { MinedSentenceFilter, MinedSentencesRead, MinedSentencesState } from "./mining/useMinedSentences.ts";
-export { useMinedSnapshot, useMinedVoiceClips } from "./mining/useMinedMedia.ts";
+export { useMinedSnapshot, useMinedVoiceClips, useReadAloudExclusion } from "./mining/useMinedMedia.ts";
 export type {
   MinedSnapshotRead,
   MinedSnapshotState,
+  ReadAloudAside,
   SnapshotHost,
   SnapshotUrl,
   VoiceClips,

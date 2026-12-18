@@ -15,21 +15,26 @@ import { createExpoAudioPlayer, VOICE_CLIP_FILE } from "../reader/audioPlayer.ts
  */
 let snapshots = 0;
 
+const deleteQuietly = (file: File) => {
+  try {
+    if (file.exists) file.delete();
+  } catch {
+    // A leftover cache file is harmless; the OS clears the cache.
+  }
+};
+
 export const fileSnapshotHost: SnapshotHost = {
   async create(bytes) {
     const file = new File(Paths.cache, `mined-snapshot-${Date.now()}-${++snapshots}.webp`);
     file.create({ overwrite: true });
-    await file.write(new Uint8Array(bytes));
-    return {
-      url: file.uri,
-      release() {
-        try {
-          if (file.exists) file.delete();
-        } catch {
-          // A leftover cache file is harmless; the OS clears the cache.
-        }
-      },
-    };
+    try {
+      await file.write(new Uint8Array(bytes));
+    } catch (error) {
+      // A half-made file is of no use to anyone.
+      deleteQuietly(file);
+      throw error;
+    }
+    return { url: file.uri, release: () => deleteQuietly(file) };
   },
 };
 

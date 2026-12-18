@@ -26,7 +26,7 @@ import { Note, SaveStatus, SectionBody, Subheading, TextField, type SaveState } 
 
 export function ConnectedDevicesSection() {
   const { client } = useSession();
-  const { tp } = useT();
+  const { tp, language } = useT();
   const devices = useDeviceTokens(client);
   const [name, setName] = useState<string | null>(null);
   const [save, setSave] = useState<SaveState>({ kind: "idle" });
@@ -66,7 +66,7 @@ export function ConnectedDevicesSection() {
 
   return (
     <SectionBody>
-      {devices.created ? <NewToken created={devices.created} onDone={devices.dismissCreated} /> : null}
+      {devices.created ? <NewToken key={devices.created.deviceToken.id} created={devices.created} onDone={devices.dismissCreated} /> : null}
 
       <div className="flex flex-col gap-3">
         <Subheading>
@@ -92,12 +92,12 @@ export function ConnectedDevicesSection() {
                     ))}
                   </span>
                   <span className="text-small text-muted-foreground">
-                    <T k="devices.created" params={{ date: deviceDate(token.createdAt) }} />
+                    <T k="devices.created" params={{ date: deviceDate(token.createdAt, language) }} />
                     {" · "}
                     {token.lastUsedAt === null ? (
                       <T k="devices.lastUsedNever" />
                     ) : (
-                      <T k="devices.lastUsed" params={{ date: deviceDate(token.lastUsedAt) }} />
+                      <T k="devices.lastUsed" params={{ date: deviceDate(token.lastUsedAt, language) }} />
                     )}
                   </span>
                 </div>

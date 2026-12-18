@@ -1,5 +1,5 @@
 import type { ApiClient, DictionaryEntry, StoryGrammarSpan } from "@vjt/api-client";
-import { type RubyText, sensePartOfSpeechLabels, type StringKey, useT } from "@vjt/core";
+import { type ReadAloudAside, type RubyText, sensePartOfSpeechLabels, type StringKey, useT } from "@vjt/core";
 import * as DialogPrimitives from "@rn-primitives/dialog";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -92,10 +92,12 @@ export function DictionaryWindow({
   client,
   entry,
   onClose,
+  readAloud,
 }: {
   client: ApiClient;
   entry: DictionaryEntry;
   onClose: () => void;
+  readAloud?: ReadAloudAside;
 }) {
   const { t } = useT();
   // Each sense's Part of Speech (issue #132), with a repeat of the sense above left out.
@@ -131,7 +133,7 @@ export function DictionaryWindow({
           ))}
         </View>
       ))}
-      <MinedSentences client={client} entSeq={entry.entSeq} />
+      <MinedSentences client={client} entSeq={entry.entSeq} readAloud={readAloud} />
     </WindowCard>
   );
 }

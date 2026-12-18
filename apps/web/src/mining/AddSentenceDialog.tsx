@@ -68,21 +68,30 @@ export function AddSentenceDialog({
   const snapshot = picture.status === "ready" ? picture.snapshot : undefined;
   const ready = text.trim() !== "" && targets.length > 0 && picture.status !== "preparing" && !busy;
 
+  // Which choice of picture is the current one: a conversion that finishes after
+  // the picture was removed, or another one was chosen, is dropped.
+  const pictureRun = useRef(0);
+
   function removePicture() {
+    pictureRun.current += 1;
     if (fileInput.current) fileInput.current.value = "";
     setPicture({ status: "none" });
   }
 
   async function choosePicture(file: File | undefined) {
+    const run = ++pictureRun.current;
     if (!file) {
       setPicture({ status: "none" });
       return;
     }
     setPicture({ status: "preparing" });
     try {
-      setPicture({ status: "ready", name: file.name, snapshot: await snapshotFromPicture(file) });
+      const snapshot = await snapshotFromPicture(file);
+      if (run === pictureRun.current) setPicture({ status: "ready", name: file.name, snapshot });
     } catch (error) {
-      setPicture({ status: "failed", reason: error instanceof SnapshotError ? error.reason : "unreadable" });
+      if (run === pictureRun.current) {
+        setPicture({ status: "failed", reason: error instanceof SnapshotError ? error.reason : "unreadable" });
+      }
     }
   }
 
