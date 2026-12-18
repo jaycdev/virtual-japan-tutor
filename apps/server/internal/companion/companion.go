@@ -257,7 +257,9 @@ func hasPort(host string) bool {
 //     scheme). That includes the port: a Host with no port (the proxy case: the browser leaves out
 //     the default port) matches https://vjt.example, and "vjt.example:8080" matches only a hint with
 //     :8080. A Host that named ":80" never matches (OriginOf skips the hint), since an https hint
-//     means port 443. The hint therefore never changes which host or port the token is sent to.
+//     means port 443. The hint therefore never changes the host the token is sent to. It can move
+//     a port-less address from port 80 to 443, which is exactly the proxy case it exists for: the
+//     same host name, over https.
 func raiseToHint(origin Origin, hint string) Origin {
 	if origin.Scheme != "http" || len(hint) > maxHintLength {
 		return origin

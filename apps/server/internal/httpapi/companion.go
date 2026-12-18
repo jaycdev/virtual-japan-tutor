@@ -63,6 +63,13 @@ func (s *server) withRequestOrigin(next http.Handler) http.Handler {
 		if err == nil {
 			w.Header().Set(companionOriginHeader, origin.String())
 		}
+		// OriginOf ignores a repeated ?origin=, but the generated binding would refuse it as a 400:
+		// drop the repeats so the answer is as if there were no hint, as the spec says.
+		if q := r.URL.Query(); len(q["origin"]) > 1 {
+			q.Del("origin")
+			r = r.Clone(r.Context())
+			r.URL.RawQuery = q.Encode()
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), originKey{}, originResult{origin, err})))
 	})
 }

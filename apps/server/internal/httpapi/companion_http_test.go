@@ -60,6 +60,20 @@ func getCompanionAt(h http.Handler, target, host string, headers map[string]stri
 	return rec
 }
 
+func TestTwoOriginHintsAreIgnoredNotRefused(t *testing.T) {
+	h := companionHandler(t, builtCompanion(t), false)
+	rec := getCompanionAt(h, "/companion.user.js?origin=https%3A%2F%2Fvjt.example&origin=https%3A%2F%2Fother.example", "vjt.example", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d %s, want 200 as if there were no hint", rec.Code, rec.Body)
+	}
+	if got := rec.Header().Get("X-VJT-Companion-Origin"); got != "http://vjt.example" {
+		t.Errorf("baked origin = %q, want the unhinted http://vjt.example", got)
+	}
+	if body := rec.Body.String(); strings.Contains(body, "https://") || strings.Contains(body, "origin=") {
+		t.Errorf("an ignored hint must leave no trace in the script:\n%s", body)
+	}
+}
+
 func TestTheCompanionIsServedWithoutAnyLoginAsJavaScript(t *testing.T) {
 	rec := getCompanion(companionHandler(t, builtCompanion(t), false), "vjt.lan:8080", nil)
 	if rec.Code != http.StatusOK {
