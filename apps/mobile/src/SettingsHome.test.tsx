@@ -21,7 +21,7 @@ describe('mobile SettingsHome', () => {
   it('opens every settings section from the hub rows', () => {
     const opened = renderHome();
 
-    // The plan's (A4.7) eight sections, in hub order. The grammar review
+    // The plan's (A4.7) eight sections plus Connected devices (issue 151), in hub order. The grammar review
     // list is not one of them: it lives inside Starting Level, read-only.
     for (const label of [
       'Appearance',
@@ -31,6 +31,7 @@ describe('mobile SettingsHome', () => {
       'Starting Level',
       'MaruMori',
       'AI Providers',
+      'Connected devices',
       'Server',
     ]) {
       expect(screen.getByRole('button', { name: label })).toBeTruthy();

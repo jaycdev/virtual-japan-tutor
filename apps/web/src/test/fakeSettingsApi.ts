@@ -28,6 +28,14 @@ export interface FakeProvider {
   updatedAt: string;
 }
 
+export interface FakeDevice {
+  id: string;
+  name: string;
+  scopes: ("mining:read" | "mining:write" | "mining:delete")[];
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
 export interface FakeWrite {
   method: string;
   path: string;
@@ -44,6 +52,8 @@ export interface FakeState {
   marumori: { connected: boolean; counts?: { kanji: number; vocabulary: number; vocabularyLinkRate: number; lastSyncAt: string } };
   providers: FakeProvider[];
   tasks: { task: "story" | "grammar_content" | "speech" | "ocr"; providerId: string | null }[];
+  /** The Learner's Device Tokens, oldest first; the secret of a new one is `secret-<id>`. */
+  devices: FakeDevice[];
   health: { status: "ok" | "degraded"; database: "connected" | "unreachable" };
   focusSet: { items: { kind: "kanji" | "vocabulary" | "grammar"; itemRef: string; srsLevel: number | null }[]; size: number; fail?: boolean };
   /** Headwords for GET /dictionary/entries/{entSeq}, keyed by entSeq. */
@@ -76,6 +86,7 @@ export function freshState(overrides: Partial<FakeState> = {}): FakeState {
       { task: "speech", providerId: null },
       { task: "ocr", providerId: null },
     ],
+    devices: [],
     health: { status: "ok", database: "connected" },
     focusSet: { items: [], size: 12 },
     entries: {},
@@ -259,6 +270,27 @@ export function fakeSettingsApi(state: FakeState) {
       return noContent();
     }
     if (path === "/ai-tasks" && method === "GET") return json(state.tasks);
+
+    // Connected devices (Device Tokens)
+    if (path === "/device-tokens" && method === "GET") return json(state.devices);
+    if (path === "/device-tokens" && method === "POST") {
+      const input = body as { name: string; scopes: FakeDevice["scopes"] };
+      const made: FakeDevice = {
+        id: `dev-${state.devices.length + 1}`,
+        name: input.name,
+        scopes: input.scopes,
+        createdAt: "2026-11-02T12:00:00Z",
+        lastUsedAt: null,
+      };
+      state.devices = [...state.devices, made];
+      return json({ token: `secret-${made.id}`, deviceToken: made }, 201);
+    }
+    const deviceMatch = path.match(/^\/device-tokens\/([^/]+)$/);
+    if (deviceMatch && method === "DELETE") {
+      if (!state.devices.some((d) => d.id === deviceMatch[1])) return json({ code: "not_found", message: "not found" }, 404);
+      state.devices = state.devices.filter((d) => d.id !== deviceMatch[1]);
+      return noContent();
+    }
 
     // Health
     if (path === "/health") {

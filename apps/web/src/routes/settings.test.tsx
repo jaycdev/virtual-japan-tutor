@@ -39,6 +39,7 @@ describe("Settings layout", () => {
       "/settings/level",
       "/settings/marumori",
       "/settings/ai",
+      "/settings/devices",
       "/settings/server",
     ]);
     expect(within(nav).getByRole("link", { name: /Reading/ }).getAttribute("aria-current")).toBe("page");

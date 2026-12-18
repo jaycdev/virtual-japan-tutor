@@ -16,6 +16,7 @@ import { ServerSettings } from "../../src/ServerSettings.tsx";
 import { StorySettingsSection } from "../../src/StorySettingsSection.tsx";
 import { AiProvidersSettings } from "../../src/AiProvidersSettings.tsx";
 import { ItemListsSettings } from "../../src/ItemListsSettings.tsx";
+import { ConnectedDevicesSettings } from "../../src/ConnectedDevicesSettings.tsx";
 
 /**
  * One Settings section, as a route (#44, hub layout #50): a Back button, the
@@ -81,6 +82,8 @@ function SectionBody({
       return <MaruMoriSettings client={client} />;
     case "ai":
       return <AiProvidersSettings client={client} />;
+    case "devices":
+      return <ConnectedDevicesSettings client={client} />;
     case "server":
       return (
         <ServerSettings

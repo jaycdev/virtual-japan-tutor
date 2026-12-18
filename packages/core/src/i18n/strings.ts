@@ -188,6 +188,48 @@ export const strings = {
     en: "The translation provider failed",
     ja: "訳《やく》のAIプロバイダーで問題《もんだい》が起《お》きました",
   },
+  // Mining OCR: the `ocr` provider's failures, one line per code.
+  "errors.ocr_not_assigned": {
+    en: "No text-reading provider is assigned",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーが設定《せってい》されていません",
+  },
+  "errors.ocr_auth": {
+    en: "The text-reading provider rejected the API key",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーがAPIキーを受《う》け付《つ》けませんでした",
+  },
+  "errors.ocr_unsupported": {
+    en: "The text-reading provider does not support this request",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーはこの依頼《いらい》に対応《たいおう》していません",
+  },
+  "errors.ocr_rate_limited": {
+    en: "The text-reading provider is rate limited; try again shortly",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーが混《こ》み合《あ》っています。少《すこ》し待《ま》ってからもう一度《いちど》お試《ため》しください",
+  },
+  "errors.ocr_timeout": {
+    en: "The text-reading provider took too long",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーの応答《おうとう》が遅《おそ》すぎます",
+  },
+  "errors.ocr_unreachable": {
+    en: "Cannot reach the text-reading provider",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーに接続《せつぞく》できません",
+  },
+  "errors.ocr_rejected": {
+    en: "The text-reading provider rejected the request; check that the model accepts images",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーが依頼《いらい》を受《う》け付《つ》けませんでした。モデルが画像《がぞう》に対応《たいおう》しているか確《たし》かめてください",
+  },
+  "errors.ocr_failed": {
+    en: "The text-reading provider failed",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーで問題《もんだい》が起《お》きました",
+  },
+  // Connected devices: a Device Token the server refused to make, or a route its scopes do not cover.
+  "errors.invalid_device_token": {
+    en: "Give the device a name of 1 to 60 characters",
+    ja: "デバイスの名前《なまえ》は1〜60文字《もじ》にしてください",
+  },
+  "errors.insufficient_scope": {
+    en: "This Device Token is not allowed to use this route",
+    ja: "このデバイストークンではこの操作《そうさ》はできません",
+  },
   "errors.emptyResponse": { en: "Empty response", ja: "空《から》の応答《おうとう》でした" },
 
   // — Sign-in (the app owns the form; these are core's failure lines) —
@@ -260,6 +302,11 @@ export const strings = {
   "section.marumoriBlurb": { en: "Connect your Junji profile and Sync", ja: "Junji プロフィールの接続《せつぞく》と同期《どうき》" },
   "section.aiTitle": { en: "AI Providers", ja: "AIプロバイダー" },
   "section.aiBlurb": { en: "Endpoints, keys and task assignments", ja: "エンドポイント、キー、タスク割当《わりあて》" },
+  "section.devicesTitle": { en: "Connected devices", ja: "接続済《せつぞくず》みデバイス" },
+  "section.devicesBlurb": {
+    en: "Scanners and other devices that can mine for you",
+    ja: "採集《さいしゅう》を手伝《てつだ》うスキャナーなどのデバイス",
+  },
   "section.serverTitle": { en: "Server", ja: "サーバー" },
   "section.serverBlurb": { en: "Connection health and server address", ja: "接続《せつぞく》状態《じょうたい》とサーバーアドレス" },
 
@@ -1118,6 +1165,10 @@ export const strings = {
   },
   "ai.saveChanges": { en: "Save changes", ja: "変更《へんこう》を保存《ほぞん》" },
   "ai.addSubmit": { en: "Add provider", ja: "AIプロバイダーを追加《ついか》" },
+  "ai.ocrNeedsImages": {
+    en: "Reading sentences off the screen needs a model that accepts images, such as a GPT-4o-class model or Qwen2.5-VL.",
+    ja: "画面《がめん》から文《ぶん》を読《よ》み取《と》るには、画像《がぞう》を受《う》け付《つ》けるモデルが必要《ひつよう》です（GPT-4o級《きゅう》やQwen2.5-VLなど）。",
+  },
   "ai.assignmentHeading": { en: "Which provider to use", ja: "使《つか》うAIプロバイダー" },
   "common.none": { en: "None", ja: "なし" },
   "common.close": { en: "Close", ja: "閉《と》じる" },
@@ -1570,6 +1621,66 @@ export const strings = {
   },
   "mining.keepExistingPicture": { en: "Keep the existing picture", ja: "いまの画像《がぞう》を残《のこ》す" },
   "mining.useNewPicture": { en: "Use the new picture", ja: "新《あたら》しい画像《がぞう》にする" },
+
+  // — Connected devices (issue #151, ADR 0021) —
+  "devices.loadFailed": {
+    en: "Cannot load your devices: {message}",
+    ja: "デバイスを読《よ》み込《こ》めません: {message}",
+  },
+  "devices.listHeading": { en: "Your devices", ja: "あなたのデバイス" },
+  "devices.empty": {
+    en: "No devices are connected yet. Add a Scanner below.",
+    ja: "接続済《せつぞくず》みのデバイスはまだありません。下《した》でスキャナーを追加《ついか》してください。",
+  },
+  "devices.canDo": { en: "Can:", ja: "できること：" },
+  "devices.scopeRead": { en: "see Mined Sentences", ja: "採集《さいしゅう》した文《ぶん》を見《み》る" },
+  "devices.scopeWrite": {
+    en: "read text and save Mined Sentences",
+    ja: "文字《もじ》を読《よ》み取《と》り、採集《さいしゅう》した文《ぶん》を保存《ほぞん》する",
+  },
+  "devices.scopeDelete": { en: "delete Mined Sentences", ja: "採集《さいしゅう》した文《ぶん》を削除《さくじょ》する" },
+  "devices.scopeSeparator": { en: ", ", ja: "、" },
+  "devices.created": { en: "Created: {date}", ja: "作成日《さくせいび》：{date}" },
+  "devices.lastUsed": { en: "Last used: {date}", ja: "最後《さいご》に使《つか》った日《ひ》：{date}" },
+  "devices.lastUsedNever": { en: "Last used: never", ja: "最後《さいご》に使《つか》った日《ひ》：なし" },
+  "devices.revoke": { en: "Revoke {name}", ja: "{name}を取《と》り消《け》す" },
+  "devices.revokeConfirm": { en: "Confirm revoke", ja: "取《と》り消《け》しを確定《かくてい》" },
+  "devices.revokeKeep": { en: "Keep", ja: "残《のこ》す" },
+  "devices.revokeWarning": {
+    en: "{name} will stop working at once. This cannot be undone.",
+    ja: "{name}はすぐに使《つか》えなくなります。元《もと》に戻《もど》せません。",
+  },
+  "devices.revoked": { en: "{name} revoked.", ja: "{name}を取《と》り消《け》しました。" },
+  "devices.addHeading": { en: "Add a device", ja: "デバイスを追加《ついか》" },
+  "devices.scannerNote": {
+    en: "The Scanner reads sentences off your screen and saves them as Mined Sentences.",
+    ja: "スキャナーは画面《がめん》の文《ぶん》を読《よ》み取《と》り、採集《さいしゅう》した文《ぶん》として保存《ほぞん》します。",
+  },
+  "devices.nameLabel": { en: "Device name", ja: "デバイスの名前《なまえ》" },
+  "devices.nameHint": {
+    en: "Up to 60 characters, so you can tell your devices apart.",
+    ja: "60文字《もじ》まで。デバイスを見分《みわ》けるための名前《なまえ》です。",
+  },
+  "devices.defaultScannerName": { en: "Scanner", ja: "スキャナー" },
+  "devices.addScanner": { en: "Add Scanner", ja: "スキャナーを追加《ついか》" },
+  "devices.adding": { en: "Adding…", ja: "追加中《ついかちゅう》…" },
+  "devices.tokenHeading": { en: "Token for {name}", ja: "{name}のトークン" },
+  "devices.tokenLabel": { en: "Token", ja: "トークン" },
+  "devices.tokenOnce": {
+    en: "Copy this token now. You won’t see it again.",
+    ja: "このトークンを今《いま》コピーしてください。もう一度《いちど》は表示《ひょうじ》されません。",
+  },
+  "devices.tokenWhere": {
+    en: "Paste it into the Scanner’s settings.",
+    ja: "スキャナーの設定《せってい》に貼《は》り付《つ》けてください。",
+  },
+  "devices.copy": { en: "Copy token", ja: "トークンをコピー" },
+  "devices.copied": { en: "Copied.", ja: "コピーしました。" },
+  "devices.copyFailed": {
+    en: "Could not copy. Select the token and copy it by hand.",
+    ja: "コピーできませんでした。トークンを選択《せんたく》して手《て》でコピーしてください。",
+  },
+  "devices.tokenHide": { en: "Hide the token", ja: "トークンを隠《かく》す" },
 } as const satisfies Record<string, { en: string; ja: string }>;
 
 /** Every table entry key — the type-checked union `keyof typeof strings`. */

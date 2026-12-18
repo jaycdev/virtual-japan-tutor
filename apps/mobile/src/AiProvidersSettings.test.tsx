@@ -103,7 +103,7 @@ describe('mobile AiProvidersSettings', () => {
       if (/^\/ai-providers\/p-\d+\/test-speech$/.test(path) && method === 'POST') {
         return jsonResponse({ ok: true, latencyMs: 640, message: 'Spoke a sample sentence' });
       }
-      const taskMatch = path.match(/^\/ai-tasks\/(story|grammar_content|speech)$/);
+      const taskMatch = path.match(/^\/ai-tasks\/(story|grammar_content|speech|ocr)$/);
       if (taskMatch && method === 'PUT') {
         const providerId = (body as { providerId: string }).providerId;
         tasks = tasks.map((t) => (t.task === taskMatch[1] ? { ...t, providerId } : t));
@@ -252,6 +252,28 @@ describe('mobile AiProvidersSettings', () => {
     await waitFor(() => {
       expect(screen.queryByText(/Assign a provider to Read Aloud speech/)).toBeNull();
     });
+  });
+
+  it('lists text reading (OCR) as a task, says it needs a model that accepts images, and assigns it', async () => {
+    tasks = [...tasks, { task: 'ocr', providerId: null }];
+    renderApp();
+    await waitForLoaded();
+
+    expect(screen.getByText('Text reading (OCR)')).toBeTruthy();
+    expect(
+      screen.getByText(/needs a model that accepts images, such as a GPT-4o-class model or Qwen2\.5-VL/),
+    ).toBeTruthy();
+
+    // The OCR card is the last one on screen.
+    const chips = screen.getAllByRole('button', { name: 'Local LLM' });
+    fireEvent.click(chips[chips.length - 1]);
+    await waitFor(() => {
+      const put = writes.find((w) => w.method === 'PUT' && w.url.endsWith('/ai-tasks/ocr'));
+      expect(put?.body).toEqual({ providerId: 'p-1' });
+    });
+    // The note is about the model, so it stays once a provider is chosen; OCR has no test of its own.
+    expect(screen.getByText(/accepts images/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Test (OCR|text reading)/i })).toBeNull();
   });
 
   it('deletes a provider only after confirming', async () => {

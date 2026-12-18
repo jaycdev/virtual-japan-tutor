@@ -38,6 +38,8 @@ export default defineConfig({
       // expo-audio / expo-file-system need the native module host too (Read Aloud, #143).
       "expo-audio": fileURLToPath(new URL("./test/expo-audio-stub.ts", import.meta.url)),
       "expo-file-system": fileURLToPath(new URL("./test/expo-file-system-stub.ts", import.meta.url)),
+      // expo-clipboard needs the native module host too (Connected devices, issue 151).
+      "expo-clipboard": fileURLToPath(new URL("./test/expo-clipboard-stub.ts", import.meta.url)),
       // react-native-svg binds to the native drawing host; jsdom gets inert views.
       "react-native-svg": fileURLToPath(new URL("./test/react-native-svg-stub.tsx", import.meta.url)),
       // --- #42 spike additions (Uniwind + React Native Reusables) ---

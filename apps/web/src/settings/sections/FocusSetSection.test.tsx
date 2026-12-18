@@ -54,7 +54,7 @@ describe("Settings › focus (the full Focus Set)", () => {
     ).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
     expect(within(nav).queryByRole("link", { name: /Focus/ })).toBeNull();
-    expect(within(nav).getAllByRole("link").length).toBe(8);
+    expect(within(nav).getAllByRole("link").length).toBe(9);
   });
 
   it("reports a failed load and offers a retry", async () => {

@@ -284,6 +284,9 @@ export function AiProvidersSettings({
           {t.task === "speech" && t.providerId === null ? (
             <T k="readAloud.noProviderHint" className="text-small text-muted-foreground" />
           ) : null}
+          {/* No per-task Test: a provider test sends text, and reading a picture
+              can only be tried with one, so the note says what it needs instead. */}
+          {t.task === "ocr" ? <T k="ai.ocrNeedsImages" className="text-small text-muted-foreground" /> : null}
         </Card>
       ))}
     </View>

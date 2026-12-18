@@ -86,6 +86,16 @@ export const ERROR_CODES = [
   "translation_unreachable",
   "translation_rejected",
   "translation_failed",
+  "ocr_not_assigned",
+  "ocr_auth",
+  "ocr_unsupported",
+  "ocr_rate_limited",
+  "ocr_timeout",
+  "ocr_unreachable",
+  "ocr_rejected",
+  "ocr_failed",
+  "invalid_device_token",
+  "insufficient_scope",
 ] as const;
 
 export type ServerErrorCode = (typeof ERROR_CODES)[number];
@@ -150,6 +160,16 @@ const ERROR_STRINGS: Record<ServerErrorCode, StringKey> = {
   translation_unreachable: "errors.translation_unreachable",
   translation_rejected: "errors.translation_rejected",
   translation_failed: "errors.translation_failed",
+  ocr_not_assigned: "errors.ocr_not_assigned",
+  ocr_auth: "errors.ocr_auth",
+  ocr_unsupported: "errors.ocr_unsupported",
+  ocr_rate_limited: "errors.ocr_rate_limited",
+  ocr_timeout: "errors.ocr_timeout",
+  ocr_unreachable: "errors.ocr_unreachable",
+  ocr_rejected: "errors.ocr_rejected",
+  ocr_failed: "errors.ocr_failed",
+  invalid_device_token: "errors.invalid_device_token",
+  insufficient_scope: "errors.insufficient_scope",
 };
 
 /**

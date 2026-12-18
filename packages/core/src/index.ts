@@ -234,3 +234,14 @@ export type {
 export { TOKENIZE_DEBOUNCE_MS, useMiningTokens } from "./mining/useMiningTokens.ts";
 export type { MiningTokensState } from "./mining/useMiningTokens.ts";
 export { MAX_TARGET_WORDS, canPick, isPicked, sameTarget, targetFor, togglePick, withoutTarget } from "./mining/targets.ts";
+// Connected devices (issue #151, ADR 0021): the Device Token list, the one-time
+// secret of a token just made, and the words for what a token can do.
+export {
+  DEVICE_NAME_MAX_LENGTH,
+  SCANNER_SCOPES,
+  deviceAbilityKeys,
+  deviceDate,
+  isValidDeviceName,
+} from "./devices/deviceTokens.ts";
+export { useDeviceTokens } from "./devices/useDeviceTokens.ts";
+export type { CreatedDeviceToken, DeviceTokens, DeviceTokensState } from "./devices/useDeviceTokens.ts";
