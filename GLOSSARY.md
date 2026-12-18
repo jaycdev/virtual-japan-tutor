@@ -208,7 +208,7 @@ _Japanese_: 文の採集
 _Avoid_: Sentence mining (in interface text), capture, clipping
 
 **Mined Sentence**:
-One sentence the Learner has mined. It has its text, a Snapshot, an optional Voice Clip, a Source, an English translation hidden until revealed, and one or more Target Words. A Mined Sentence never exists without a Target Word.
+One sentence the Learner has mined. It has its text, a Snapshot when it was captured from the screen, an optional Voice Clip, a Source, an English translation hidden until revealed, and one or more Target Words. A Mined Sentence never exists without a Target Word.
 _Japanese_: 採集した文
 _Avoid_: Card, example sentence, capture
 

@@ -3,12 +3,16 @@ package mining_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -24,13 +28,13 @@ import (
 
 // --- fakes ---
 
-// knownEntries is the dictionary: the entries it holds exist. Entries 1 to 9 do.
+// knownEntries is the dictionary: the entries it holds exist. Entries 1 to 500 do.
 type knownEntries map[int64]bool
 
 func (k knownEntries) KnownEntSeqs(_ context.Context, seqs []int64) (map[int64]bool, error) {
 	out := map[int64]bool{}
 	for _, s := range seqs {
-		if len(k) == 0 && s >= 1 && s <= 9 || k[s] {
+		if len(k) == 0 && s >= 1 && s <= 500 || k[s] {
 			out[s] = true
 		}
 	}
@@ -261,11 +265,28 @@ func TestEverySaveAddsItsTargetWordsToTheMinedList(t *testing.T) {
 	}
 }
 
-func TestAMinedListThatCannotBeAddedToFailsTheSave(t *testing.T) {
+func TestAMinedListThatCannotBeAddedToDoesNotFailASaveThatIsKept(t *testing.T) {
 	l := newLibrary(t)
 	l.lists.failAdd = errors.New("database is down")
-	if _, err := l.svc.Save(context.Background(), l.alice, mining.SaveRequest{Text: "あ", Targets: []mining.Target{target(1, "あ")}}); err == nil {
-		t.Fatal("Save = nil, want the failure: a save that did not reach the Mined List must not look complete")
+	got, err := l.svc.Save(context.Background(), l.alice, mining.SaveRequest{Text: "あ", Targets: []mining.Target{target(1, "あ")}})
+	if err != nil {
+		t.Fatalf("Save = %v, want success: the sentence is kept, so a retry would only meet a duplicate", err)
+	}
+	if _, err := l.svc.Get(context.Background(), l.alice, got.Sentence.ID); err != nil {
+		t.Errorf("the sentence was not kept: %v", err)
+	}
+	if len(l.bg.jobs) != 1 {
+		t.Errorf("%d translation jobs, want it still scheduled", len(l.bg.jobs))
+	}
+
+	// The same for a merge and an edit that add Target Words.
+	merged, err := l.svc.Save(context.Background(), l.alice, mining.SaveRequest{Text: "あ", Merge: true, Targets: []mining.Target{target(2, "い")}})
+	if err != nil || !merged.Merged || len(merged.Sentence.Targets) != 2 {
+		t.Errorf("merge = %+v, %v, want it kept", merged, err)
+	}
+	targets := []mining.Target{target(3, "う")}
+	if edited, err := l.svc.Edit(context.Background(), l.alice, got.Sentence.ID, mining.EditRequest{Targets: &targets}); err != nil || edited.Deleted || len(edited.Sentence.Targets) != 1 {
+		t.Errorf("edit = %+v, %v, want it kept", edited, err)
 	}
 }
 
@@ -500,8 +521,9 @@ func TestMergingAsksAgainOnlyForASentenceWithoutATranslation(t *testing.T) {
 	}
 
 	l2 := newLibrary(t)
+	l2.translator.failWith(500)
 	l2.save(t, l2.alice, nil)
-	l2.bg.jobs = nil // the first translation never happened
+	l2.bg.runAll() // the first translation failed
 	l2.save(t, l2.alice, func(r *mining.SaveRequest) { r.Merge = true })
 	if len(l2.bg.jobs) != 1 {
 		t.Errorf("%d jobs after a merge into a sentence with no translation, want 1", len(l2.bg.jobs))
@@ -753,5 +775,195 @@ func TestAnotherUsersSentenceCannotBeEditedOrMerged(t *testing.T) {
 	got := l.save(t, l.bob, func(r *mining.SaveRequest) { r.Merge = true })
 	if got.Merged || got.Sentence.ID == made.ID {
 		t.Errorf("bob's save = %+v, want a sentence of his own", got)
+	}
+}
+
+// --- merging many Target Words ---
+
+func manyTargets(from, n int) []mining.Target {
+	var out []mining.Target
+	for i := from; i < from+n; i++ {
+		out = append(out, target(int64(i), "w"+strconv.Itoa(i)))
+	}
+	return out
+}
+
+func TestMergingPastFiftyTargetWordsIsRefusedAndChangesNothing(t *testing.T) {
+	l := newLibrary(t)
+	first := l.save(t, l.alice, func(r *mining.SaveRequest) { r.Targets = manyTargets(1, mining.MaxTargets) })
+	_, err := l.svc.Save(context.Background(), l.alice, mining.SaveRequest{
+		Text: "おはよう", Source: "Persona 5", Merge: true, Targets: manyTargets(100, 1), Snapshot: validSnapshot,
+	})
+	if !errors.Is(err, mining.ErrTooManyTargets) {
+		t.Fatalf("Save = %v, want ErrTooManyTargets", err)
+	}
+	got, _ := l.svc.Get(context.Background(), l.alice, first.Sentence.ID)
+	if len(got.Targets) != mining.MaxTargets || got.HasSnapshot {
+		t.Errorf("sentence = %+v, want it unchanged", got)
+	}
+	if added := l.lists.added(l.alice); len(added) != mining.MaxTargets {
+		t.Errorf("%d words on the Mined List, want the refused merge's word not added", len(added))
+	}
+
+	// Words the sentence already has do not count again.
+	if _, err := l.svc.Save(context.Background(), l.alice, mining.SaveRequest{
+		Text: "おはよう", Source: "Persona 5", Merge: true, Targets: manyTargets(1, mining.MaxTargets),
+	}); err != nil {
+		t.Errorf("merging the same fifty words = %v, want it accepted", err)
+	}
+}
+
+// --- races ---
+
+// racyStore lets a test interleave another request's work with a save.
+type racyStore struct {
+	mining.Store
+	beforeMerge   func()
+	hideDuplicate int // FindDuplicate answers "none" this many times
+}
+
+func (r *racyStore) Merge(ctx context.Context, userID, id uuid.UUID, m mining.Merge) (mining.Sentence, error) {
+	if r.beforeMerge != nil {
+		r.beforeMerge()
+	}
+	return r.Store.Merge(ctx, userID, id, m)
+}
+
+func (r *racyStore) FindDuplicate(ctx context.Context, userID uuid.UUID, normalised, source string) (mining.Sentence, bool, error) {
+	if r.hideDuplicate > 0 {
+		r.hideDuplicate--
+		return mining.Sentence{}, false, nil
+	}
+	return r.Store.FindDuplicate(ctx, userID, normalised, source)
+}
+
+func (l *library) withStore(store mining.Store) {
+	r := &resolver{}
+	l.svc = mining.NewService(r, &analyser{}, settings{}, store, l.lists, knownEntries{}, mining.WithBackground(l.bg.start))
+}
+
+func TestASentenceDeletedWhileBeingMergedIntoIsSavedFresh(t *testing.T) {
+	l := newLibrary(t)
+	first := l.save(t, l.alice, nil)
+	racy := &racyStore{Store: l.store}
+	racy.beforeMerge = func() { _ = l.svc.Delete(context.Background(), l.alice, first.Sentence.ID) }
+	l.withStore(racy)
+
+	got := l.save(t, l.alice, func(r *mining.SaveRequest) { r.Merge = true; r.Targets = []mining.Target{target(2, "x")} })
+	if got.Merged || got.Sentence.ID == first.Sentence.ID || !slices.Equal(refs(got.Sentence), []int64{2}) {
+		t.Errorf("result = %+v, want a new sentence, as if no duplicate had existed", got)
+	}
+	if l.store.Len() != 1 {
+		t.Errorf("%d sentences kept, want the fresh one", l.store.Len())
+	}
+}
+
+func TestLosingTheRaceEveryTimeStillAnswersAsADuplicate(t *testing.T) {
+	l := newLibrary(t)
+	first := l.save(t, l.alice, nil)
+	l.withStore(&racyStore{Store: l.store, hideDuplicate: 3}) // Save looks three times before giving up
+
+	_, err := l.svc.Save(context.Background(), l.alice, mining.SaveRequest{Text: "おはよう", Source: "Persona 5", Targets: []mining.Target{target(2, "x")}})
+	var dup *mining.DuplicateError
+	if !errors.As(err, &dup) || dup.Existing.ID != first.Sentence.ID {
+		t.Fatalf("Save = %v, want a DuplicateError for the existing sentence, not a bare ErrDuplicate", err)
+	}
+}
+
+// --- background translations are limited ---
+
+// slowTranslator is a story provider that holds every request until released, and counts
+// how many it is holding at once.
+type slowTranslator struct {
+	*httptest.Server
+	mu           sync.Mutex
+	current, max int
+	started      chan struct{}
+	release      chan struct{}
+}
+
+func newSlowTranslator(t *testing.T) *slowTranslator {
+	t.Helper()
+	s := &slowTranslator{started: make(chan struct{}, 100), release: make(chan struct{})}
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		s.current++
+		s.max = max(s.max, s.current)
+		s.mu.Unlock()
+		s.started <- struct{}{}
+		<-s.release
+		s.mu.Lock()
+		s.current--
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"finish_reason": "stop",
+			"message": map[string]any{"role": "assistant", "content": "Hello."}}}})
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func TestAtMostTwoBackgroundTranslationsRunAtOnceForALearner(t *testing.T) {
+	slow := newSlowTranslator(t)
+	var wg sync.WaitGroup
+	store := miningtest.NewMemStore()
+	svc := mining.NewService(&resolver{story: newClientAt(t, slow.URL)}, &analyser{}, settings{}, store, &minedLists{}, knownEntries{},
+		mining.WithBackground(func(job func()) { wg.Add(1); go func() { defer wg.Done(); job() }() }))
+	alice := uuid.New()
+	var ids []uuid.UUID
+	for i := 0; i < 4; i++ {
+		got, err := svc.Save(context.Background(), alice, mining.SaveRequest{Text: "文" + strconv.Itoa(i), Targets: []mining.Target{target(1, "x")}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, got.Sentence.ID)
+	}
+	for range 2 {
+		select {
+		case <-slow.started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the first two translations did not start")
+		}
+	}
+	select {
+	case <-slow.started:
+		t.Fatal("a third translation started while two were running")
+	case <-time.After(150 * time.Millisecond):
+	}
+	close(slow.release)
+	wg.Wait()
+	slow.mu.Lock()
+	peak := slow.max
+	slow.mu.Unlock()
+	if peak != 2 {
+		t.Errorf("at most %d translations ran at once, want 2", peak)
+	}
+	for _, id := range ids {
+		if s, _ := svc.Get(context.Background(), alice, id); s.Translation != "Hello." {
+			t.Errorf("a queued translation never ran: %q", s.Translation)
+		}
+	}
+}
+
+func TestASentenceAlreadyBeingTranslatedIsNotTranslatedAgain(t *testing.T) {
+	l := newLibrary(t)
+	l.save(t, l.alice, nil)
+	if len(l.bg.jobs) != 1 {
+		t.Fatalf("%d jobs after the save, want 1", len(l.bg.jobs))
+	}
+	// The first translation has not finished (its job has not run), so merging in
+	// another save of the same sentence starts nothing.
+	l.save(t, l.alice, func(r *mining.SaveRequest) { r.Merge = true })
+	if len(l.bg.jobs) != 1 {
+		t.Errorf("%d jobs after the merge, want still the one in flight", len(l.bg.jobs))
+	}
+	l.bg.runAll()
+	// Once it is done, a sentence that still has no translation can be asked about again.
+	l.translator.failWith(500)
+	other := l.save(t, l.alice, func(r *mining.SaveRequest) { r.Text = "こんにちは" })
+	l.bg.runAll()
+	l.save(t, l.alice, func(r *mining.SaveRequest) { r.Text = "こんにちは"; r.Merge = true })
+	if len(l.bg.jobs) != 1 {
+		t.Errorf("%d jobs after a failed translation and a merge, want 1 (sentence %s)", len(l.bg.jobs), other.Sentence.ID)
 	}
 }

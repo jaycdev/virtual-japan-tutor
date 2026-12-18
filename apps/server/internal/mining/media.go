@@ -109,11 +109,13 @@ const oggHeaderLen = 27
 
 // opusSamples walks the Ogg pages of data and returns how many samples the Opus stream
 // plays. ok is false when it is not a well-formed Opus-in-Ogg stream: a page that does not
-// parse, bytes after the last page, a first packet that is not an OpusHead, or no page
-// that ends a packet. The checksums are not verified.
+// parse, bytes after the last page, a first packet that is not an OpusHead, no page that
+// ends a packet, a granule position below -1, or a chained stream (a page of another
+// logical stream, or a second OpusHead). The checksums are not verified.
 func opusSamples(data []byte) (samples int64, ok bool) {
 	var preSkip int64
 	granule, haveGranule := int64(0), false
+	var serial uint32
 	for first := true; len(data) > 0; first = false {
 		if len(data) < oggHeaderLen || !bytes.Equal(data[:4], []byte("OggS")) || data[4] != 0 {
 			return 0, false
@@ -129,8 +131,13 @@ func opusSamples(data []byte) (samples int64, ok bool) {
 		if len(data) < size {
 			return 0, false
 		}
+		body := data[oggHeaderLen+segments : size]
+		if pageSerial := binary.LittleEndian.Uint32(data[14:18]); first {
+			serial = pageSerial
+		} else if pageSerial != serial || data[5]&0x02 != 0 {
+			return 0, false // a chained stream: the duration would be of the wrong one
+		}
 		if first {
-			body := data[oggHeaderLen+segments : size]
 			// OpusHead: magic, version, channels, pre-skip (16 bits), then the rate, gain
 			// and channel mapping.
 			if len(body) < 19 || !bytes.Equal(body[:8], []byte("OpusHead")) {
@@ -138,8 +145,15 @@ func opusSamples(data []byte) (samples int64, ok bool) {
 			}
 			preSkip = int64(binary.LittleEndian.Uint16(body[10:12]))
 		}
-		// A granule position of -1 means no packet ends on this page.
-		if g := int64(binary.LittleEndian.Uint64(data[6:14])); g != -1 {
+		if !first && data[5]&0x01 == 0 && bytes.HasPrefix(body, []byte("OpusHead")) {
+			return 0, false // a second stream begun without its own serial number
+		}
+		// A granule position of -1 means no packet ends on this page; below that is nonsense.
+		g := int64(binary.LittleEndian.Uint64(data[6:14]))
+		if g < -1 {
+			return 0, false
+		}
+		if g != -1 {
 			granule, haveGranule = g, true
 		}
 		data = data[size:]

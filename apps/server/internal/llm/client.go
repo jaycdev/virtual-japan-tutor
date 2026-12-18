@@ -336,10 +336,12 @@ func (c *Client) parse(raw []byte, status int) (Result, error) {
 			return Result{}, &Error{Kind: ErrTruncated, Status: status, Detail: "the model used its whole token limit before giving an answer"}
 		}
 		detail := "the response contained no message content"
+		empty := true
 		if m.Refusal != nil && *m.Refusal != "" {
 			detail = "the model refused: " + c.clean(*m.Refusal)
+			empty = false
 		}
-		return Result{}, &Error{Kind: ErrBadResponse, Status: status, Detail: detail}
+		return Result{}, &Error{Kind: ErrBadResponse, Status: status, Detail: detail, EmptyReply: empty}
 	}
 	return Result{Content: *m.Content, Model: r.Model, FinishReason: r.Choices[0].FinishReason}, nil
 }
@@ -434,6 +436,15 @@ type Error struct {
 	Status     int // HTTP status, 0 if none was received
 	Detail     string
 	RetryAfter time.Duration
+	// EmptyReply marks a well-formed answer that simply had no content (and no refusal): the
+	// model had nothing to say, as opposed to the endpoint being broken.
+	EmptyReply bool
+}
+
+// IsEmptyReply reports whether err is a successful call whose answer was empty.
+func IsEmptyReply(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.EmptyReply
 }
 
 func (e *Error) Error() string {

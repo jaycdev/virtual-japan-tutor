@@ -2080,7 +2080,8 @@ components:
         multipart, a malformed field, or a body that cannot be read), `invalid_text` (not 1 to
         200 characters once trimmed), `invalid_source` (over 100 characters),
         `invalid_targets` (none, more than 50, or one without an `entSeq` or a spelling of 1 to
-        100 characters), `unknown_entry` (a Target Word is not a dictionary entry),
+        100 characters), `too_many_targets` (a merge would leave the sentence with more than 50
+        Target Words), `unknown_entry` (a Target Word is not a dictionary entry),
         `snapshot_not_webp`, `snapshot_too_wide` (over 1280 pixels), `voice_clip_not_opus` or
         `voice_clip_too_long` (over 15 seconds).
       content:

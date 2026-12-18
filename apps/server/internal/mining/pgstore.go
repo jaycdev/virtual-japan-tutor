@@ -278,6 +278,15 @@ func (s *PostgresStore) Merge(ctx context.Context, userID, id uuid.UUID, m Merge
 	if err := insertTargets(ctx, tx, userID, id, next, uniqueTargets(m.Targets)); err != nil {
 		return Sentence{}, err
 	}
+	// The row is locked, so no other merge can slip words in between this count and the commit.
+	var count int
+	if err := tx.QueryRow(ctx,
+		`SELECT count(*) FROM mined_sentence_targets WHERE sentence_id = $1`, id).Scan(&count); err != nil {
+		return Sentence{}, fmt.Errorf("mined sentence: %w", err)
+	}
+	if count > MaxTargets {
+		return Sentence{}, ErrTooManyTargets // the deferred rollback undoes the inserts
+	}
 	if err := putMedia(ctx, tx, userID, id, m.Snapshot, m.VoiceClip); err != nil {
 		return Sentence{}, err
 	}

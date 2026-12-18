@@ -74,6 +74,12 @@ CREATE CONSTRAINT TRIGGER mined_sentence_targets_keep_one
     DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION mined_sentence_needs_target();
 
+-- Moving a Target Word to another sentence takes it from the first just as a delete does.
+CREATE CONSTRAINT TRIGGER mined_sentence_targets_keep_one_on_move
+    AFTER UPDATE OF sentence_id ON mined_sentence_targets
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION mined_sentence_needs_target();
+
 -- The media, one row each and only when there is one: a Snapshot (WebP) and a Voice Clip
 -- (Opus in Ogg), kept as the server received them (ADR 0019). Deleted with the sentence.
 CREATE TABLE mined_sentence_snapshots (

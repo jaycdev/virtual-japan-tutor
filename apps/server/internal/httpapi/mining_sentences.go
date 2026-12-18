@@ -28,6 +28,7 @@ const (
 	codeInvalidSource       = "invalid_source"
 	codeInvalidTargets      = "invalid_targets"
 	codeUnknownEntry        = "unknown_entry"
+	codeTooManyTargets      = "too_many_targets"
 	codeSnapshotNotWebP     = "snapshot_not_webp"
 	codeSnapshotTooWide     = "snapshot_too_wide"
 	codeSnapshotTooLarge    = "snapshot_too_large"
@@ -179,6 +180,8 @@ func sentenceProblem(err error) (status int, p api.Error, ok bool) {
 		return 400, apiErr(codeInvalidSource, "The Source must be at most 100 characters."), true
 	case errors.Is(err, mining.ErrInvalidTargets):
 		return 400, apiErr(codeInvalidTargets, "Send 1 to 50 Target Words, each with an entSeq and a spelling of 1 to 100 characters."), true
+	case errors.Is(err, mining.ErrTooManyTargets):
+		return 400, apiErr(codeTooManyTargets, "The merge would leave the sentence with more than 50 Target Words."), true
 	case errors.Is(err, mining.ErrUnknownEntry):
 		return 400, apiErr(codeUnknownEntry, "A Target Word is not a dictionary entry."), true
 	case errors.Is(err, mining.ErrSnapshotNotWebP):

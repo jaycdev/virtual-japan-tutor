@@ -198,7 +198,11 @@ func (m *MemStore) Merge(_ context.Context, userID, id uuid.UUID, mg mining.Merg
 	if r == nil {
 		return mining.Sentence{}, mining.ErrNotFound
 	}
-	r.s.Targets = uniqueTargets(r.s.Targets, mg.Targets)
+	targets := uniqueTargets(r.s.Targets, mg.Targets)
+	if len(targets) > mining.MaxTargets {
+		return mining.Sentence{}, mining.ErrTooManyTargets
+	}
+	r.s.Targets = targets
 	if mg.Snapshot != nil {
 		r.snapshot = slices.Clone(mg.Snapshot)
 	}

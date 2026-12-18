@@ -82,13 +82,15 @@ type Entries interface {
 
 // Service is Mining's server-side logic.
 type Service struct {
-	providers  Resolver
-	analyser   Analyser
-	settings   Settings
-	store      Store
-	minedList  MinedList
-	entries    Entries
-	background func(job func())
+	providers   Resolver
+	analyser    Analyser
+	settings    Settings
+	store       Store
+	minedList   MinedList
+	entries     Entries
+	background  func(job func())
+	limit       *limiter
+	translating inflight
 }
 
 // Option changes how a Service works; tests use them.
@@ -104,7 +106,7 @@ func WithBackground(run func(job func())) Option {
 // NewService wires a Service.
 func NewService(providers Resolver, analyser Analyser, settings Settings, store Store, minedList MinedList, entries Entries, opts ...Option) *Service {
 	s := &Service{providers: providers, analyser: analyser, settings: settings, store: store, minedList: minedList, entries: entries,
-		background: func(job func()) { go job() }}
+		background: func(job func()) { go job() }, limit: newLimiter()}
 	for _, o := range opts {
 		o(s)
 	}
@@ -138,7 +140,8 @@ const ocrMaxTokens = 512 + llm.ReasoningHeadroom
 
 // ReadText sends the picture to the user's `ocr` AI Provider and returns the Japanese text
 // it reads, trimmed and on one line. ErrInvalidImage and ErrImageTooLarge are checked
-// before the provider is called; ErrNotAssigned while no provider is assigned to `ocr`;
+// before the provider is called; an empty reply (a picture with no text) is "", nil;
+// ErrNotAssigned while no provider is assigned to `ocr`;
 // otherwise the provider's own error (match with errors.Is against llm's kinds).
 func (s *Service) ReadText(ctx context.Context, userID uuid.UUID, image []byte) (string, error) {
 	if len(image) > MaxImageBytes {
@@ -156,6 +159,9 @@ func (s *Service) ReadText(ctx context.Context, userID uuid.UUID, image []byte) 
 		{Role: llm.RoleSystem, Content: ocrSystemPrompt},
 		{Role: llm.RoleUser, Content: "Read the Japanese text in this picture.", Images: []llm.Image{{MIME: mime, Data: image}}},
 	}, llm.Options{MaxTokens: ocrMaxTokens})
+	if llm.IsEmptyReply(err) {
+		return "", nil // a picture with no Japanese text in it: nothing was read, nothing is wrong
+	}
 	if err != nil {
 		return "", err
 	}

@@ -10,8 +10,8 @@ The Scanner and the MaruMori Companion don't log in with the Learner's username 
 
 | Scope | Allows | Given to |
 | --- | --- | --- |
-| `mining:write` | OCR, tokenizing, saving and merging Mined Sentences, adding to a Study List | Scanner |
-| `mining:read` | Reading Mined Sentences and their media for a word | Scanner, MaruMori Companion |
+| `mining:write` | OCR, tokenizing, saving and merging Mined Sentences, asking for a translation again, adding to a Study List | Scanner |
+| `mining:read` | Reading Mined Sentences, their media and their Sources | Scanner, MaruMori Companion |
 | `mining:delete` | Deleting a Mined Sentence | MaruMori Companion |
 
 A session from logging in keeps full access. A Device Token can never reach settings, AI Provider keys, the MaruMori key, Item Lists, Stories or account routes.

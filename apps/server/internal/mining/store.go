@@ -96,6 +96,9 @@ var (
 	ErrDuplicate = errors.New("mining: the Mined Sentence already exists")
 	// ErrNoTargets is a Mined Sentence created without a Target Word.
 	ErrNoTargets = errors.New("mining: a Mined Sentence needs at least one Target Word")
+	// ErrTooManyTargets is a merge that would leave a Mined Sentence with more than
+	// MaxTargets Target Words. Nothing is changed.
+	ErrTooManyTargets = errors.New("mining: a Mined Sentence has at most 50 Target Words")
 )
 
 // Store keeps Mined Sentences with their Target Words and media (ADR 0019). Every method
@@ -116,7 +119,8 @@ type Store interface {
 	// Snapshot and VoiceClip return the kept media; false when the sentence has none.
 	Snapshot(ctx context.Context, userID, id uuid.UUID) ([]byte, bool, error)
 	VoiceClip(ctx context.Context, userID, id uuid.UUID) ([]byte, bool, error)
-	// Merge adds Target Words and media to a Mined Sentence. ErrNotFound.
+	// Merge adds Target Words and media to a Mined Sentence. ErrNotFound; ErrTooManyTargets
+	// when it would end with more than MaxTargets Target Words, with nothing changed.
 	Merge(ctx context.Context, userID, id uuid.UUID, m Merge) (Sentence, error)
 	// Edit changes a Mined Sentence. deleted is true when its Target Words were set to
 	// none, which deletes it. ErrNotFound; ErrDuplicate when the new text and Source match

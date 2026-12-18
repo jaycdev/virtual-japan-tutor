@@ -90,9 +90,11 @@ type resolver struct {
 	story    *llm.Client // the story task's; none assigned when nil
 }
 
-func newClient(t *testing.T, v *vision) *llm.Client {
+func newClient(t *testing.T, v *vision) *llm.Client { return newClientAt(t, v.URL) }
+
+func newClientAt(t *testing.T, url string) *llm.Client {
 	t.Helper()
-	c, err := llm.New(llm.Config{BaseURL: v.URL, Model: "vision-test"},
+	c, err := llm.New(llm.Config{BaseURL: url, Model: "vision-test"},
 		llm.WithSleep(func(context.Context, time.Duration) error { return nil }), llm.WithMaxAttempts(1))
 	if err != nil {
 		t.Fatal(err)
@@ -218,6 +220,14 @@ func TestReadTextSendsTheImageAndAsksForTheDialogueOnly(t *testing.T) {
 		if !strings.Contains(strings.ToLower(instructions.String()), strings.ToLower(want)) {
 			t.Errorf("the prompt never says %q:\n%s", want, instructions.String())
 		}
+	}
+}
+
+func TestReadTextOfAPictureWithNoTextIsEmptyNotAnError(t *testing.T) {
+	svc, _, _ := newService(t, newVision(t, ""))
+	text, err := svc.ReadText(context.Background(), uuid.New(), pngBytes)
+	if err != nil || text != "" {
+		t.Fatalf("ReadText = %q, %v, want empty text and no error", text, err)
 	}
 }
 

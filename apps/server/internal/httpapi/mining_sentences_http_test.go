@@ -372,6 +372,23 @@ func TestMergingAddsTargetWordsAndKeepsTheMediaUnlessToldToReplaceThem(t *testin
 	}
 }
 
+func TestMergingPastFiftyTargetWordsIsRefusedAndChangesNothing(t *testing.T) {
+	o := newMiningEnv(t)
+	var fifty []api.MinedSentenceTarget
+	for i := 1; i <= 50; i++ {
+		fifty = append(fifty, tw(int64(i), "w"))
+	}
+	first := o.mine(t, map[string]string{"targets": targetsJSON(fifty...)}, nil)
+
+	rec := o.saveRaw(t, o.alice, saveFields(map[string]string{"merge": "true", "targets": targetsJSON(tw(51, "x"))}), nil)
+	wantError(t, rec, http.StatusBadRequest, "too_many_targets")
+	var after api.MinedSentence
+	mustJSON(t, o.get(t, o.alice, "/mining/sentences/"+first.Id.String()), &after)
+	if len(after.Targets) != 50 {
+		t.Errorf("%d Target Words after the refused merge, want 50", len(after.Targets))
+	}
+}
+
 func TestMergeWithNoDuplicateSavesANewSentence(t *testing.T) {
 	o := newMiningEnv(t)
 	rec := o.saveRaw(t, o.alice, saveFields(map[string]string{"merge": "true"}), nil)

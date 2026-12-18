@@ -154,8 +154,17 @@ func (s *Service) checkEntries(ctx context.Context, targets []Target) error {
 }
 
 // addToMinedList puts each Target Word on the Learner's Mined List as a vocabulary item,
-// through the Item List service. The list is made the first time.
-func (s *Service) addToMinedList(ctx context.Context, userID uuid.UUID, targets []Target) error {
+// through the Item List service. The list is made the first time. By the time it runs the
+// sentence is kept, so a failure is logged and not returned: failing the request would make
+// the Scanner retry into a duplicate. The words are added the next time the sentence is
+// merged into or edited.
+func (s *Service) addToMinedList(ctx context.Context, userID uuid.UUID, targets []Target) {
+	if err := s.putOnMinedList(ctx, userID, targets); err != nil {
+		slog.Warn("target words not added to the Mined List", "err", err)
+	}
+}
+
+func (s *Service) putOnMinedList(ctx context.Context, userID uuid.UUID, targets []Target) error {
 	if len(targets) == 0 {
 		return nil
 	}
@@ -206,9 +215,10 @@ func (s *Service) Save(ctx context.Context, userID uuid.UUID, req SaveRequest) (
 	}
 
 	normalised := Normalise(text)
-	// A second round finds the sentence another request kept between the check and the
-	// insert, so the answer is the same as if that request had come first.
-	for range 2 {
+	// Another round finds the sentence another request kept between the check and the
+	// insert, so the answer is the same as if that request had come first. A sentence
+	// deleted between the check and the merge is saved fresh, as if it had never been there.
+	for range 3 {
 		existing, found, err := s.store.FindDuplicate(ctx, userID, normalised, source)
 		if err != nil {
 			return SaveResult{}, err
@@ -217,7 +227,11 @@ func (s *Service) Save(ctx context.Context, userID uuid.UUID, req SaveRequest) (
 			if !req.Merge {
 				return SaveResult{}, &DuplicateError{Existing: existing}
 			}
-			return s.merge(ctx, userID, existing, targets, req)
+			result, err := s.merge(ctx, userID, existing, targets, req)
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			return result, err
 		}
 		created, err := s.store.Create(ctx, userID, NewSentence{
 			Text: text, NormalisedText: normalised, Source: source, Targets: targets,
@@ -229,13 +243,20 @@ func (s *Service) Save(ctx context.Context, userID uuid.UUID, req SaveRequest) (
 		if err != nil {
 			return SaveResult{}, err
 		}
-		if err := s.addToMinedList(ctx, userID, targets); err != nil {
-			return SaveResult{}, err
-		}
+		s.addToMinedList(ctx, userID, targets)
 		s.translateInBackground(ctx, userID, created)
 		return SaveResult{Sentence: created}, nil
 	}
-	return SaveResult{}, ErrDuplicate
+	// Every round lost the race for the text, which is only possible while the winner is
+	// being deleted and remade under us. Answer as the plain duplicate it is.
+	existing, found, err := s.store.FindDuplicate(ctx, userID, normalised, source)
+	if err != nil {
+		return SaveResult{}, err
+	}
+	if !found {
+		return SaveResult{}, ErrDuplicate
+	}
+	return SaveResult{}, &DuplicateError{Existing: existing}
 }
 
 // merge adds the request's Target Words, and the media it says to take, to the existing
@@ -252,9 +273,7 @@ func (s *Service) merge(ctx context.Context, userID uuid.UUID, existing Sentence
 	if err != nil {
 		return SaveResult{}, err
 	}
-	if err := s.addToMinedList(ctx, userID, targets); err != nil {
-		return SaveResult{}, err
-	}
+	s.addToMinedList(ctx, userID, targets)
 	if merged.Translation == "" {
 		s.translateInBackground(ctx, userID, merged)
 	}
@@ -391,9 +410,7 @@ func (s *Service) Edit(ctx context.Context, userID, id uuid.UUID, req EditReques
 	if deleted {
 		return EditResult{Deleted: true}, nil
 	}
-	if err := s.addToMinedList(ctx, userID, added); err != nil {
-		return EditResult{}, err
-	}
+	s.addToMinedList(ctx, userID, added)
 	if got.Text != old.Text {
 		s.translateInBackground(ctx, userID, got)
 	}
@@ -421,13 +438,27 @@ const translationMaxTokens = 512 + llm.ReasoningHeadroom
 // translation without making the caller wait. It runs on after the request that caused it
 // is gone (the Scanner does not hang around), under its own timeout, like the clips Read
 // Aloud makes. A failure leaves the sentence without a translation and is logged; the
-// Learner can ask again with Translate.
+// Learner can ask again with Translate. A sentence already queued or being translated for
+// this text is not started again.
 func (s *Service) translateInBackground(ctx context.Context, userID uuid.UUID, sen Sentence) {
+	key := inflightKey{id: sen.ID, text: sen.Text}
+	if !s.translating.begin(key) {
+		return // this text is already queued or being translated
+	}
 	detached := context.WithoutCancel(ctx)
 	s.background(func() {
+		defer s.translating.end(key)
 		ctx, cancel := context.WithTimeout(detached, translateTimeout)
 		defer cancel()
-		_, err := s.translateText(ctx, userID, sen.ID, sen.Text)
+		// At most MaxBackgroundTranslations at a time for a Learner; the rest wait here,
+		// within the timeout.
+		release, err := s.limit.acquire(ctx, userID)
+		if err != nil {
+			slog.Warn("mined sentence translation gave up waiting for its turn", "sentence", sen.ID, "err", err)
+			return
+		}
+		defer release()
+		_, err = s.translateText(ctx, userID, sen.ID, sen.Text)
 		switch {
 		case err == nil:
 		case errors.Is(err, aiprovider.ErrNotAssigned):

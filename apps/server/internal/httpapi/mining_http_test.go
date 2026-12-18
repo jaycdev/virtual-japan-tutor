@@ -228,6 +228,20 @@ func TestOCRReadsTheTextFromThePicture(t *testing.T) {
 	}
 }
 
+func TestOCROfAPictureWithNoTextIsAnEmptyTextNotAnError(t *testing.T) {
+	o := newMiningEnv(t)
+	o.assignOCR(t, visionReplying(t, ""))
+	rec := o.e.uploadImage(t, o.alice, testPNG, "image/png")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ocr = %d %s, want 200", rec.Code, rec.Body)
+	}
+	var got api.MiningOcrResult
+	mustJSON(t, rec, &got)
+	if got.Text != "" {
+		t.Errorf("text = %q, want empty", got.Text)
+	}
+}
+
 func TestOCRChecksThePictureByItsBytesNotTheDeclaredType(t *testing.T) {
 	o := newMiningEnv(t)
 	o.assignOCR(t, visionReplying(t, "はい"))

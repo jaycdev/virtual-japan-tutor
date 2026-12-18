@@ -43,10 +43,13 @@ func riffWebP(fourCC string, chunk []byte) []byte {
 
 // oggPage is one Ogg page carrying each packet as one lacing segment (every packet under
 // 255 bytes), with no checksum: the server reads structure, not integrity.
-func oggPage(granule int64, packets ...[]byte) []byte {
+func oggPage(granule int64, packets ...[]byte) []byte { return oggPageOfStream(1, granule, packets...) }
+
+// oggPageOfStream is oggPage in the logical stream with the given serial number.
+func oggPageOfStream(serial byte, granule int64, packets ...[]byte) []byte {
 	page := []byte("OggS\x00\x00")
 	page = binary.LittleEndian.AppendUint64(page, uint64(granule))
-	page = append(page, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) // serial, sequence, checksum
+	page = append(page, serial, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) // serial, sequence, checksum
 	page = append(page, byte(len(packets)))
 	for _, p := range packets {
 		page = append(page, byte(len(p)))
@@ -139,6 +142,9 @@ func TestVoiceClipMustBeOpusInOggAtMostFifteenSeconds(t *testing.T) {
 		{"an ogg page cut short", opusClip(preSkip, preSkip+48000)[:60], mining.ErrVoiceClipNotOpus},
 		{"bytes after the last page", append(opusClip(preSkip, preSkip+48000), 0, 0, 0, 0, 0), mining.ErrVoiceClipNotOpus},
 		{"no page finishing a packet", oggPage(-1, opusHead(preSkip)), mining.ErrVoiceClipNotOpus},
+		{"a granule position below -1", append(oggPage(0, opusHead(preSkip)), oggPage(-2, []byte("x"))...), mining.ErrVoiceClipNotOpus},
+		{"a chained stream with a second OpusHead", append(opusClip(preSkip, preSkip+48000), oggPage(preSkip+48000, opusHead(0))...), mining.ErrVoiceClipNotOpus},
+		{"a chained stream with another serial number", append(opusClip(preSkip, preSkip+48000), oggPageOfStream(2, preSkip+96000, []byte("x"))...), mining.ErrVoiceClipNotOpus},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := mining.CheckVoiceClip(tc.data); !errors.Is(err, tc.want) {

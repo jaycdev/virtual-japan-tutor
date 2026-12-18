@@ -216,6 +216,27 @@ func storeContract(t *testing.T, newStore func(*testing.T) (mining.Store, func(s
 		}
 	})
 
+	t.Run("a merge that would pass fifty Target Words changes nothing", func(t *testing.T) {
+		s, user := newStore(t)
+		alice := user("alice")
+		var full []mining.Target
+		for i := int64(1); i <= mining.MaxTargets; i++ {
+			full = append(full, word(i, "w"))
+		}
+		made := must(s.Create(ctx, alice, newSentence("あ", "", full...)))
+		_, err := s.Merge(ctx, alice, made.ID, mining.Merge{Targets: []mining.Target{word(1, "w"), word(51, "w")}, Snapshot: []byte("image")})
+		if !errors.Is(err, mining.ErrTooManyTargets) {
+			t.Fatalf("Merge = %v, want ErrTooManyTargets", err)
+		}
+		got, _, _ := s.Get(ctx, alice, made.ID)
+		if len(got.Targets) != mining.MaxTargets || got.HasSnapshot {
+			t.Errorf("sentence = %d Target Words, Snapshot %v, want it unchanged", len(got.Targets), got.HasSnapshot)
+		}
+		if _, err := s.Merge(ctx, alice, made.ID, mining.Merge{Targets: full}); err != nil {
+			t.Errorf("merging the words it already has = %v, want it accepted", err)
+		}
+	})
+
 	t.Run("lists newest first in pages, with the total", func(t *testing.T) {
 		s, user := newStore(t)
 		alice := user("alice")
@@ -463,5 +484,20 @@ func TestPostgresRefusesATargetWordRuleViolationEvenFromRawSQL(t *testing.T) {
 	}
 	if _, found, _ := s.Get(ctx, alice, made.ID); !found {
 		t.Error("the sentence is gone after the refused delete")
+	}
+}
+
+func TestPostgresRefusesMovingTheLastTargetWordToAnotherSentence(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.New(t)
+	s := mining.NewPostgresStore(pool)
+	alice := insertUser(t, pool, "alice")
+	one := must(s.Create(ctx, alice, newSentence("あ", "", word(1, "a"))))
+	two := must(s.Create(ctx, alice, newSentence("い", "", word(2, "b"))))
+	if _, err := pool.Exec(ctx, `UPDATE mined_sentence_targets SET sentence_id = $2 WHERE sentence_id = $1`, one.ID, two.ID); err == nil {
+		t.Error("the only Target Word of a sentence was moved to another, leaving it without one")
+	}
+	if got, _, _ := s.Get(ctx, alice, one.ID); len(got.Targets) != 1 {
+		t.Errorf("the sentence has %d Target Words after the refused move, want 1", len(got.Targets))
 	}
 }

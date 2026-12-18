@@ -225,6 +225,35 @@ func TestChatMapsFailuresToTypedErrors(t *testing.T) {
 	}
 }
 
+func TestIsEmptyReplyOnlyForAnAnswerWithNothingInIt(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+		want bool
+	}{
+		{"empty content", `{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":""}}]}`, true},
+		{"null content", `{"choices":[{"message":{"role":"assistant","content":null}}]}`, true},
+		{"blank content", `{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"  "}}]}`, true},
+		{"a refusal", `{"choices":[{"message":{"role":"assistant","content":null,"refusal":"no"}}]}`, false},
+		{"no choices", `{"choices":[]}`, false},
+		{"out of tokens", `{"choices":[{"finish_reason":"length","message":{"role":"assistant","content":""}}]}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t, func(w http.ResponseWriter, _ *http.Request, _ map[string]any) { _, _ = io.WriteString(w, tc.body) })
+			_, err := newClient(t, f, &sleeps{}).Chat(context.Background(), hello, llm.Options{})
+			if err == nil || !errors.Is(err, llm.ErrBadResponse) && !errors.Is(err, llm.ErrTruncated) {
+				t.Fatalf("err = %v, want a failure", err)
+			}
+			if got := llm.IsEmptyReply(err); got != tc.want {
+				t.Errorf("IsEmptyReply = %v, want %v (err %v)", got, tc.want, err)
+			}
+		})
+	}
+	if llm.IsEmptyReply(nil) || llm.IsEmptyReply(errors.New("x")) {
+		t.Error("IsEmptyReply is true for an error that is not an llm.Error")
+	}
+}
+
 func TestChatRetriesRateLimitHonouringRetryAfter(t *testing.T) {
 	f := newFake(t, fail(429, `{"error":{"message":"slow down"}}`, "Retry-After", "2"), reply("ok"))
 	s := &sleeps{}
