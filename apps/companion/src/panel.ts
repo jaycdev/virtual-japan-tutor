@@ -75,17 +75,20 @@ export interface Panel {
 }
 
 // The colours, sizes and base look are in styles.ts: MaruMori's own theme variables.
-// A narrow screen and the compact layout both stack the card, so those rules are written once.
+// The compact layout keeps the Snapshot beside the sentence, only smaller: a Snapshot is a
+// whole window, and cropping it to a strip cuts off the dialogue box at its bottom. Only a
+// narrow screen stacks the card, and then the Snapshot keeps its full 16:9 shape.
 const COMPACT = ':host([data-layout="compact"])';
-const stacked = (scope: string) => `
-  ${scope} .card { flex-direction: column; align-items: stretch; gap: 16px; padding: 16px; }
-  ${scope} .thumb, ${scope} .thumb-skeleton { width: 100%; max-height: 160px; }
-  ${scope} .sentence { font-size: var(--vjt-lg); }
+const STACKED = `
+  .card { flex-direction: column; align-items: stretch; gap: 16px; padding: 16px; }
+  .thumb, .thumb-skeleton { width: 100%; }
+  .sentence { font-size: var(--vjt-lg); }
 `;
 
 const STYLE = `
   :host { display: block; margin: 32px 0; }
-  ${COMPACT} { width: 100%; max-width: 535px; margin: 16px auto; }
+  /* As wide as MaruMori's answer box on a review page (700px, measured live). */
+  ${COMPACT} { width: 100%; max-width: 700px; margin: 16px auto; }
   .panel { color: var(--vjt-text); font-size: var(--vjt-base); line-height: 1.5; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
   .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
@@ -134,8 +137,10 @@ const STYLE = `
   ${COMPACT} .origin { font-size: var(--vjt-sm); }
   ${COMPACT} .head { margin-bottom: 8px; }
   ${COMPACT} .pager .round { width: 28px; height: 28px; padding: 5px; }
-  ${stacked(COMPACT)}
-  @media (max-width: 560px) { ${stacked("")} }
+  ${COMPACT} .card { gap: 16px; padding: 16px; }
+  ${COMPACT} .thumb, ${COMPACT} .thumb-skeleton { width: 140px; }
+  ${COMPACT} .sentence { font-size: var(--vjt-lg); }
+  @media (max-width: 560px) { ${STACKED} }
 `;
 
 type Failure = Trouble["status"] | PanelFailure;
