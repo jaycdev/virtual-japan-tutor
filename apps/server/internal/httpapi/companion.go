@@ -29,7 +29,10 @@ const (
 
 // WithCompanion enables GET /companion.user.js, serving script. With trustProxy the request's
 // X-Forwarded-Proto and X-Forwarded-Host decide the address written into the script; without it
-// they are ignored (see companion.OriginOf).
+// they are ignored. Either way the request's ?origin= hint can raise http to https for the same
+// host, and an invalid hint is ignored rather than refused (see companion.OriginOf). Caches key on
+// the URL, query included, and the ETag follows the rendered body, so a hinted and an unhinted
+// answer never share a validator unless they are the same script.
 func WithCompanion(script *companion.Script, trustProxy bool) Option {
 	return func(s *server) { s.companion, s.trustProxy = script, trustProxy }
 }

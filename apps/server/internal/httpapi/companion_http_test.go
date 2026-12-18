@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +46,11 @@ func builtCompanion(t *testing.T) *companion.Script {
 }
 
 func getCompanion(h http.Handler, host string, headers map[string]string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest("GET", "/companion.user.js", nil)
+	return getCompanionAt(h, "/companion.user.js", host, headers)
+}
+
+func getCompanionAt(h http.Handler, target, host string, headers map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("GET", target, nil)
 	req.Host = host
 	for k, v := range headers {
 		req.Header.Set(k, v)
@@ -168,6 +173,113 @@ func TestTheOriginHeaderIsAlsoOnAHeadRequest(t *testing.T) {
 	}
 	if got := rec.Header().Get("X-VJT-Companion-Origin"); got != "http://vjt.lan:8080" {
 		t.Errorf("X-VJT-Companion-Origin = %q", got)
+	}
+}
+
+// Behind a TLS proxy that passes the Host but sets no X-Forwarded-* the server sees plain http.
+// The install link carries the page's own origin, and that raises the script to https.
+func TestTheInstallLinkOriginRaisesTheScriptToHTTPSBehindAProxyThatHidesIt(t *testing.T) {
+	const hint = "/companion.user.js?origin=https%3A%2F%2Fvjt.example.com"
+	for _, trust := range []bool{false, true} {
+		h := companionHandler(t, builtCompanion(t), trust)
+		rec := getCompanionAt(h, hint, "vjt.example.com", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("trust %v: status = %d %s", trust, rec.Code, rec.Body)
+		}
+		body := rec.Body.String()
+		for _, want := range []string{
+			"// @connect      vjt.example.com\n",
+			"// @updateURL    https://vjt.example.com/companion.user.js?origin=https%3A%2F%2Fvjt.example.com\n",
+			`var SERVER = "https://vjt.example.com";`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("trust %v: body lacks %q:\n%s", trust, want, body)
+			}
+		}
+		if got := rec.Header().Get("X-VJT-Companion-Origin"); got != "https://vjt.example.com" {
+			t.Errorf("trust %v: X-VJT-Companion-Origin = %q, want the baked https origin", trust, got)
+		}
+	}
+}
+
+func TestTheUpdateURLsKeepTheHintSoAnUpdateCheckGetsTheSameScript(t *testing.T) {
+	h := companionHandler(t, builtCompanion(t), false)
+	first := getCompanionAt(h, "/companion.user.js?origin=https%3A%2F%2Fvjt.example.com", "vjt.example.com", nil)
+	// What Tampermonkey fetches from the @updateURL it was given.
+	var updateURL string
+	for _, line := range strings.Split(first.Body.String(), "\n") {
+		if rest, ok := strings.CutPrefix(line, "// @updateURL"); ok {
+			updateURL = strings.TrimSpace(rest)
+		}
+	}
+	path := strings.TrimPrefix(updateURL, "https://vjt.example.com")
+	again := getCompanionAt(h, path, "vjt.example.com", nil)
+	if again.Body.String() != first.Body.String() || again.Header().Get("ETag") != first.Header().Get("ETag") {
+		t.Fatalf("the update check (%s) got a different script:\n%s", updateURL, again.Body)
+	}
+	// Without the hint it is the http script, with another ETag: a validator of one is not a hit for the other.
+	plain := getCompanion(h, "vjt.example.com", map[string]string{"If-None-Match": first.Header().Get("ETag")})
+	if plain.Code != http.StatusOK || !strings.Contains(plain.Body.String(), `var SERVER = "http://vjt.example.com";`) {
+		t.Fatalf("the unhinted script = %d %s; want the http script, not a 304", plain.Code, plain.Body)
+	}
+	if strings.Contains(plain.Body.String(), "?origin=") {
+		t.Errorf("the unhinted script carries a hint:\n%s", plain.Body)
+	}
+	// The hinted script is revalidated with its own ETag.
+	revalidated := getCompanionAt(h, path, "vjt.example.com", map[string]string{"If-None-Match": first.Header().Get("ETag")})
+	if revalidated.Code != http.StatusNotModified || revalidated.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("revalidating the hinted script = %d, want 304 with no-cache", revalidated.Code)
+	}
+}
+
+func TestTheInstallLinkOriginIsIgnoredWhenItIsNotAnUpgradeOfTheSameHost(t *testing.T) {
+	h := companionHandler(t, builtCompanion(t), false)
+	for name, query := range map[string]string{
+		"another host": "origin=https%3A%2F%2Fevil.example",
+		"another port": "origin=https%3A%2F%2Fvjt.lan%3A9443",
+		"downgrade":    "origin=http%3A%2F%2Fvjt.lan",
+		"malformed":    "origin=%zz",
+		"a path":       "origin=https%3A%2F%2Fvjt.lan%2Fx",
+		"empty":        "origin=",
+	} {
+		rec := getCompanionAt(h, "/companion.user.js?"+query, "vjt.lan", nil)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `var SERVER = "http://vjt.lan";`) || strings.Contains(rec.Body.String(), "?origin=") {
+			t.Errorf("%s: %d, want the plain http script:\n%s", name, rec.Code, rec.Body)
+		}
+		if got := rec.Header().Get("X-VJT-Companion-Origin"); got != "http://vjt.lan" {
+			t.Errorf("%s: X-VJT-Companion-Origin = %q", name, got)
+		}
+	}
+	// Over https already, a downgrading hint changes nothing.
+	req := httptest.NewRequest("GET", "/companion.user.js?origin=http%3A%2F%2Fvjt.lan", nil)
+	req.Host = "vjt.lan"
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec := httptest.NewRecorder()
+	companionHandler(t, builtCompanion(t), true).ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), `var SERVER = "https://vjt.lan";`) {
+		t.Errorf("a downgrading hint changed an https script:\n%s", rec.Body)
+	}
+}
+
+func TestAHostileInstallLinkOriginReachesNeitherTheHeadersNorTheScript(t *testing.T) {
+	h := companionHandler(t, builtCompanion(t), false)
+	for _, hint := range []string{
+		"https://vjt.lan\r\nX-Evil: 1",
+		"https://vjt.lan\"; steal(); \"",
+		"https://vjt.lan\n// @grant GM_download",
+		"https://vjt.lan'+alert(1)+'",
+	} {
+		rec := getCompanionAt(h, "/companion.user.js?origin="+url.QueryEscape(hint), "vjt.lan", nil)
+		if rec.Code != http.StatusOK || rec.Header().Get("X-Evil") != "" {
+			t.Errorf("hint %q: status %d, headers %v", hint, rec.Code, rec.Header())
+		}
+		body := rec.Body.String()
+		if strings.Contains(body, "steal") || strings.Contains(body, "@grant") || strings.Contains(body, "alert") || !strings.Contains(body, `var SERVER = "http://vjt.lan";`) {
+			t.Errorf("hint %q reached the script:\n%s", hint, body)
+		}
+		if got := rec.Header().Get("X-VJT-Companion-Origin"); got != "http://vjt.lan" {
+			t.Errorf("hint %q: X-VJT-Companion-Origin = %q", hint, got)
+		}
 	}
 }
 

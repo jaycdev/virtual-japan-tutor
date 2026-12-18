@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   COMPANION_SCOPES,
+  companionScriptUrl,
   deviceAbilityKeys,
   deviceDate,
   companionWouldBeInsecure,
@@ -60,6 +61,21 @@ describe("deviceDate", () => {
 
   it("puts readings over the kanji with furigana", () => {
     expect(deviceDate("2026-11-01T12:00:00Z", "ja-furigana").some((segment) => segment.ruby !== undefined)).toBe(true);
+  });
+});
+
+describe("companionScriptUrl", () => {
+  it("is the script on the page's own origin, carrying that origin as the hint", () => {
+    expect(companionScriptUrl("https://vjt.example.com")).toBe(
+      "https://vjt.example.com/companion.user.js?origin=https%3A%2F%2Fvjt.example.com",
+    );
+  });
+
+  it("keeps a port, and escapes the origin so it stays one query value", () => {
+    expect(companionScriptUrl("http://192.168.1.10:8080")).toBe(
+      "http://192.168.1.10:8080/companion.user.js?origin=http%3A%2F%2F192.168.1.10%3A8080",
+    );
+    expect(companionScriptUrl("https://[::1]:8443")).toBe("https://[::1]:8443/companion.user.js?origin=https%3A%2F%2F%5B%3A%3A1%5D%3A8443");
   });
 });
 

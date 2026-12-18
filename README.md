@@ -176,15 +176,22 @@ already written in, so you never type a URL.
 The script updates itself when you update the server. It calls only your server, from the browser, through
 Tampermonkey, so the server needs no extra CORS settings.
 
-**Behind a reverse proxy.** The address written into the script is the one your browser used to fetch it. When a
-proxy terminates HTTPS in front of the server, set `TRUST_PROXY_HEADERS=true` in `.env` (and make sure the proxy
-sets `X-Forwarded-Proto` and `X-Forwarded-Host`), or the script is written with the server's internal `http://`
-address. Leave it `false` otherwise: anyone can send those headers.
+**Behind a reverse proxy.** The address written into the script is the one your browser used to fetch it. The
+**Install the Companion script** link adds the address you are using (`/companion.user.js?origin=https%3A%2F%2F…`),
+so it works behind a TLS-terminating proxy (Caddy, Traefik, nginx) that passes the original `Host`, even with
+`TRUST_PROXY_HEADERS` unset: the server only ever takes that hint to raise `http` to `https` for the same host and
+port, never to lower it or to name another host, and ignores a hint that does not fit. The script's own update links
+carry the same `?origin=`, so updates keep the `https://` address. Reinstall the Companion from the link if you
+installed it before this, when it was written with `http://`.
+
+Set `TRUST_PROXY_HEADERS=true` in `.env` (and make sure the proxy sets `X-Forwarded-Proto` and `X-Forwarded-Host`)
+only when your proxy rewrites the `Host` it passes on, or for the other things that setting covers. Leave it `false`
+otherwise: anyone can send those headers.
 
 The Companion never sends the token over plain `http://`, except to `localhost`, `127.0.0.0/8`, `::1`, the private
 ranges `10/8`, `172.16/12` and `192.168/16`, and `.local` names: on any other `http://` address its panel says so
 instead of working. **Install Companion** also warns you, before you install, when you are on the server over
-HTTPS and the script would be written with `http://` (the server tells the page which address it would write, in
+HTTPS and the script would still be written with `http://` despite the hint (the server tells the page which address it would write, in
 the `X-VJT-Companion-Origin` header of `/companion.user.js`).
 
 Development builds of the image (every build that is not a release) number the script after the last release and the

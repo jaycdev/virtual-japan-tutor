@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"regexp"
 	"strconv"
@@ -93,9 +94,25 @@ type Rendered struct {
 	ETag string
 }
 
-// Render writes the origin and the version into the script.
+// ScriptPath is where the server serves the script, and the path its @updateURL and @downloadURL name.
+const ScriptPath = "/companion.user.js"
+
+// OriginHintParam is the query parameter that carries the origin the Learner's browser used, for
+// a server behind a TLS proxy that hides it (see OriginOf).
+const OriginHintParam = "origin"
+
+// Render writes the origin and the version into the script. When o was raised to https by the
+// request's hint (o.Hinted), the script's own update URLs carry the same hint, so Tampermonkey's
+// update checks reach the server the way the install did and get the same https script.
 func (s *Script) Render(o Origin) Rendered {
+	updateURL := o.String() + ScriptPath
+	if o.Hinted {
+		updateURL += "?" + OriginHintParam + "=" + url.QueryEscape(o.String())
+	}
 	body := strings.NewReplacer(
+		// First, so it wins over the bare origin placeholder at the same position (a Replacer
+		// compares in argument order).
+		originPlaceholder+ScriptPath, updateURL,
 		originPlaceholder, o.String(),
 		hostPlaceholder, o.Hostname(),
 		versionPlaceholder, s.version,
@@ -151,6 +168,8 @@ type Origin struct {
 	Scheme string // "http" or "https"
 	// Host is the host name or IP address, with the port when there is one ("[::1]:8080" for IPv6).
 	Host string
+	// Hinted is set when the request's ?origin= hint raised Scheme from http to https (see OriginOf).
+	Hinted bool
 }
 
 // String is the origin as a URL prefix: "https://vjt.example.com".
@@ -171,10 +190,20 @@ var hostPattern = regexp.MustCompile(`^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9
 
 const maxHostLength = 255
 
+// maxHintLength bounds the ?origin= hint, which is longer than a host by its scheme only.
+const maxHintLength = maxHostLength + len("https://")
+
 // OriginOf is the address r reached the server at: the scheme it came in on and the Host it
 // asked for. X-Forwarded-Proto and X-Forwarded-Host count only when trustProxy is set, for a
 // server behind a reverse proxy that sets them; anyone can send them otherwise, and the
 // answer decides where the Companion sends the Learner's token.
+//
+// A TLS-terminating proxy that passes the Host but not the scheme leaves the server believing the
+// request was plain http, so the request may also carry the origin the browser used, in its
+// ?origin= query (the web app's install link does). That hint is only ever taken as an upgrade
+// of what the server derived, and only when it cannot move the Companion's token anywhere
+// else: see raiseToHint. A hint that fails the rule is ignored, never an error: the script is then
+// the one the request would have got without it.
 func OriginOf(r *http.Request, trustProxy bool) (Origin, error) {
 	scheme := "http"
 	if r.TLS != nil {
@@ -193,11 +222,60 @@ func OriginOf(r *http.Request, trustProxy bool) (Origin, error) {
 	if (scheme != "http" && scheme != "https") || len(host) > maxHostLength || !hostPattern.MatchString(host) {
 		return Origin{}, ErrInvalidOrigin
 	}
-	host, ok := canonicalHost(scheme, host)
+	canonical, ok := canonicalHost(scheme, host)
 	if !ok {
 		return Origin{}, ErrInvalidOrigin
 	}
-	return Origin{Scheme: scheme, Host: host}, nil
+	origin := Origin{Scheme: scheme, Host: canonical}
+	// A Host that named the http default port (":80") is not the https default port the hint would mean.
+	namedDefaultPort := hasPort(host) && !hasPort(canonical)
+	if r.URL != nil && !namedDefaultPort {
+		if values := r.URL.Query()[OriginHintParam]; len(values) == 1 {
+			origin = raiseToHint(origin, values[0])
+		}
+	}
+	return origin, nil
+}
+
+// hasPort reports whether host (already checked against hostPattern) ends in ":port".
+func hasPort(host string) bool {
+	if strings.HasPrefix(host, "[") {
+		return !strings.HasSuffix(host, "]")
+	}
+	return strings.Contains(host, ":")
+}
+
+// raiseToHint is origin raised to https when hint, the page's own origin ("https://vjt.example.com"),
+// asks for it. It is accepted only when all of these hold, and origin is returned as it was otherwise:
+//
+//   - hint is an http(s) origin and nothing more: no userinfo, path, query or fragment, and a host
+//     that is one the script may carry (hostPattern);
+//   - origin is plain http and the hint is https: a hint can raise http to https, never lower
+//     https to http, so it cannot make the Companion send the token over a weaker connection;
+//   - the hint's host, written the way a browser writes an origin's host (canonicalHost, for the
+//     hint's scheme), is exactly the host the server derived (written the same way for its own
+//     scheme). That includes the port: a Host with no port (the proxy case: the browser leaves out
+//     the default port) matches https://vjt.example, and "vjt.example:8080" matches only a hint with
+//     :8080. A Host that named ":80" never matches (OriginOf skips the hint), since an https hint
+//     means port 443. The hint therefore never changes which host or port the token is sent to.
+func raiseToHint(origin Origin, hint string) Origin {
+	if origin.Scheme != "http" || len(hint) > maxHintLength {
+		return origin
+	}
+	u, err := url.Parse(hint)
+	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.User != nil || u.Path != "" || u.RawPath != "" ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawFragment != "" || strings.ContainsAny(hint, "?#") {
+		return origin
+	}
+	host := strings.ToLower(u.Host)
+	if len(host) > maxHostLength || !hostPattern.MatchString(host) {
+		return origin
+	}
+	host, ok := canonicalHost("https", host)
+	if !ok || host != origin.Host {
+		return origin
+	}
+	return Origin{Scheme: "https", Host: host, Hinted: true}
 }
 
 // canonicalHost writes host the way a browser writes an origin's host (what new URL(...).origin

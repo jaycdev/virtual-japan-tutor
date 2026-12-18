@@ -7,8 +7,8 @@
 import type { DeviceToken } from "@vjt/api-client";
 import {
   COMPANION_ORIGIN_HEADER,
-  COMPANION_SCRIPT_PATH,
   DEVICE_NAME_MAX_LENGTH,
+  companionScriptUrl,
   companionWouldBeInsecure,
   deviceAbilityKeys,
   deviceDate,
@@ -200,8 +200,9 @@ export function ConnectedDevicesSection() {
 }
 
 /**
- * The origin the server would write into the Companion script, when it is one the Companion
- * refuses (http, while this page is https because a proxy hides it). Null until known, and
+ * The origin the server would write into the Companion script for the install link (which carries
+ * this page's origin as a hint), when it is one the Companion refuses (http, while this page is
+ * https and the server could not take the hint, as a proxy that rewrites the Host cannot). Null until known, and
  * whenever the server cannot be asked: the Companion itself says the same in its panel.
  */
 function useInsecureCompanionOrigin(enabled: boolean): string | null {
@@ -211,7 +212,7 @@ function useInsecureCompanionOrigin(enabled: boolean): string | null {
     const controller = new AbortController();
     void (async () => {
       try {
-        const res = await fetch(`${window.location.origin}${COMPANION_SCRIPT_PATH}`, { method: "HEAD", signal: controller.signal });
+        const res = await fetch(companionScriptUrl(window.location.origin), { method: "HEAD", signal: controller.signal });
         const served = res.headers.get(COMPANION_ORIGIN_HEADER);
         if (companionWouldBeInsecure(window.location.protocol, served)) setOrigin(served);
       } catch {
@@ -295,9 +296,10 @@ function NewToken({ created, onDone }: { created: CreatedDeviceToken; onDone: ()
       ) : null}
       {forCompanion ? (
         <div className="flex flex-col gap-1">
-          {/* The server this page came from serves the script, with its own address written in. */}
+          {/* The server this page came from serves the script, with its own address written in; the
+              page's origin rides along so a TLS proxy that hides https cannot make it http. */}
           <a
-            href={`${window.location.origin}${COMPANION_SCRIPT_PATH}`}
+            href={companionScriptUrl(window.location.origin)}
             className="text-body font-medium text-primary underline underline-offset-4"
           >
             <T k="devices.companionInstallLink" />
