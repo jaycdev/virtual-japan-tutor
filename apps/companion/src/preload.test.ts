@@ -74,6 +74,17 @@ describe("the preload cache", () => {
     expect(cache.get(42)).not.toBeNull();
   });
 
+  it("sweeps the words that went stale when another is started, so a long review keeps no old Snapshot bytes", async () => {
+    const { cache, advance } = setup();
+    cache.start(1);
+    advance(PRELOAD_FRESH_MS);
+    cache.start(2);
+    // Had word 1 only been left to age, it would be good again if the clock were moved back; it is gone.
+    advance(-PRELOAD_FRESH_MS + 1);
+    expect(cache.get(1)).toBeNull();
+    expect(cache.get(2)).not.toBeNull();
+  });
+
   it("keeps words apart", async () => {
     const { api, cache } = setup();
     cache.start(1);

@@ -348,7 +348,7 @@ const submitToken = (value: string) => {
   if (!input) throw new Error("no settings dialog");
   input.value = value;
   input.dispatchEvent(new Event("input", { bubbles: true }));
-  dialogRoot()?.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+  dialogButton("Save")?.click();
 };
 
 describe("the Device Token", () => {
@@ -404,7 +404,7 @@ describe("the Device Token", () => {
     expect(sentenceText()).toBe("三番目の食べる文。");
   });
 
-  it("ignores an empty field, and a token a script of the page 'pasted' by submitting the form", async () => {
+  it("ignores a token a script of the page 'pasted' by clicking Save", async () => {
     const gm = fakeGm();
     const started = startCompanion({
       gm,
@@ -413,7 +413,7 @@ describe("the Device Token", () => {
       serverOrigin: ORIGIN,
       shadowMode: "open",
       // A script's event is not the Learner's.
-      isUserEvent: (event) => event.type !== "submit",
+      isUserEvent: (event) => event.type !== "click",
     });
     stop = started;
     await settle();
@@ -1104,6 +1104,96 @@ describe("preloading on a review", () => {
     await settle();
     expect(listed(api)).toHaveLength(2);
     expect(maruMori.asked).toEqual([QUEUE_URL, QUEUE_URL]);
+  });
+
+  describe("a question that comes back to the screen", () => {
+    const answerIt = async (answered: "correct" | "incorrect" = "incorrect") => {
+      question({ answered });
+      await settle();
+    };
+
+    it("after a wrong answer retried, is drawn from the cache again without asking the server", async () => {
+      question();
+      const { api } = setup();
+      await settle();
+      await answerIt();
+      question();
+      await settle();
+      expect(host()).toBeNull();
+      await answerIt("correct");
+      expect(sentenceText()).toBe("熱気の文。");
+      expect(listed(api)).toHaveLength(1);
+      expect(api.snapshot).toHaveBeenCalledTimes(1);
+    });
+
+    it("is preloaded again when the first preload failed", async () => {
+      question();
+      const api = fakeApi({ sentences: { status: "ok", sentences, total: 2 }, snapshot: bytes(1) });
+      api.listMinedSentences.mockResolvedValueOnce({ status: "unreachable" });
+      setup({ api });
+      await settle();
+      await answerIt();
+      // The answer asked the normal way (a second call) and the retry of the question is a third.
+      expect(listed(api)).toHaveLength(2);
+      question();
+      await settle();
+      expect(listed(api)).toHaveLength(3);
+      expect(host()).toBeNull();
+      await answerIt("correct");
+      expect(listed(api)).toHaveLength(3);
+      expect(sentenceText()).toBe("熱気の文。");
+    });
+
+    it("is preloaded again once its sentences went stale", async () => {
+      question();
+      let now = 1_000;
+      const { api } = setup({ now: () => now });
+      await settle();
+      await answerIt();
+      now += PRELOAD_FRESH_MS + 1;
+      question();
+      await settle();
+      expect(listed(api)).toHaveLength(2);
+    });
+
+    it("is preloaded again after one of the word's sentences was deleted", async () => {
+      question();
+      const { api } = setup();
+      await settle();
+      await answerIt("correct");
+      [...(panelRoot()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Delete")?.click();
+      panelRoot()?.querySelector<HTMLButtonElement>(".confirm button.solid")?.click();
+      await settle();
+      expect(api.deleteMinedSentence).toHaveBeenCalledTimes(1);
+      question();
+      await settle();
+      expect(listed(api)).toHaveLength(2);
+    });
+
+    it("is preloaded again after another question was on screen in between", async () => {
+      question();
+      const api = fakeApi({ sentences: { status: "ok", sentences, total: 2 }, snapshot: bytes(1) });
+      api.listMinedSentences.mockResolvedValueOnce({ status: "unreachable" });
+      setup({ api });
+      await settle();
+      expect(listed(api)).toHaveLength(1);
+      question({ text: "支給" });
+      await settle();
+      question();
+      await settle();
+      expect(listed(api)).toEqual([ENT_SEQ, "1310130", ENT_SEQ]);
+    });
+
+    it("is still preloaded only once however often the page changes while it is on screen", async () => {
+      question();
+      const { api } = setup();
+      await settle();
+      document.body.append(document.createElement("div"));
+      await settle();
+      document.body.append(document.createElement("div"));
+      await settle();
+      expect(listed(api)).toHaveLength(1);
+    });
   });
 
   it("does nothing before the answer with the setting off: the queue and the sentences wait for the answer, as before", async () => {

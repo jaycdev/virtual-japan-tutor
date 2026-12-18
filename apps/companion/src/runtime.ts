@@ -146,6 +146,8 @@ export function startCompanion(env: CompanionEnvironment): () => void {
   const retried = new Set<string>();
   /** The questions whose word was already asked about before an answer: once each, so a failed try is not repeated until the answer. */
   const preloadAttempted = new Set<string>();
+  /** The question that was preloaded last and is still on screen unanswered. */
+  let preloadedIdentity: string | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   /** The review question the panel was set up for. */
   let shownIdentity: string | null = null;
@@ -238,6 +240,7 @@ export function startCompanion(env: CompanionEnvironment): () => void {
     const identity = question.identity;
     if (!preloads || preloadAttempted.has(identity)) return;
     preloadAttempted.add(identity);
+    preloadedIdentity = identity;
     void questionResolved(question.text, identity).then((result) => {
       if (mine === visit && result.status === "found") preloads.start(result.entSeq);
     });
@@ -267,6 +270,14 @@ export function startCompanion(env: CompanionEnvironment): () => void {
     await settingsLoaded;
     if (mine !== visit) return;
     const question = readReviewQuestion(doc);
+    // A question is preloaded once while it is on screen unanswered. Once it is answered, or gone from the
+    // screen, it may be preloaded again when it comes back (a retry, a word whose sentences went stale,
+    // a preload that failed, a word whose sentence was deleted).
+    if (question?.answered) preloadAttempted.delete(question.identity);
+    if (preloadedIdentity !== null && preloadedIdentity !== question?.identity) {
+      preloadAttempted.delete(preloadedIdentity);
+      preloadedIdentity = null;
+    }
     const visible = question !== null && question.type === "vocabulary" && (question.answered || showBeforeAnswer);
     if (!question || !visible) {
       if (question?.type === "vocabulary" && !question.answered && preloading()) preloadQuestion(question, mine);

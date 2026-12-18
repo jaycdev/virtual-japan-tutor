@@ -28,7 +28,7 @@ function open(overrides: Partial<SettingsDialogOptions> = {}) {
     root,
     handlers,
     token: () => root.querySelector<HTMLInputElement>("input[type=password]")!,
-    form: () => root.querySelector("form")!,
+    save: () => [...root.querySelectorAll("button")].find((b) => b.textContent === "Save")!,
     button: (name: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === name),
     checkbox: (name: string) => [...root.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].find((c) => c.parentElement?.textContent === name)!,
     radio: (name: string) => [...root.querySelectorAll<HTMLInputElement>("input[type=radio]")].find((r) => r.parentElement?.textContent === name)!,
@@ -36,7 +36,12 @@ function open(overrides: Partial<SettingsDialogOptions> = {}) {
 }
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-const submit = (form: HTMLFormElement) => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+const enter = (input: HTMLElement) => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+const tab = (target: HTMLElement, shiftKey = false) => {
+  const event = new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, composed: true, cancelable: true });
+  target.dispatchEvent(event);
+  return event;
+};
 const type = (input: HTMLInputElement, value: string) => {
   input.value = value;
   input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -52,6 +57,9 @@ describe("the settings dialog's contents", () => {
     const d = open();
     expect(d.root.querySelector("h2")?.textContent).toBe("Companion settings");
     expect(d.token().type).toBe("password");
+    // A browser must not take the token for a marumori.io login: not a form, and a "new" password.
+    expect(d.token().autocomplete).toBe("new-password");
+    expect(d.root.querySelector("form")).toBeNull();
     expect(d.root.textContent).toContain("Paste the Device Token you made in Settings > Connected devices.");
     expect([...d.root.querySelectorAll("input[type=radio]")].map((r) => r.parentElement?.textContent)).toEqual([
       "English",
@@ -115,7 +123,7 @@ describe("the Device Token in the dialog", () => {
   it("is saved trimmed, from the field only, and the field is emptied and the status changes", async () => {
     const d = open();
     type(d.token(), "  secret-token  ");
-    submit(d.form());
+    d.save().click();
     await flush();
     expect(d.handlers.onSaveToken).toHaveBeenCalledWith("secret-token");
     expect(d.root.textContent).toContain("A Device Token is saved.");
@@ -124,10 +132,21 @@ describe("the Device Token in the dialog", () => {
     expect(d.host.isConnected).toBe(true);
   });
 
+  it("is saved with Enter in the field too, but not while an input method is composing", async () => {
+    const d = open();
+    type(d.token(), "secret-token");
+    d.token().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
+    await flush();
+    expect(d.handlers.onSaveToken).not.toHaveBeenCalled();
+    enter(d.token());
+    await flush();
+    expect(d.handlers.onSaveToken).toHaveBeenCalledWith("secret-token");
+  });
+
   it("is not saved when the field is empty", async () => {
     const d = open();
     type(d.token(), "   ");
-    submit(d.form());
+    d.save().click();
     await flush();
     expect(d.handlers.onSaveToken).not.toHaveBeenCalled();
   });
@@ -135,7 +154,8 @@ describe("the Device Token in the dialog", () => {
   it("is not saved by an event a script made", async () => {
     const d = open({ isUserEvent: () => false });
     type(d.token(), "secret-token");
-    submit(d.form());
+    d.save().click();
+    enter(d.token());
     await flush();
     expect(d.handlers.onSaveToken).not.toHaveBeenCalled();
   });
@@ -159,7 +179,7 @@ describe("the Device Token in the dialog", () => {
   it("says so, and keeps what was typed out of the status, when the token could not be kept", async () => {
     const d = open({ onSaveToken: vi.fn(async () => false) });
     type(d.token(), "secret-token");
-    submit(d.form());
+    d.save().click();
     await flush();
     expect(d.root.textContent).toContain("The token could not be saved");
     expect(d.root.textContent).not.toContain("A Device Token is saved.");
@@ -173,7 +193,7 @@ describe("the Device Token in the dialog", () => {
       }),
     });
     type(d.token(), "secret-token");
-    submit(d.form());
+    d.save().click();
     await flush();
     expect(d.root.textContent).toContain("The token could not be saved");
   });
@@ -264,7 +284,10 @@ describe("keys in the dialog", () => {
   it("never reach the page: not what is typed, not a paste, not Enter", () => {
     const d = open();
     const heard = vi.fn();
-    const types = ["keydown", "keyup", "keypress", "input", "beforeinput", "paste", "copy", "cut"];
+    const types = [
+      "keydown", "keyup", "keypress", "input", "beforeinput", "textInput",
+      "compositionstart", "compositionupdate", "compositionend", "paste", "copy", "cut",
+    ];
     for (const name of types) {
       document.addEventListener(name, heard);
       window.addEventListener(name, heard);
@@ -277,5 +300,68 @@ describe("keys in the dialog", () => {
       document.removeEventListener(name, heard);
       window.removeEventListener(name, heard);
     }
+  });
+});
+
+describe("focus in the dialog", () => {
+  const focused = (d: ReturnType<typeof open>) => d.root.activeElement;
+
+  it("starts in the token field", () => {
+    const d = open();
+    expect(focused(d)).toBe(d.token());
+  });
+
+  it("stays inside after Clear removes the button that had it, on the dialog itself", async () => {
+    const d = open({ hasToken: true });
+    d.button("Clear")?.focus();
+    d.button("Clear")?.click();
+    await flush();
+    expect(d.button("Clear")).toBeUndefined();
+    expect(d.root.activeElement).toBe(d.root.querySelector(".dialog"));
+    // A key typed there is the dialog's, and never MaruMori's.
+    const heard = vi.fn();
+    document.addEventListener("keydown", heard);
+    d.root.querySelector(".dialog")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    document.removeEventListener("keydown", heard);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("keeps a focused control's focus when the dialog is drawn again", () => {
+    const d = open();
+    d.radio("English").focus();
+    d.radio("日本語").checked = true;
+    d.radio("日本語").dispatchEvent(new Event("change", { bubbles: true }));
+    expect(focused(d)).toBe(d.root.querySelector('[data-focus="language-en"]'));
+  });
+
+  it("wraps Tab from the last control to the first, and Shift+Tab from the first to the last", () => {
+    const d = open();
+    const controls = [...d.root.querySelectorAll<HTMLElement>("input, button")];
+    const first = controls[0]!;
+    const last = controls.at(-1)!;
+    expect(last).toBe(d.button("Close"));
+    last.focus();
+    expect(tab(last).defaultPrevented).toBe(true);
+    expect(focused(d)).toBe(first);
+    expect(tab(first, true).defaultPrevented).toBe(true);
+    expect(focused(d)).toBe(last);
+  });
+
+  it("leaves Tab between the controls in the middle to the browser", () => {
+    const d = open();
+    d.token().focus();
+    expect(tab(d.token()).defaultPrevented).toBe(false);
+    expect(tab(d.token(), true).defaultPrevented).toBe(true);
+  });
+
+  it("takes Tab from the dialog itself to the first control, and Shift+Tab to the last", () => {
+    const d = open();
+    const dialog = d.root.querySelector<HTMLElement>(".dialog")!;
+    dialog.focus();
+    tab(dialog);
+    expect(focused(d)).toBe(d.token());
+    dialog.focus();
+    tab(dialog, true);
+    expect(focused(d)).toBe(d.button("Close"));
   });
 });

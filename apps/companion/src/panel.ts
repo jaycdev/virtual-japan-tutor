@@ -505,7 +505,7 @@ export function createPanel(options: PanelOptions): Panel {
     const line = textEl("p", TROUBLE_LINES[failure], { origin: serverOrigin }, className);
     if (failure === "no-token" || failure === "refused") {
       line.append(doc.createTextNode(" "));
-      line.append(button("companion.menuSetToken", onSetToken, "pill blue"));
+      line.append(button("companion.setToken", onSetToken, "pill blue"));
     }
     return line;
   };

@@ -1712,7 +1712,7 @@ export const strings = {
   },
   // — The MaruMori Companion (issue #153, ADR 0021) —
   // The Companion runs on MaruMori's own pages and reads this table through @vjt/core.
-  "companion.menuSetToken": { en: "Set Device Token", ja: "デバイストークンを設定《せってい》" },
+  "companion.setToken": { en: "Set Device Token", ja: "デバイストークンを設定《せってい》" },
   "companion.tokenPrompt": {
     en: "Paste the Device Token you made in Settings > Connected devices.",
     ja: "設定《せってい》の「接続済《せつぞくず》みデバイス」で作《つく》ったデバイストークンを貼《は》り付《つ》けてください。",

@@ -64,8 +64,10 @@ export function createPreloadCache({ api, now = () => Date.now() }: PreloadCache
 
   return {
     start(entSeq) {
+      // A long review does not keep the Snapshot bytes of every word it has asked about.
+      for (const [other, entry] of entries) if (!fresh(entry)) entries.delete(other);
       const known = entries.get(entSeq);
-      if (known && fresh(known)) return;
+      if (known) return;
 
       // The API reports its own troubles as answers; a throw is one it did not foresee.
       const list = api.listMinedSentences(entSeq).catch((): SentencesResult => ({ status: "failed" }));

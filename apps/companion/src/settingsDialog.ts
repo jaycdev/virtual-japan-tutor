@@ -55,7 +55,8 @@ const STYLE = `
   h2 { margin: 0; color: var(--vjt-title); font-size: var(--vjt-xl); font-weight: 700; }
   fieldset { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
   legend, .heading { display: block; padding: 0; margin: 0 0 8px; color: var(--vjt-title); font-weight: 500; }
-  form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+  .token { display: flex; flex-direction: column; gap: 8px; }
+  .dialog:focus { outline: none; }
   input[type="password"] { display: block; width: 100%; padding: 10px 12px; font: inherit; color: var(--vjt-title); background: var(--vjt-input); border: 1px solid transparent; border-radius: 8px; transition: var(--vjt-transition); }
   input[type="password"]:focus-visible { outline: 2px solid var(--vjt-accent); outline-offset: 0; }
   .choice { display: flex; align-items: flex-start; gap: 10px; color: var(--vjt-title); cursor: pointer; }
@@ -72,7 +73,23 @@ const STYLE = `
 `;
 
 /** Events a page-level listener might use to read a token as it is typed or pasted, or to run MaruMori's own shortcuts. */
-const KEPT_IN = ["keydown", "keyup", "keypress", "input", "beforeinput", "paste", "copy", "cut"] as const;
+const KEPT_IN = [
+  "keydown",
+  "keyup",
+  "keypress",
+  "input",
+  "beforeinput",
+  "textInput",
+  "compositionstart",
+  "compositionupdate",
+  "compositionend",
+  "paste",
+  "copy",
+  "cut",
+] as const;
+
+/** What Tab can reach in the dialog. */
+const FOCUSABLE = "input:not(:disabled), button:not(:disabled)";
 
 const open = new WeakMap<Document, { closed: Promise<void>; close(): void; host: HTMLElement }>();
 
@@ -110,6 +127,7 @@ export function openSettingsDialog(options: SettingsDialogOptions): Promise<void
     style.textContent = BASE_STYLE + STYLE;
     const dialog = doc.createElement("div");
     dialog.className = "dialog";
+    dialog.tabIndex = -1;
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     root.append(style, dialog);
@@ -169,17 +187,26 @@ export function openSettingsDialog(options: SettingsDialogOptions): Promise<void
     };
 
     const drawToken = (): HTMLElement => {
-      const form = el("form");
+      // Not a <form>: a submitted password form is what makes a browser offer to save the token as a marumori.io login.
+      const section = el("div", "token");
       const label = el("label");
       const input = el("input");
       // A password field: the token is a secret, and it is not shown over the Learner's shoulder.
       input.type = "password";
-      input.autocomplete = "off";
+      input.autocomplete = "new-password";
       input.spellcheck = false;
       input.value = typed;
       input.dataset.focus = "token";
       input.addEventListener("input", () => {
         typed = input.value;
+      });
+      // The token is only ever what was typed or pasted into the field, by the Learner.
+      const save = () => {
+        const token = typed.trim();
+        if (token !== "") void applyToken(() => options.onSaveToken(token), true);
+      };
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.isComposing && isUserEvent(event)) save();
       });
       label.append(words("span", "companion.settingsToken", "heading"), input);
 
@@ -197,19 +224,16 @@ export function openSettingsDialog(options: SettingsDialogOptions): Promise<void
         });
         buttons.append(clear);
       }
-      const save = words("button", "mining.save", "save");
-      save.type = "submit";
-      save.dataset.focus = "save";
-      buttons.append(save);
-
-      form.addEventListener("submit", (event) => {
-        event.preventDefault();
-        // The token is only ever what was typed or pasted into the field, by the Learner.
-        const token = typed.trim();
-        if (isUserEvent(event) && token !== "") void applyToken(() => options.onSaveToken(token), true);
+      const saveButton = words("button", "mining.save", "save");
+      saveButton.type = "button";
+      saveButton.dataset.focus = "save";
+      saveButton.addEventListener("click", (event) => {
+        if (isUserEvent(event)) save();
       });
-      form.append(label, words("p", "companion.tokenPrompt", "quiet"), status, buttons);
-      return form;
+      buttons.append(saveButton);
+
+      section.append(label, words("p", "companion.tokenPrompt", "quiet"), status, buttons);
+      return section;
     };
 
     const drawLanguage = (): HTMLElement => {
@@ -257,7 +281,8 @@ export function openSettingsDialog(options: SettingsDialogOptions): Promise<void
     };
 
     function draw() {
-      const focused = (root.activeElement as HTMLElement | null)?.dataset?.focus;
+      const active = root.activeElement as HTMLElement | null;
+      const focused = active?.dataset?.focus;
       dialog.setAttribute("aria-label", say(language, "companion.settingsTitle"));
       const close = words("button", "common.close", "close");
       close.type = "button";
@@ -266,12 +291,36 @@ export function openSettingsDialog(options: SettingsDialogOptions): Promise<void
       const footer = el("div", "buttons");
       footer.append(close);
       dialog.replaceChildren(words("h2", "companion.settingsTitle"), drawToken(), drawLanguage(), drawReviews(), footer);
-      if (focused) root.querySelector<HTMLElement>(`[data-focus="${focused}"]`)?.focus();
+      // Focus stays in the dialog: on the same control, or on the dialog itself when that control is gone
+      // (Clear removes itself), so the next key never lands on MaruMori's page.
+      if (active) {
+        const same = focused ? root.querySelector<HTMLElement>(`[data-focus="${focused}"]`) : null;
+        (same ?? dialog).focus();
+      }
     }
+
+    /** Tab goes round the dialog's own controls: it never moves on into MaruMori's page. */
+    const keepTabInside = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const controls = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (!first || !last) return;
+      const active = root.activeElement;
+      const outside = active === null || active === dialog;
+      if (event.shiftKey ? outside || active === first : active === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (outside) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
 
     for (const type of KEPT_IN) dialog.addEventListener(type, (event) => event.stopPropagation());
     // A click inside the shadow root reaches the host retargeted to the host, so the dialog
     // keeps its clicks to itself and only a click on the backdrop closes it.
+    dialog.addEventListener("keydown", keepTabInside);
     dialog.addEventListener("click", (event) => event.stopPropagation());
     host.addEventListener("click", (event) => {
       if (event.target === host) finish();
