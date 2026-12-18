@@ -32,6 +32,14 @@ type Config struct {
 	// WebDir is the directory of the built web app to serve from the same origin as the API
 	// (env WEB_DIR). Empty (the default) serves the API only; the server image sets it.
 	WebDir string
+	// CompanionScript is the built MaruMori Companion userscript to serve at /companion.user.js
+	// (env COMPANION_SCRIPT). Empty (the default) leaves the route answering 404; the server
+	// image sets it.
+	CompanionScript string
+	// TrustProxyHeaders makes the Companion's address follow X-Forwarded-Proto and
+	// X-Forwarded-Host (env TRUST_PROXY_HEADERS, default false). Set it only behind a reverse
+	// proxy that sets both: anyone can send them otherwise.
+	TrustProxyHeaders bool
 	// SecretsKey is the 32-byte key for encrypting stored secrets (env SECRETS_KEY, base64, required).
 	SecretsKey []byte
 	// SessionTTL is how long a login session lasts (env SESSION_TTL, default 720h = 30 days).
@@ -86,6 +94,8 @@ func Load(getenv func(string) string) (Config, error) {
 		DatabaseURL: getenv("DATABASE_URL"),
 		WebDir:      getenv("WEB_DIR"),
 
+		CompanionScript: getenv("COMPANION_SCRIPT"),
+
 		BootstrapUsername: getenv("VJT_BOOTSTRAP_USERNAME"),
 		BootstrapPassword: getenv("VJT_BOOTSTRAP_PASSWORD"),
 	}
@@ -105,6 +115,11 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if cfg.IdleTimeout, err = duration(getenv, "HTTP_IDLE_TIMEOUT", 60*time.Second); err != nil {
 		return Config{}, err
+	}
+	if trust := getenv("TRUST_PROXY_HEADERS"); trust != "" {
+		if cfg.TrustProxyHeaders, err = strconv.ParseBool(trust); err != nil {
+			return Config{}, fmt.Errorf("TRUST_PROXY_HEADERS: %w", err)
+		}
 	}
 	if cfg.MaxBodyBytes, err = positiveInt(getenv, "HTTP_MAX_BODY_BYTES", 1<<20); err != nil {
 		return Config{}, err

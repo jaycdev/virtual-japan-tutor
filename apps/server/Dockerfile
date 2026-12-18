@@ -13,11 +13,15 @@ RUN go mod download
 COPY apps/server/ ./
 # VERSION is reported by GET /health (internal/buildinfo). publish.yml sets it; local builds say "unknown".
 ARG VERSION=unknown
+# DEV_BASE and BUILT_AT make the Companion's @version grow with every build of main (internal/companion).
+ARG DEV_BASE=
+ARG BUILT_AT=
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
-    -ldflags="-s -w -X github.com/jaycdev/virtual-japan-tutor/apps/server/internal/buildinfo.Version=${VERSION}" \
+    -ldflags="-s -w -X github.com/jaycdev/virtual-japan-tutor/apps/server/internal/buildinfo.Version=${VERSION} -X github.com/jaycdev/virtual-japan-tutor/apps/server/internal/buildinfo.DevBase=${DEV_BASE} -X github.com/jaycdev/virtual-japan-tutor/apps/server/internal/buildinfo.BuiltAt=${BUILT_AT}" \
     -o /out/ ./cmd/server ./cmd/import
 
-# The web app (ADR-0010): apps/web, a Vite + React SPA. The build runs once on the build
+# The web app (ADR-0010): apps/web, a Vite + React SPA, and the MaruMori Companion (ADR-0021):
+# apps/companion, one userscript file the server serves at /companion.user.js. The build runs once on the build
 # platform (--platform=$BUILDPLATFORM) — dist/ is static files, so every target architecture's
 # final stage just COPYs it; the Go stage above is the only per-architecture work. Node matches
 # CI/mise (mise.toml). Workspace manifests come before the sources so pnpm install is reused
@@ -28,6 +32,7 @@ FROM --platform=$BUILDPLATFORM node:24.21.0-alpine AS web
 WORKDIR /src
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json turbo.json tsconfig.base.json .npmrc ./
 COPY apps/web/package.json apps/web/
+COPY apps/companion/package.json apps/companion/
 COPY apps/server/package.json apps/server/
 COPY packages/api-client/package.json packages/api-client/
 COPY packages/core/package.json packages/core/
@@ -37,10 +42,11 @@ COPY packages/api-client packages/api-client
 COPY packages/core packages/core
 COPY packages/design packages/design
 COPY apps/web apps/web
+COPY apps/companion apps/companion
 # The `...` suffix also runs the build scripts of the workspace deps (@vjt/design,
 # @vjt/api-client, @vjt/core) first, in topological order.
-RUN pnpm --filter @vjt/web... build
-RUN mkdir -p /out && cp -r apps/web/dist /out/web
+RUN pnpm --filter @vjt/web... --filter @vjt/companion... build
+RUN mkdir -p /out && cp -r apps/web/dist /out/web && cp apps/companion/dist/companion.user.js /out/companion.user.js
 
 # Reference data import: JMdict, KANJIDIC2, JLPT lists, Kanjium and the Grammar Catalogue.
 # Downloads land in a cache directory meant to be a named volume (no bind mounts).
@@ -62,8 +68,12 @@ RUN adduser -D -u 10001 app
 USER app
 COPY --from=build /out/server /usr/local/bin/server
 COPY --from=web /out/web /usr/share/vjt/web
+COPY --from=web /out/companion.user.js /usr/share/vjt/companion.user.js
 # Serve the web app at / next to the API. Unset WEB_DIR to run the API only.
-ENV WEB_DIR=/usr/share/vjt/web
+# The Companion is served at /companion.user.js with the server's own address written in; unset
+# COMPANION_SCRIPT to leave that route answering 404.
+ENV WEB_DIR=/usr/share/vjt/web \
+    COMPANION_SCRIPT=/usr/share/vjt/companion.user.js
 EXPOSE 8080
 # Migrations are embedded in the binary and applied on start.
 ENTRYPOINT ["server"]

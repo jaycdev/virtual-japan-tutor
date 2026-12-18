@@ -3,9 +3,10 @@
 !apps/server
 !data/grammar
 
-# What the web stage of apps/server/Dockerfile needs: apps/web, the workspace
-# packages it builds against, and the manifests pnpm checks for --frozen-lockfile.
+# What the web stage of apps/server/Dockerfile needs: apps/web and apps/companion, the workspace
+# packages they build against, and the manifests pnpm checks for --frozen-lockfile.
 !apps/web
+!apps/companion
 !packages
 !pnpm-workspace.yaml
 !pnpm-lock.yaml

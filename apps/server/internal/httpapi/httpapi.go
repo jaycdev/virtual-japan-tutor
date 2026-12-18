@@ -15,15 +15,18 @@ import (
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/api"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/auth"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/buildinfo"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/companion"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/dictionary"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/grammar"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/itemlist"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/knowngrammar"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/marumorisync"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mastery"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mining"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/practice"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/readaloud"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/story"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/studylist"
 )
 
 // Pinger reports whether the database is reachable.
@@ -38,8 +41,31 @@ const pingTimeout = 2 * time.Second
 // listed here (and opts out with `security: []` in api/openapi.yaml; a test keeps the
 // two in agreement). Keys are Go ServeMux patterns, "METHOD /path".
 var publicRoutes = map[string]bool{
-	"GET /health":      true,
-	"POST /auth/login": true,
+	"GET /health":            true,
+	"POST /auth/login":       true,
+	"GET /companion.user.js": true,
+}
+
+// deviceRoutes are the only routes a Device Token (ADR 0021) can reach, each with the scope
+// it needs. Every other route is session-only: a Device Token on it gets 403
+// insufficient_scope, and so does one without the route's scope. A route opts in with
+// `x-device-scope: <scope>` in api/openapi.yaml (a test keeps the two in agreement), so a
+// new route is session-only unless it is listed here. Keys are Go ServeMux patterns,
+// "METHOD /path", like publicRoutes.
+var deviceRoutes = map[string]auth.Scope{
+	"POST /mining/ocr":                        auth.ScopeMiningWrite,
+	"POST /mining/tokenize":                   auth.ScopeMiningWrite,
+	"POST /mining/sentences":                  auth.ScopeMiningWrite,
+	"POST /mining/sentences/{id}/translation": auth.ScopeMiningWrite,
+	"GET /mining/sentences":                   auth.ScopeMiningRead,
+	"GET /mining/sentences/{id}":              auth.ScopeMiningRead,
+	"GET /mining/sentences/{id}/snapshot":     auth.ScopeMiningRead,
+	"GET /mining/sentences/{id}/voice-clip":   auth.ScopeMiningRead,
+	"GET /mining/sources":                     auth.ScopeMiningRead,
+	"DELETE /mining/sentences/{id}":           auth.ScopeMiningDelete,
+
+	"GET /mining/marumori/study-lists":       auth.ScopeMiningWrite,
+	"POST /mining/marumori/study-list-items": auth.ScopeMiningWrite,
 }
 
 // DefaultMaxBodyBytes is the request body cap when WithMaxBodyBytes is not used.
@@ -47,6 +73,7 @@ const DefaultMaxBodyBytes = 1 << 20
 
 type server struct {
 	db           Pinger
+	deviceRoutes map[string]auth.Scope
 	auth         *auth.Service
 	ai           *aiprovider.Service
 	marumori     *marumorisync.Service
@@ -57,8 +84,12 @@ type server struct {
 	practice     *practice.Service
 	story        *story.Service
 	readAloud    *readaloud.Service
+	mining       *mining.Service
+	studyLists   *studylist.Service
 	dictionary   *dictionary.Service
 	itemLists    *itemlist.Service
+	companion    *companion.Script
+	trustProxy   bool
 	maxBody      int64
 }
 
@@ -88,7 +119,7 @@ func WithFocusSet(svc *mastery.Service) Option {
 
 // New returns the HTTP handler serving the API defined in api/openapi.yaml.
 func New(db Pinger, authn *auth.Service, opts ...Option) http.Handler {
-	s := &server{db: db, auth: authn, maxBody: DefaultMaxBodyBytes}
+	s := &server{db: db, auth: authn, maxBody: DefaultMaxBodyBytes, deviceRoutes: deviceRoutes}
 	for _, o := range opts {
 		o(s)
 	}
@@ -112,20 +143,22 @@ func New(db Pinger, authn *auth.Service, opts ...Option) http.Handler {
 			writeError(w, http.StatusBadRequest, "bad_request", "Malformed request")
 		},
 	})
-	return s.limitBody(inner)
+	return s.limitBody(s.withRequestOrigin(inner))
 }
 
 // limitBody caps every request body, public routes included, before anything decodes it.
 // A declared Content-Length over the cap is refused outright; otherwise the reader errors
-// once the cap is exceeded, which the JSON decoding error handler turns into a 413.
+// once the cap is exceeded, which the JSON decoding error handler turns into a 413. The cap
+// is the default one except for the routes in routeBodyLimits.
 func (s *server) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.ContentLength > s.maxBody {
+		limit := s.bodyLimitFor(r)
+		if r.ContentLength > limit {
 			writePayloadTooLarge(w)
 			return
 		}
 		if r.Body != nil {
-			r.Body = http.MaxBytesReader(w, r.Body, s.maxBody)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -136,7 +169,8 @@ func writePayloadTooLarge(w http.ResponseWriter) {
 }
 
 // requireSession authenticates every route not in publicRoutes, before the request body
-// is read, and attaches the caller's auth.Identity to the request context.
+// is read, and attaches the caller's auth.Identity to the request context. A session may
+// reach every route; a Device Token only the routes in deviceRoutes it holds the scope for.
 func (s *server) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if publicRoutes[r.Pattern] {
@@ -155,10 +189,19 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 		case err != nil:
 			slog.Error("authenticate", "err", err)
 			writeError(w, http.StatusInternalServerError, "internal", "Internal server error")
+		case id.IsDeviceToken() && !s.deviceMayReach(id, r.Pattern):
+			writeError(w, http.StatusForbidden, "insufficient_scope", "This Device Token is not allowed to use this route")
 		default:
 			next.ServeHTTP(w, r.WithContext(auth.WithIdentity(r.Context(), id)))
 		}
 	})
+}
+
+// deviceMayReach reports whether a Device Token may call the route: the route must be in
+// deviceRoutes and the token must hold the scope it names.
+func (s *server) deviceMayReach(id auth.Identity, pattern string) bool {
+	scope, ok := s.deviceRoutes[pattern]
+	return ok && id.Allows(scope)
 }
 
 // bearerToken extracts the token from "Authorization: Bearer <token>" (scheme is case-insensitive).

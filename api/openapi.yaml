@@ -8,7 +8,13 @@ info:
 servers:
   - url: http://localhost:8080
 # Authenticated by default: every operation requires a bearer session token unless it
-# explicitly opts out with `security: []` (only /health and /auth/login do).
+# explicitly opts out with `security: []` (only /health, /auth/login and /companion.user.js do).
+#
+# A Device Token (ADR 0021) is a second kind of bearer token. It may reach only the routes
+# that opt in with `x-device-scope: <scope>` on the operation; every other route is
+# session-only and answers a Device Token 403 `insufficient_scope`. OpenAPI 3.0 has no scopes
+# for HTTP bearer auth, hence the extension; the server's deviceRoutes map must agree
+# (a test checks).
 security:
   - bearerAuth: []
 paths:
@@ -30,6 +36,67 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /companion.user.js:
+    get:
+      operationId: getCompanionScript
+      security: []
+      summary: The MaruMori Companion userscript, with this server's address written in
+      description: >
+        The MaruMori Companion (ADR 0021) as a userscript for Tampermonkey, with the address of
+        the server it was fetched from written into its `@connect`, `@updateURL` and
+        `@downloadURL` lines and into the script itself, and the server's version as its
+        `@version`. Public, because Tampermonkey fetches it directly and again on every update
+        check; it never carries a token (the Learner pastes a Device Token into the Companion
+        once). The address comes from the request's own scheme and Host. `X-Forwarded-Proto` and
+        `X-Forwarded-Host` count only when the server is told to trust them
+        (`TRUST_PROXY_HEADERS`). Revalidated on each use (`Cache-Control: no-cache`, with an
+        `ETag`), so an update is seen as soon as the server has one. Not found when the server
+        was started without the built script (`companion_unavailable`).
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The userscript
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            text/javascript; charset=utf-8:
+              schema:
+                type: string
+        "304":
+          description: The copy the caller already has is current
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+            ETag:
+              required: true
+              schema:
+                type: string
+        "400":
+          description: The request's host is not one an address can be made from (code `invalid_host`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: This server has no Companion to serve (code `companion_unavailable`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /auth/login:
     post:
       operationId: login
@@ -93,6 +160,515 @@ paths:
                 $ref: "#/components/schemas/User"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /device-tokens:
+    get:
+      operationId: listDeviceTokens
+      summary: The Learner's Device Tokens
+      description: >
+        The Connected Devices' credentials (ADR 0021), oldest first: name, scopes, when each was
+        created and when it was last used. The token itself is never included; it is shown once,
+        when created. Session-only: a Device Token cannot list Device Tokens.
+      responses:
+        "200":
+          description: The Learner's Device Tokens
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeviceToken"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createDeviceToken
+      summary: Create a Device Token
+      description: >
+        Makes a long-lived token for a Connected Device, limited to the given scopes. The
+        response carries the token once; only its hash is stored, so it cannot be shown again.
+        Session-only: a Device Token cannot create Device Tokens.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceTokenCreateRequest"
+      responses:
+        "201":
+          description: The new Device Token and its secret, shown once
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceTokenCreated"
+        "400":
+          description: Name blank or over 60 characters, no scopes, or an unknown scope (`invalid_device_token`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /device-tokens/{id}:
+    delete:
+      operationId: revokeDeviceToken
+      summary: Revoke a Device Token
+      description: >
+        Deletes the token, so the device using it is refused from its next request. Session-only.
+      parameters:
+        - $ref: "#/components/parameters/DeviceTokenId"
+      responses:
+        "204":
+          description: The token is revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /mining/ocr:
+    post:
+      operationId: ocrImage
+      summary: Read the Japanese text in a picture (Mining OCR)
+      x-device-scope: mining:write
+      description: >
+        The Scanner sends the picture of the box the Learner drew (a PNG, JPEG or WebP of at
+        most 4 MB, checked by its bytes, not by the declared type) and gets back the Japanese
+        text in it (ADR 0020). The server sends the picture to the AI Provider assigned to the
+        `ocr` task, a chat model that accepts images, and asks for only the dialogue or caption
+        text exactly as written: no speaker names, no interface labels, no translation, no
+        commentary, with line breaks joined. The reply is trimmed and may be empty when the
+        model sees no text. It is not limited to 200 characters; the client trims before
+        `tokenizeMiningText` or saving. With no provider assigned to `ocr` the answer is 409
+        `ocr_not_assigned`, and clients open the picker with an empty text box; so they do on
+        a provider failure (502). Scope `mining:write`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                  description: The picture. PNG, JPEG or WebP, at most 4 MB.
+      responses:
+        "200":
+          description: The text read from the picture
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MiningOcrResult"
+        "400":
+          description: No `image` part, or it is empty or not a PNG, JPEG or WebP picture (code `invalid_image`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/OcrNotAssigned"
+        "413":
+          description: The picture is over 4 MB (code `payload_too_large`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          $ref: "#/components/responses/OcrFailed"
+  /mining/tokenize:
+    post:
+      operationId: tokenizeMiningText
+      summary: Split Japanese text into words, as a Story sentence is
+      x-device-scope: mining:write
+      description: >
+        The picker's word list (ADR 0020): the text split and linked exactly the way a Story
+        sentence is, by the same code. Each token carries what a `StoryToken` carries: its
+        reading and dictionary link (`entSeq`), the Learner's SRS Level where the word is a
+        Known Item, a Grammar Catalogue hint on a particle, and whether to show furigana for
+        the Learner's Furigana Threshold. The sentence's Phrases come with it. The Scanner
+        calls it after OCR and after every edit of the text. The text is trimmed and must then
+        be 1 to 200 characters. Scope `mining:write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MiningTokenizeRequest"
+      responses:
+        "200":
+          description: The text as linked tokens and Phrases
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MiningSentence"
+        "400":
+          description: The text is empty once trimmed or over 200 characters (code `invalid_text`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /mining/sentences:
+    get:
+      operationId: listMinedSentences
+      summary: The Learner's Mined Sentences, newest first
+      x-device-scope: mining:read
+      description: >
+        A page of the Learner's Mined Sentences, newest first, for the Mining Library and for a
+        word's page. Each carries its text, Source, Target Words, translation and times, and
+        whether it has a Snapshot and a Voice Clip, but never the media themselves: they come
+        from their own routes. `entSeq` keeps the sentences that have that word as a Target
+        Word (each still lists all its Target Words); `source` keeps those from that Source,
+        and an empty `source` those with none. `limit` defaults to 50 and is at most 200.
+        Scope `mining:read`.
+      parameters:
+        - name: entSeq
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: source
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: A page of Mined Sentences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinedSentencePage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: saveMinedSentence
+      summary: Save a Mined Sentence
+      x-device-scope: mining:write
+      description: >
+        Keeps a sentence with its Target Words and, optionally, its Snapshot and Voice Clip
+        (ADR 0019). The body is multipart. Fields: `text` (trimmed, 1 to 200 characters),
+        `source` (trimmed, at most 100 characters, optional), `targets` (a JSON array of
+        `{entSeq, spelling}`: 1 to 50 Target Words, each `entSeq` a dictionary entry),
+        `merge` (`true` to merge into a duplicate instead of being refused),
+        `replaceSnapshot` and `replaceVoiceClip` (`true` to replace the kept media on a
+        merge), and the files `snapshot` and `voiceClip`. The server checks the media by their
+        bytes and refuses what is over the limits; it never re-encodes them.
+
+
+        A duplicate is a sentence the Learner already has with the same text (compared in
+        Unicode NFKC form with whitespace removed) and the same Source. Without `merge`
+        nothing is saved and the answer is 409 `duplicate_mined_sentence` carrying the
+        existing sentence, so the client can offer to merge. With `merge` the new Target
+        Words are added to the existing sentence (200) and its Snapshot and Voice Clip are
+        kept, unless `replaceSnapshot` or `replaceVoiceClip` says to take the one sent; a
+        slot the sentence has no media in is filled with the one sent either way. With `merge`
+        and no duplicate, a new sentence is saved (201).
+
+
+        Every save and merge adds the Target Words to the Learner's Mined List. The English
+        translation is not waited for: the server asks the `story` AI Provider in the
+        background, and `translation` is null until it has. Scope `mining:write`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [text, targets]
+              properties:
+                text:
+                  type: string
+                source:
+                  type: string
+                targets:
+                  type: string
+                  description: 'A JSON array, for example `[{"entSeq": 1223615, "spelling": "暑い"}]`.'
+                merge:
+                  type: boolean
+                replaceSnapshot:
+                  type: boolean
+                replaceVoiceClip:
+                  type: boolean
+                snapshot:
+                  type: string
+                  format: binary
+                  description: WebP, at most 1280 pixels wide and 1 MB.
+                voiceClip:
+                  type: string
+                  format: binary
+                  description: Opus in Ogg, at most 15 seconds and 300 KB.
+      responses:
+        "200":
+          description: The existing Mined Sentence the request was merged into
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinedSentence"
+        "201":
+          description: The new Mined Sentence
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinedSentence"
+        "400":
+          $ref: "#/components/responses/MinedSentenceInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/MinedSentenceExists"
+        "413":
+          $ref: "#/components/responses/MinedSentenceTooLarge"
+  /mining/sentences/{id}:
+    parameters:
+      - $ref: "#/components/parameters/MinedSentenceId"
+    get:
+      operationId: getMinedSentence
+      summary: One Mined Sentence
+      x-device-scope: mining:read
+      description: One of the Learner's Mined Sentences, without media. Scope `mining:read`.
+      responses:
+        "200":
+          description: The Mined Sentence
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinedSentence"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: editMinedSentence
+      summary: Edit a Mined Sentence
+      description: >
+        Changes the text, the Source and/or the Target Words (the Mining Library's edit and
+        re-target), checked as when saving. Fields left out are kept. `targets` replaces the
+        Target Words, in the order given, and the new ones are added to the Mined List. New
+        text that makes a duplicate (same text and Source as another sentence) changes nothing
+        and is 409 `duplicate_mined_sentence` with the other sentence; text that changes drops
+        the translation and asks the `story` provider for a new one in the background. A
+        `targets` list that is empty deletes the Mined Sentence, as a Mined Sentence never
+        exists without a Target Word: the answer is then 204, where an edit answers 200.
+        Session-only: a Device Token cannot edit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MinedSentenceEdit"
+      responses:
+        "200":
+          description: The edited Mined Sentence
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinedSentence"
+        "204":
+          description: The Target Words were set to none, so the Mined Sentence is deleted
+        "400":
+          $ref: "#/components/responses/MinedSentenceInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/MinedSentenceExists"
+    delete:
+      operationId: deleteMinedSentence
+      summary: Delete a Mined Sentence
+      x-device-scope: mining:delete
+      description: >
+        Deletes the sentence with its Target Words, Snapshot and Voice Clip. The words stay on
+        the Mined List. Scope `mining:delete`.
+      responses:
+        "204":
+          description: The Mined Sentence is deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /mining/sentences/{id}/snapshot:
+    parameters:
+      - $ref: "#/components/parameters/MinedSentenceId"
+    get:
+      operationId: getMinedSentenceSnapshot
+      summary: A Mined Sentence's Snapshot
+      x-device-scope: mining:read
+      description: >
+        The picture as it was saved, as a WebP. Not found when the sentence has none (see
+        `hasSnapshot`). Scope `mining:read`.
+      responses:
+        "200":
+          $ref: "#/components/responses/MinedSentenceSnapshot"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /mining/sentences/{id}/voice-clip:
+    parameters:
+      - $ref: "#/components/parameters/MinedSentenceId"
+    get:
+      operationId: getMinedSentenceVoiceClip
+      summary: A Mined Sentence's Voice Clip
+      x-device-scope: mining:read
+      description: >
+        The sentence as it was spoken, as Opus in Ogg. Not found when the sentence has none
+        (see `hasVoiceClip`). Scope `mining:read`.
+      responses:
+        "200":
+          $ref: "#/components/responses/MinedSentenceVoiceClip"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /mining/sentences/{id}/translation:
+    parameters:
+      - $ref: "#/components/parameters/MinedSentenceId"
+    post:
+      operationId: translateMinedSentence
+      summary: Ask for the translation of a Mined Sentence again
+      x-device-scope: mining:write
+      description: >
+        Asks the `story` AI Provider for the English translation now, keeps it and returns the
+        sentence. This call waits for the provider. Use it when `translation` is still null
+        after the background attempt that follows a save failed. With no provider assigned to
+        `story` the answer is 409 `translation_not_assigned`; a provider failure is 502 with a
+        code that says how. Scope `mining:write`.
+      responses:
+        "200":
+          description: The Mined Sentence with its translation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinedSentence"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/TranslationNotAssigned"
+        "502":
+          $ref: "#/components/responses/TranslationFailed"
+  /mining/sources:
+    get:
+      operationId: listMinedSources
+      summary: The Sources of the Learner's Mined Sentences
+      x-device-scope: mining:read
+      description: >
+        The distinct Sources with how many Mined Sentences have each, most used first, for the
+        Mining Library's filter. Sentences with no Source are counted under an empty `source`.
+        Scope `mining:read`.
+      responses:
+        "200":
+          description: The Sources
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MinedSource"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /mining/marumori/study-lists:
+    get:
+      operationId: listMaruMoriStudyLists
+      summary: The Learner's MaruMori Study Lists that take vocabulary
+      x-device-scope: mining:write
+      description: >
+        The lists the Scanner's "Add to MaruMori Study List" option offers (ADR 0018): the
+        Learner's own Study Lists on MaruMori, in MaruMori's order, with the lists MaruMori
+        ships to everyone (the main course, the grammar course, the graveyard) and grammar
+        lists left out. The server reads them with the Learner's stored MaruMori API key, which
+        never leaves it. With no usable key the answer is 409 `marumori_not_connected`, and
+        clients hide the option; a MaruMori failure is 502 with a `marumori_*` code. Scope
+        `mining:write`.
+      responses:
+        "200":
+          description: The Study Lists, possibly none
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MaruMoriStudyList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/MaruMoriNotConnected"
+        "502":
+          $ref: "#/components/responses/MaruMoriFailed"
+  /mining/marumori/study-list-items:
+    post:
+      operationId: addToMaruMoriStudyList
+      summary: Add Target Words to a MaruMori Study List
+      x-device-scope: mining:write
+      description: >
+        Adds Target Words to one of the Learner's MaruMori Study Lists, only when the Learner
+        asked for it (ADR 0018). `listKey` must be one of the lists `listMaruMoriStudyLists`
+        returns; MaruMori's own lists, grammar lists and unknown keys are refused (400
+        `invalid_list_key`) before anything is searched. A `spelling` is the word as it stands
+        in the sentence, so it may be inflected (食べた, 高かった). For each word the server
+        searches MaruMori's public dictionary for it, and when no result is the word's entry,
+        once more for its dictionary form. It keeps the result whose JMdict `ent_seq` equals
+        `entSeq` (an exact match, never a guess from the text), then the form spelled as the
+        mined spelling, else as its dictionary form, else the main form. The words found are
+        added in one call with the Learner's MaruMori API key.
+
+
+        The answer is 200 with one result per word, in the order sent: a word MaruMori has no
+        matching result for is `not_found`, and one whose search or add failed is `failed`;
+        neither fails the rest. The whole call is bounded to answer before the server's write
+        timeout: when searches run out of time the words found are still added and the others
+        are `failed`. When the add itself times out or is not confirmed, its words are
+        `failed` with `maybeAdded` true, so clients say they may have been added and to check
+        on MaruMori. Every result carries `marumoriUrl`, where the Learner can open the word
+        and add it by hand: its MaruMori page when it was found, else the dictionary search for
+        its spelling. With no usable MaruMori key the answer is 409 and nothing is sent; a key
+        MaruMori rejects is 502 `marumori_auth`. Scope `mining:write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MaruMoriStudyListAddRequest"
+      responses:
+        "200":
+          description: What happened to each word
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaruMoriStudyListAddResult"
+        "400":
+          description: >
+            `invalid_list_key` (empty, over 100 characters, or not one of the Learner's own
+            vocabulary Study Lists) or `invalid_targets` (none, more than 50, or one without an
+            `entSeq` or a spelling of 1 to 100 characters)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/MaruMoriNotConnected"
+        "502":
+          $ref: "#/components/responses/MaruMoriFailed"
   /grammar/points:
     get:
       operationId: listGrammarPoints
@@ -1494,6 +2070,26 @@ paths:
           $ref: "#/components/responses/NotFound"
 components:
   parameters:
+    DeviceTokenId:
+      name: id
+      in: path
+      required: true
+      description: >
+        A Device Token's id, as listed by GET /device-tokens. Declared as a plain string for the
+        same reason as ProviderId: path parameters bind before auth runs, so the handler parses
+        it itself (404 if malformed).
+      schema:
+        type: string
+    MinedSentenceId:
+      name: id
+      in: path
+      required: true
+      description: >
+        A Mined Sentence's id, as listed by GET /mining/sentences. Declared as a plain string
+        for the same reason as ProviderId: path parameters bind before auth runs, so the
+        handler parses it itself (404 if malformed).
+      schema:
+        type: string
     StoryId:
       name: storyId
       in: path
@@ -1556,7 +2152,11 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: "Opaque session token from POST /auth/login, sent as `Authorization: Bearer <token>`."
+      description: >
+        Opaque token sent as `Authorization: Bearer <token>`: a session token from POST
+        /auth/login (full access) or a Device Token from POST /device-tokens (only the routes
+        marked `x-device-scope`, and only with that scope; anything else is 403
+        `insufficient_scope`).
   responses:
     Unauthorized:
       description: Missing, invalid or expired session token
@@ -1600,6 +2200,123 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    OcrNotAssigned:
+      description: >
+        No AI Provider is assigned to the `ocr` task (code `ocr_not_assigned`). Clients detect
+        this code and open the picker with an empty text box.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    OcrFailed:
+      description: >
+        The OCR provider failed. `code` says how, mapped from the AI Provider error kinds:
+        `ocr_auth` (key rejected), `ocr_unsupported` (no chat endpoint, or the model is unknown
+        to it), `ocr_rate_limited`, `ocr_timeout`, `ocr_unreachable`, `ocr_rejected` (the request
+        was refused, often because the model does not accept images) or `ocr_failed` (anything
+        else). `message` is readable. The request can simply be repeated.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MaruMoriNotConnected:
+      description: >
+        The Learner has no usable MaruMori API key. `code` says which: `marumori_not_connected`
+        (no key stored: clients hide the option to add to a MaruMori Study List) or
+        `marumori_key_unreadable` (a key is stored but cannot be decrypted, as after a change
+        of SECRETS_KEY: clients say to enter the key again in Settings).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MaruMoriFailed:
+      description: >
+        MaruMori failed. `code` says how, mapped from the MaruMori adapter's error kinds:
+        `marumori_auth` (the key was rejected), `marumori_unsupported` (an endpoint is gone),
+        `marumori_rate_limited`, `marumori_timeout`, `marumori_unreachable`,
+        `marumori_rejected` (the request was refused) or `marumori_failed` (anything else).
+        `message` is readable. The request can simply be repeated.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MinedSentenceInvalid:
+      description: >
+        The request is refused, and nothing is saved. `code` says why: `bad_request` (not
+        multipart, a malformed field, or a body that cannot be read), `invalid_text` (not 1 to
+        200 characters once trimmed), `invalid_source` (over 100 characters),
+        `invalid_targets` (none, more than 50, or one without an `entSeq` or a spelling of 1 to
+        100 characters), `too_many_targets` (a merge would leave the sentence with more than 50
+        Target Words), `unknown_entry` (a Target Word is not a dictionary entry),
+        `snapshot_not_webp`, `snapshot_too_wide` (over 1280 pixels), `voice_clip_not_opus` or
+        `voice_clip_too_long` (over 15 seconds).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MinedSentenceTooLarge:
+      description: >
+        A file or the whole request is too large (`snapshot_too_large`: over 1 MB;
+        `voice_clip_too_large`: over 300 KB; `payload_too_large`: the body as a whole).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MinedSentenceExists:
+      description: >
+        The Learner already has a Mined Sentence with this text and Source (code
+        `duplicate_mined_sentence`). Nothing was changed. `existing` is that sentence; the
+        client can offer to merge, by saving again with `merge`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MinedSentenceDuplicate"
+    MinedSentenceSnapshot:
+      description: >
+        The Snapshot as a WebP. Kept by the browser for the Learner only
+        (`Cache-Control: private`).
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+      content:
+        image/webp:
+          schema:
+            type: string
+            format: binary
+    MinedSentenceVoiceClip:
+      description: >
+        The Voice Clip as Opus in Ogg. Kept by the browser for the Learner only
+        (`Cache-Control: private`).
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+      content:
+        audio/ogg:
+          schema:
+            type: string
+            format: binary
+    TranslationNotAssigned:
+      description: >
+        No AI Provider is assigned to the `story` task (code `translation_not_assigned`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TranslationFailed:
+      description: >
+        The translation provider failed. `code` says how, mapped from the AI Provider error
+        kinds: `translation_auth` (key rejected), `translation_unsupported` (no chat endpoint,
+        or the model is unknown to it), `translation_rate_limited`, `translation_timeout`,
+        `translation_unreachable`, `translation_rejected` (the request was refused) or
+        `translation_failed` (anything else). The request can simply be repeated.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     NotFound:
       description: No such resource for the authenticated user (code `not_found`)
       content:
@@ -1613,7 +2330,10 @@ components:
         A job the app delegates to an AI Provider. Fixed set. `speech` is Read Aloud: the
         provider's OpenAI-compatible `/audio/speech` endpoint. Unlike the others it is never
         assigned automatically, so it stays unassigned until the Learner picks a provider.
-      enum: [story, grammar_content, speech]
+        `ocr` is Mining's OCR (the Scanner reading a sentence off the screen): a chat model that
+        accepts images. It is never assigned automatically either; with none assigned, `ocrImage`
+        answers 409 `ocr_not_assigned` and clients open the picker with an empty text box.
+      enum: [story, grammar_content, speech, ocr]
     AiProvider:
       type: object
       description: A saved OpenAI-compatible endpoint. The API key is write-only and never returned.
@@ -1708,6 +2428,60 @@ components:
           type: string
           format: uuid
           nullable: true
+    DeviceTokenScope:
+      type: string
+      enum: ["mining:read", "mining:write", "mining:delete"]
+      description: >
+        What a Device Token may reach (ADR 0021). `mining:write`: OCR, tokenizing, saving and
+        merging Mined Sentences, adding to a Study List. `mining:read`: reading Mined Sentences
+        and their media for a word. `mining:delete`: deleting a Mined Sentence.
+    DeviceToken:
+      type: object
+      description: >
+        A Connected Device's credential, without the secret. It never expires on its own; the
+        Learner revokes it.
+      required: [id, name, scopes, createdAt, lastUsedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: What the Learner calls the device, for example "Scanner".
+        scopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeviceTokenScope"
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the token last authenticated a request (to the minute), or null if never.
+    DeviceTokenCreateRequest:
+      type: object
+      required: [name, scopes]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        scopes:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/DeviceTokenScope"
+    DeviceTokenCreated:
+      type: object
+      required: [token, deviceToken]
+      properties:
+        token:
+          type: string
+          description: The secret to send as the bearer token. Shown once; only its hash is stored.
+        deviceToken:
+          $ref: "#/components/schemas/DeviceToken"
     Error:
       type: object
       required: [code, message]
@@ -2801,6 +3575,209 @@ components:
         en:
           type: string
           description: The entry's first gloss.
+    MiningOcrResult:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          description: The Japanese text read from the picture, trimmed, on one line. May be empty.
+    MiningTokenizeRequest:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The sentence to split. Trimmed, then 1 to 200 characters.
+    MiningSentence:
+      type: object
+      description: >
+        A sentence split into words the way a Story sentence is (same tokens, same Phrases),
+        without a translation or Grammar Spans.
+      required: [ja, tokens, phrases]
+      properties:
+        ja:
+          type: string
+          description: The text that was split, trimmed. Token and Phrase offsets index into it.
+        tokens:
+          type: array
+          items:
+            $ref: "#/components/schemas/StoryToken"
+        phrases:
+          type: array
+          items:
+            $ref: "#/components/schemas/StoryPhrase"
+    MinedSentenceTarget:
+      type: object
+      description: >
+        A Target Word: a dictionary entry and the spelling the Learner mined. It does not have
+        to be a Known Item.
+      required: [entSeq, spelling]
+      properties:
+        entSeq:
+          type: integer
+          format: int64
+          description: JMdict ent_seq of the entry.
+        spelling:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The written form the Learner mined, as it stands in the sentence.
+    MinedSentence:
+      type: object
+      description: >
+        A Mined Sentence without its media. The Snapshot and Voice Clip are fetched from
+        their own routes when `hasSnapshot` or `hasVoiceClip` is true.
+      required: [id, text, source, targets, translation, hasSnapshot, hasVoiceClip, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        text:
+          type: string
+          description: The Japanese sentence, 1 to 200 characters.
+        source:
+          type: string
+          description: The game, show or other work it came from. Empty when the Learner named none.
+        targets:
+          type: array
+          description: The Target Words, in the order they were picked. Never empty.
+          items:
+            $ref: "#/components/schemas/MinedSentenceTarget"
+        translation:
+          type: string
+          nullable: true
+          description: >
+            The English translation from the `story` AI Provider, or null while it has not
+            been made (it is asked for in the background after a save and after a text edit),
+            or when that failed; see `translateMinedSentence`. Clients keep it hidden until
+            the Learner reveals it.
+        hasSnapshot:
+          type: boolean
+        hasVoiceClip:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MinedSentencePage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MinedSentence"
+        total:
+          type: integer
+          description: How many sentences match the filters, before paging.
+        limit:
+          type: integer
+        offset:
+          type: integer
+    MinedSource:
+      type: object
+      required: [source, count]
+      properties:
+        source:
+          type: string
+          description: The Source, or empty for the sentences that have none.
+        count:
+          type: integer
+    MaruMoriStudyList:
+      type: object
+      description: One of the Learner's MaruMori Study Lists.
+      required: [key, title]
+      properties:
+        key:
+          type: string
+          description: MaruMori's key of the list, what `listKey` takes.
+        title:
+          type: string
+    MaruMoriStudyListAddRequest:
+      type: object
+      required: [listKey, targets]
+      properties:
+        listKey:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The `key` of a list from `listMaruMoriStudyLists`.
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: The Target Words to add, as a Mined Sentence carries them.
+          items:
+            $ref: "#/components/schemas/MinedSentenceTarget"
+    MaruMoriStudyListAddResult:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          description: One result per Target Word, in the order sent.
+          items:
+            $ref: "#/components/schemas/MaruMoriStudyListAddItem"
+    MaruMoriStudyListAddItem:
+      type: object
+      required: [entSeq, spelling, status, marumoriUrl]
+      properties:
+        entSeq:
+          type: integer
+          format: int64
+        spelling:
+          type: string
+        status:
+          type: string
+          enum: [added, not_found, failed]
+          description: >
+            `added`: the word is on the list. `not_found`: MaruMori has no search result with
+            this `entSeq`. `failed`: the search or the add failed (see `maybeAdded`).
+        marumoriUrl:
+          type: string
+          description: >
+            Where to open the word on MaruMori: its page when the search found it, else the
+            dictionary search for its spelling.
+        maybeAdded:
+          type: boolean
+          description: >
+            Only ever true, and only on a `failed` word: the add timed out or was not
+            confirmed, so MaruMori may have written it. Clients tell the Learner to check on
+            MaruMori before adding it by hand. Left out otherwise.
+    MinedSentenceEdit:
+      type: object
+      description: Fields left out are kept.
+      properties:
+        text:
+          type: string
+          description: The new text, trimmed, 1 to 200 characters.
+        source:
+          type: string
+          description: The new Source, trimmed, at most 100 characters; empty clears it.
+        targets:
+          type: array
+          description: >
+            The new Target Words, in order, replacing the old. An empty list deletes the
+            Mined Sentence.
+          items:
+            $ref: "#/components/schemas/MinedSentenceTarget"
+    MinedSentenceDuplicate:
+      type: object
+      description: The problem for a duplicate, with the sentence it would have copied.
+      required: [code, message, existing]
+      properties:
+        code:
+          type: string
+          description: Always `duplicate_mined_sentence`.
+        message:
+          type: string
+        existing:
+          $ref: "#/components/schemas/MinedSentence"
     ReadingSettings:
       type: object
       description: >

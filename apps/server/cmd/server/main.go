@@ -20,6 +20,8 @@ import (
 
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/aiprovider"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/auth"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/buildinfo"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/companion"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/config"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/db"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/dictionary"
@@ -30,11 +32,13 @@ import (
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/marumori"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/marumorisync"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mastery"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mining"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/practice"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/readaloud"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/refdata"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/secrets"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/story"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/studylist"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/webui"
 )
 
@@ -94,6 +98,9 @@ func run(args []string) error {
 		func(baseURL, apiKey string) (marumorisync.Upstream, error) { return marumori.New(baseURL, apiKey) },
 		marumorisync.WithBaseURL(cfg.MaruMoriBaseURL),
 		marumorisync.WithGrammarObserver(knownGrammar),
+		marumorisync.WithStudyLists(func(baseURL, apiKey string) (marumorisync.StudyListUpstream, error) {
+			return marumori.New(baseURL, apiKey)
+		}),
 	)
 	// Mastery and the Focus Set (issue #7): read-only over the knowledge state
 	// and the signals; scoring weights and rotation knobs come from config.
@@ -124,6 +131,21 @@ func run(args []string) error {
 	// unblur signals — validated against this Learner's Known Items.
 	itemListSvc := itemlist.NewService(itemlist.NewPostgresStore(pool))
 
+	// Mining (issue #150): the Learner's OCR provider reads a sentence off a
+	// picture, the same linking a Story sentence gets splits it into words, and
+	// Mined Sentences are kept in Postgres with their media (ADR 0019). Every
+	// save adds its Target Words to the Mined List, through the Item List code.
+	miningStore := mining.NewPostgresStore(pool)
+	miningSvc := mining.NewService(ai, story.NewAnalyser(story.NewRefdataLookup(pool),
+		story.NewMasteryFocus(pool, focus), story.NewPostgresStore(pool)), storySvc,
+		miningStore, itemListSvc, miningStore)
+
+	// Adding Target Words to a MaruMori Study List (issue #154, ADR 0018): only on request,
+	// with the Learner's stored MaruMori key; the words are found through MaruMori's
+	// public dictionary search.
+	studyListSvc := studylist.NewService(maru, studylist.WithDictionary(refStore),
+		studylist.WithDeadline(studyListDeadline(cfg.WriteTimeout)))
+
 	// The grammar store doubles as the JMdict-backed dictionary the example
 	// validator checks words against.
 	grammarStore := grammar.NewPostgresStore(pool)
@@ -146,7 +168,20 @@ func run(args []string) error {
 		slog.Info("story background generation enabled", "interval", cfg.StoryInterval)
 	}
 
-	api := httpapi.New(pool, svc, httpapi.WithAIProviders(ai), httpapi.WithMaruMori(maru), httpapi.WithGrammar(grammarStore, grammarGen), httpapi.WithKnownGrammar(knownGrammar), httpapi.WithFocusSet(focus), httpapi.WithPractice(practiceSvc), httpapi.WithStory(storySvc), httpapi.WithReadAloud(readAloudSvc), httpapi.WithDictionary(dictionarySvc), httpapi.WithItemLists(itemListSvc), httpapi.WithMaxBodyBytes(cfg.MaxBodyBytes))
+	apiOpts := []httpapi.Option{httpapi.WithAIProviders(ai), httpapi.WithMaruMori(maru), httpapi.WithGrammar(grammarStore, grammarGen), httpapi.WithKnownGrammar(knownGrammar), httpapi.WithFocusSet(focus), httpapi.WithPractice(practiceSvc), httpapi.WithStory(storySvc), httpapi.WithReadAloud(readAloudSvc), httpapi.WithMining(miningSvc), httpapi.WithStudyLists(studyListSvc), httpapi.WithDictionary(dictionarySvc), httpapi.WithItemLists(itemListSvc), httpapi.WithMaxBodyBytes(cfg.MaxBodyBytes)}
+	// The MaruMori Companion (issue #153): the built userscript, served with this server's address
+	// written in. The server image sets COMPANION_SCRIPT; without it the route answers 404.
+	if cfg.CompanionScript != "" {
+		script, err := companion.Load(cfg.CompanionScript, buildinfo.Version, companion.WithDevBuild(buildinfo.DevBase, buildinfo.BuiltAt))
+		if err != nil {
+			return err
+		}
+		apiOpts = append(apiOpts, httpapi.WithCompanion(script, cfg.TrustProxyHeaders))
+		slog.Info("serving the MaruMori Companion", "script", cfg.CompanionScript, "trust_proxy_headers", cfg.TrustProxyHeaders)
+	} else {
+		slog.Info("COMPANION_SCRIPT not set: /companion.user.js is not served")
+	}
+	api := httpapi.New(pool, svc, apiOpts...)
 	handler := api
 	if cfg.WebDir != "" {
 		if handler, err = webui.Handler(cfg.WebDir, api); err != nil {
@@ -249,4 +284,14 @@ func retry(ctx context.Context, what string, fn func() error) bool {
 		case <-time.After(delay):
 		}
 	}
+}
+
+// studyListDeadline bounds adding Target Words to a Study List below the HTTP write
+// timeout, so the Learner gets an answer even when the write to MaruMori went through. A
+// disabled timeout (0) leaves the service's default.
+func studyListDeadline(writeTimeout time.Duration) time.Duration {
+	if writeTimeout <= 0 {
+		return 0
+	}
+	return max(writeTimeout-5*time.Second, writeTimeout/2)
 }

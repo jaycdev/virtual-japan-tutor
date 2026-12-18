@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "picker",
+  "description": "The picker: reads the last capture, cuts its Voice Clip, reads the text and saves the sentence through the server, remembers a program's Source and the Study List choice, opens a MaruMori page in the browser, opens settings.",
+  "windows": ["picker"],
+  "permissions": [
+    "allow-get-settings",
+    "allow-get-capture-view",
+    "allow-get-capture-image",
+    "allow-encode-voice-clip",
+    "allow-remember-source",
+    "allow-forget-source",
+    "allow-remember-study-list",
+    "allow-open-marumori-url",
+    "allow-api-request",
+    "allow-open-settings",
+    "allow-hide-window",
+    "allow-set-tray-labels",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

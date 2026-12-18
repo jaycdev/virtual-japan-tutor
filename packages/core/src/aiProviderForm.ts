@@ -14,6 +14,7 @@ export const AI_TASK_KEYS: Record<AiTask, StringKey> = {
   story: "aiTask.story",
   grammar_content: "aiTask.grammarContent",
   speech: "aiTask.speech",
+  ocr: "aiTask.ocr",
 };
 
 /** An AI task's name in the Learner's Interface Language. */

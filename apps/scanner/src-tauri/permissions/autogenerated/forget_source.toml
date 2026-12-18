@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-forget-source"
+description = "Enables the forget_source command without any pre-configured scope."
+commands.allow = ["forget_source"]
+
+[[permission]]
+identifier = "deny-forget-source"
+description = "Denies the forget_source command without any pre-configured scope."
+commands.deny = ["forget_source"]

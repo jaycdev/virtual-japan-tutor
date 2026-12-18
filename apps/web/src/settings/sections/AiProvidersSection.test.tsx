@@ -172,4 +172,33 @@ describe("Settings › AI Providers", () => {
     expect(state.writes.some((w) => w.method === "POST" && w.path === "/ai-providers/p-1/test-speech")).toBe(true);
     expect(state.writes.some((w) => w.path === "/ai-providers/p-1/test")).toBe(false);
   });
+
+  it("lists text reading (OCR) as a task, says it needs a model that accepts images, and assigns it", async () => {
+    const state = renderAi({ providers: [LLAMA] });
+    await screen.findByRole("button", { name: "Edit llama3" });
+    const label = await screen.findByText("Text reading (OCR)");
+    const row = label.parentElement as HTMLElement;
+    expect(within(row).getByText(/needs a model that accepts images, such as a GPT-4o-class model or Qwen2\.5-VL/)).toBeTruthy();
+
+    fireEvent.click(within(row).getByRole("button", { name: "llama3" }));
+    await waitFor(() => {
+      const put = state.writes.find((w) => w.method === "PUT" && w.path === "/ai-tasks/ocr");
+      expect(put?.body).toEqual({ providerId: "p-1" });
+    });
+    expect(await screen.findByText("llama3 at http://localhost:11434 · No key · used for Text reading (OCR)")).toBeTruthy();
+    // The note is about the model, so it stays once a provider is chosen.
+    expect(within(row).getByText(/accepts images/)).toBeTruthy();
+    // Only the Read Aloud task has its own test; OCR has none rather than a pretend one.
+    expect(screen.queryByRole("button", { name: /Test (OCR|text reading)/i })).toBeNull();
+  });
+
+  it("can take the OCR assignment away again", async () => {
+    const state = renderAi({ providers: [LLAMA], tasks: [{ task: "ocr", providerId: "p-1" }] });
+    const label = await screen.findByText("Text reading (OCR)");
+    const row = label.parentElement as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "None" }));
+    await waitFor(() => {
+      expect(state.writes.some((w) => w.method === "DELETE" && w.path === "/ai-tasks/ocr")).toBe(true);
+    });
+  });
 });

@@ -196,3 +196,65 @@ export type {
   ReadAloudStory,
   ReadAloudView,
 } from "./reader/useReadAloud.ts";
+// Mined Sentences in the Dictionary Entry (issue #151, ADR 0019): the listing
+// for one word, the highlight, and the Snapshot and Voice Clip read on demand.
+export { highlightTargets } from "./mining/highlight.ts";
+export type { HighlightPart } from "./mining/highlight.ts";
+export {
+  MINED_SENTENCES_PREVIEW,
+  MINED_SENTENCES_STEP,
+  minedSentencesQuery,
+  useMinedSentences,
+} from "./mining/useMinedSentences.ts";
+export type { MinedSentenceFilter, MinedSentencesRead, MinedSentencesState } from "./mining/useMinedSentences.ts";
+export { useMinedSnapshot, useMinedVoiceClips, useReadAloudExclusion } from "./mining/useMinedMedia.ts";
+export type {
+  MinedSnapshotRead,
+  MinedSnapshotState,
+  ReadAloudAside,
+  SnapshotHost,
+  SnapshotUrl,
+  VoiceClips,
+  VoiceClipState,
+} from "./mining/useMinedMedia.ts";
+// The Mining Library (issue #151): the paged, filterable list with its actions,
+// the Target Word picker's logic, and the words of the sentence being typed.
+export {
+  MINING_LIBRARY_PAGE_SIZE,
+  TRANSLATION_REFETCH_DELAYS_MS,
+  useMiningLibrary,
+} from "./mining/useMiningLibrary.ts";
+export type {
+  MinedSourcesState,
+  MiningFailure,
+  MiningLibrary,
+  MiningLibraryState,
+  MiningResult,
+  SaveSentenceInput,
+} from "./mining/useMiningLibrary.ts";
+export { TOKENIZE_DEBOUNCE_MS, useMiningTokens } from "./mining/useMiningTokens.ts";
+export type { MiningTokensState } from "./mining/useMiningTokens.ts";
+export {
+  MAX_SENTENCE_LENGTH,
+  MAX_SOURCE_LENGTH,
+  buildSentenceForm,
+  sentenceLength,
+} from "./mining/sentenceForm.ts";
+export type { SentenceFormInput } from "./mining/sentenceForm.ts";
+export { MAX_TARGET_WORDS, canPick, isPicked, sameTarget, targetFor, togglePick, withoutTarget } from "./mining/targets.ts";
+// Connected devices (issue #151, ADR 0021): the Device Token list, the one-time
+// secret of a token just made, and the words for what a token can do.
+export {
+  COMPANION_ORIGIN_HEADER,
+  COMPANION_SCOPES,
+  COMPANION_SCRIPT_PATH,
+  DEVICE_NAME_MAX_LENGTH,
+  SCANNER_SCOPES,
+  companionWouldBeInsecure,
+  deviceAbilityKeys,
+  deviceDate,
+  isCompanionToken,
+  isValidDeviceName,
+} from "./devices/deviceTokens.ts";
+export { useDeviceTokens } from "./devices/useDeviceTokens.ts";
+export type { CreatedDeviceToken, DeviceTokens, DeviceTokensState } from "./devices/useDeviceTokens.ts";

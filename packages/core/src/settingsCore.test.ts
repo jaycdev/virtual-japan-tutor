@@ -16,6 +16,7 @@ describe("settings sections", () => {
       "level",
       "marumori",
       "ai",
+      "devices",
       "server",
     ]);
     expect(findSettingsSection("lists")?.title).toBe("Item Lists");

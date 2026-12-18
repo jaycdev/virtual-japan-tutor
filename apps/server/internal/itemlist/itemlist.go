@@ -41,6 +41,11 @@ const (
 // out of the box. Matched case-insensitively because list names are.
 const SavedListName = "Saved"
 
+// MinedListName is what the built-in Mined List (GLOSSARY.md) is first called. It is found
+// by a marker on its row, not by this name: the Learner can rename it, and can have made a
+// list of their own with the name before Mining made this one.
+const MinedListName = "Mined"
+
 // ReaderWeakSignal reasons the story reader reports (issue #12). Stored
 // verbatim in weak_signals.signal; mastery's cost does not care which.
 const (
@@ -134,6 +139,10 @@ type Store interface {
 	// EnsureSaved creates the built-in Saved list (boosting) when the user
 	// has none by that name, and returns its id.
 	EnsureSaved(ctx context.Context, userID uuid.UUID) (uuid.UUID, error)
+	// EnsureMined finds the user's Mined List by its marker, or makes it (a Boosting List
+	// called MinedListName, or the first of "Mined (2)", "Mined (3)" and so on that is
+	// free), and returns its id. A Learner who deleted theirs gets a new one.
+	EnsureMined(ctx context.Context, userID uuid.UUID) (uuid.UUID, error)
 	DefaultID(ctx context.Context, userID uuid.UUID) (uuid.UUID, bool, error) // false = unset (resolve to Saved)
 	SetDefaultID(ctx context.Context, userID, listID uuid.UUID) error
 	Lists(ctx context.Context, userID uuid.UUID) ([]List, error)
@@ -212,6 +221,14 @@ func (s *Service) Lists(ctx context.Context, userID uuid.UUID) ([]List, uuid.UUI
 		lists[i].IsDefault = lists[i].ID == defID
 	}
 	return lists, defID, nil
+}
+
+// EnsureMinedList returns the Learner's Mined List (GLOSSARY.md), made the first time it is
+// asked for: the built-in Boosting List that Mining adds Target Words to, through AddItem
+// like any list. It never becomes the Default List, so the reader's Save target is not
+// affected by it.
+func (s *Service) EnsureMinedList(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
+	return s.store.EnsureMined(ctx, userID)
 }
 
 // DefaultListID resolves the effective Save target (issue #12: the Default

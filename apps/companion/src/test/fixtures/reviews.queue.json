@@ -1,0 +1,9 @@
+{
+  "reviews": [
+    { "_id": "Vocabulary/56516", "_key": "56516", "id": "1467810", "allForms": [{ "text": "熱気", "main": true }], "allKana": ["ねっき"], "allKanji": ["熱気"], "currentForm": { "_id": "VocabularyForms/31305130", "form": "熱気" } },
+    { "_id": "Vocabulary/28234", "_key": "28234", "id": "1310130", "allForms": [{ "text": "支給", "main": true }], "allKana": ["しきゅう"], "allKanji": ["支給"], "currentForm": { "_id": "VocabularyForms/31338843", "form": "支給" } },
+    { "_id": "Vocabulary/28752", "_key": "28752", "id": "1312780", "allForms": [{ "text": "資本", "main": true }], "allKana": ["しほん"], "allKanji": ["資本"], "currentForm": { "_id": "VocabularyForms/31338865", "form": "資本" } },
+    { "_id": "Kanji/3959091", "_key": "3959091" }
+  ],
+  "success": true
+}

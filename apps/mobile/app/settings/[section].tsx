@@ -1,4 +1,5 @@
-import { ScrollView } from "react-native";
+import { useMemo, useRef } from "react";
+import { ScrollView, type ScrollViewInstance } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 
 import { sectionTitleKey, SETTINGS_SECTIONS, type SettingsSection } from "@vjt/core";
@@ -16,6 +17,8 @@ import { ServerSettings } from "../../src/ServerSettings.tsx";
 import { StorySettingsSection } from "../../src/StorySettingsSection.tsx";
 import { AiProvidersSettings } from "../../src/AiProvidersSettings.tsx";
 import { ItemListsSettings } from "../../src/ItemListsSettings.tsx";
+import { ConnectedDevicesSettings } from "../../src/ConnectedDevicesSettings.tsx";
+import { SettingsScrollContext } from "../../src/settingsScroll.tsx";
 
 /**
  * One Settings section, as a route (#44, hub layout #50): a Back button, the
@@ -29,6 +32,8 @@ export default function SettingsSectionRoute() {
   const session = useSession();
   const jp = useJapaneseFont();
   const tp = useTp();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scroll = useMemo(() => ({ scrollToTop: () => scrollRef.current?.scrollTo({ y: 0, animated: true }) }), []);
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/settings"));
 
   const found = SETTINGS_SECTIONS.find((s) => s.id === section);
@@ -43,7 +48,7 @@ export default function SettingsSectionRoute() {
   }
 
   return (
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16 }}>
+    <ScrollView ref={scrollRef} className="flex-1" contentContainerStyle={{ padding: 16 }}>
       <SectionBack label={tp("setup.back")} onPress={onBack} />
       <SectionHeading>
         <T
@@ -52,7 +57,9 @@ export default function SettingsSectionRoute() {
           accessibilityRole="header"
         />
       </SectionHeading>
-      <SectionBody section={found.id} client={session.client} session={session} />
+      <SettingsScrollContext.Provider value={scroll}>
+        <SectionBody section={found.id} client={session.client} session={session} />
+      </SettingsScrollContext.Provider>
     </ScrollView>
   );
 }
@@ -81,6 +88,8 @@ function SectionBody({
       return <MaruMoriSettings client={client} />;
     case "ai":
       return <AiProvidersSettings client={client} />;
+    case "devices":
+      return <ConnectedDevicesSettings client={client} />;
     case "server":
       return (
         <ServerSettings

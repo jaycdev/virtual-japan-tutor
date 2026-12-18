@@ -107,6 +107,129 @@ export const strings = {
     en: "The speech provider failed",
     ja: "音声《おんせい》のAIプロバイダーで問題《もんだい》が起《お》きました",
   },
+  // Mining: the lines for the codes the Mined Sentence routes answer with.
+  "errors.duplicate_mined_sentence": {
+    en: "You already have this sentence from this Source",
+    ja: "この出典《しゅってん》の同《おな》じ文《ぶん》がすでにあります",
+  },
+  "errors.invalid_text": {
+    en: "The sentence must be 1 to 200 characters",
+    ja: "文《ぶん》は1〜200文字《もじ》にしてください",
+  },
+  "errors.invalid_source": {
+    en: "The Source must be at most 100 characters",
+    ja: "出典《しゅってん》は100文字《もじ》までにしてください",
+  },
+  "errors.invalid_targets": {
+    en: "Pick 1 to 50 Target Words",
+    ja: "対象語《たいしょうご》は1〜50語《ご》選《えら》んでください",
+  },
+  "errors.too_many_targets": {
+    en: "A Mined Sentence can have at most 50 Target Words",
+    ja: "1つの文《ぶん》の対象語《たいしょうご》は50語《ご》までです",
+  },
+  "errors.unknown_entry": {
+    en: "A Target Word is not in the dictionary",
+    ja: "辞書《じしょ》にない対象語《たいしょうご》があります",
+  },
+  "errors.snapshot_not_webp": {
+    en: "The Snapshot must be a WebP picture",
+    ja: "スクリーンショットはWebP画像《がぞう》にしてください",
+  },
+  "errors.snapshot_too_wide": {
+    en: "The Snapshot is wider than 1280 pixels",
+    ja: "スクリーンショットの幅《はば》が1280ピクセルを超《こ》えています",
+  },
+  "errors.snapshot_too_large": {
+    en: "The Snapshot is over 1 MB",
+    ja: "スクリーンショットが1MBを超《こ》えています",
+  },
+  "errors.voice_clip_not_opus": {
+    en: "The Voice Clip must be Opus in Ogg",
+    ja: "音声《おんせい》はOgg形式《けいしき》のOpusにしてください",
+  },
+  "errors.voice_clip_too_long": {
+    en: "The Voice Clip is over 15 seconds",
+    ja: "音声《おんせい》が15秒《びょう》を超《こ》えています",
+  },
+  "errors.voice_clip_too_large": {
+    en: "The Voice Clip is over 300 KB",
+    ja: "音声《おんせい》が300KBを超《こ》えています",
+  },
+  "errors.translation_not_assigned": {
+    en: "No translation provider is assigned",
+    ja: "訳《やく》のAIプロバイダーが設定《せってい》されていません",
+  },
+  "errors.translation_auth": {
+    en: "The translation provider rejected the API key",
+    ja: "訳《やく》のAIプロバイダーがAPIキーを受《う》け付《つ》けませんでした",
+  },
+  "errors.translation_unsupported": {
+    en: "The translation provider does not support this request",
+    ja: "訳《やく》のAIプロバイダーはこの依頼《いらい》に対応《たいおう》していません",
+  },
+  "errors.translation_rate_limited": {
+    en: "The translation provider is rate limited; try again shortly",
+    ja: "訳《やく》のAIプロバイダーが混《こ》み合《あ》っています。少《すこ》し待《ま》ってからもう一度《いちど》お試《ため》しください",
+  },
+  "errors.translation_timeout": {
+    en: "The translation provider took too long",
+    ja: "訳《やく》のAIプロバイダーの応答《おうとう》が遅《おそ》すぎます",
+  },
+  "errors.translation_unreachable": {
+    en: "Cannot reach the translation provider",
+    ja: "訳《やく》のAIプロバイダーに接続《せつぞく》できません",
+  },
+  "errors.translation_rejected": {
+    en: "The translation provider rejected the request; check the model",
+    ja: "訳《やく》のAIプロバイダーが依頼《いらい》を受《う》け付《つ》けませんでした。モデルを確《たし》かめてください",
+  },
+  "errors.translation_failed": {
+    en: "The translation provider failed",
+    ja: "訳《やく》のAIプロバイダーで問題《もんだい》が起《お》きました",
+  },
+  // Mining OCR: the `ocr` provider's failures, one line per code.
+  "errors.ocr_not_assigned": {
+    en: "No text-reading provider is assigned",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーが設定《せってい》されていません",
+  },
+  "errors.ocr_auth": {
+    en: "The text-reading provider rejected the API key",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーがAPIキーを受《う》け付《つ》けませんでした",
+  },
+  "errors.ocr_unsupported": {
+    en: "The text-reading provider does not support this request",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーはこの依頼《いらい》に対応《たいおう》していません",
+  },
+  "errors.ocr_rate_limited": {
+    en: "The text-reading provider is rate limited; try again shortly",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーが混《こ》み合《あ》っています。少《すこ》し待《ま》ってからもう一度《いちど》お試《ため》しください",
+  },
+  "errors.ocr_timeout": {
+    en: "The text-reading provider took too long",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーの応答《おうとう》が遅《おそ》すぎます",
+  },
+  "errors.ocr_unreachable": {
+    en: "Cannot reach the text-reading provider",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーに接続《せつぞく》できません",
+  },
+  "errors.ocr_rejected": {
+    en: "The text-reading provider rejected the request; check that the model accepts images",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーが依頼《いらい》を受《う》け付《つ》けませんでした。モデルが画像《がぞう》に対応《たいおう》しているか確《たし》かめてください",
+  },
+  "errors.ocr_failed": {
+    en: "The text-reading provider failed",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーで問題《もんだい》が起《お》きました",
+  },
+  // Connected devices: a Device Token the server refused to make, or a route its scopes do not cover.
+  "errors.invalid_device_token": {
+    en: "Give the device a name of 1 to 60 characters",
+    ja: "デバイスの名前《なまえ》は1〜60文字《もじ》にしてください",
+  },
+  "errors.insufficient_scope": {
+    en: "This Device Token is not allowed to use this route",
+    ja: "このデバイストークンではこの操作《そうさ》はできません",
+  },
   "errors.emptyResponse": { en: "Empty response", ja: "空《から》の応答《おうとう》でした" },
 
   // — Sign-in (the app owns the form; these are core's failure lines) —
@@ -179,6 +302,11 @@ export const strings = {
   "section.marumoriBlurb": { en: "Connect your Junji profile and Sync", ja: "Junji プロフィールの接続《せつぞく》と同期《どうき》" },
   "section.aiTitle": { en: "AI Providers", ja: "AIプロバイダー" },
   "section.aiBlurb": { en: "Endpoints, keys and task assignments", ja: "エンドポイント、キー、タスク割当《わりあて》" },
+  "section.devicesTitle": { en: "Connected devices", ja: "接続済《せつぞくず》みデバイス" },
+  "section.devicesBlurb": {
+    en: "Scanners and other devices that can mine for you",
+    ja: "採集《さいしゅう》を手伝《てつだ》うスキャナーなどのデバイス",
+  },
   "section.serverTitle": { en: "Server", ja: "サーバー" },
   "section.serverBlurb": { en: "Connection health and server address", ja: "接続《せつぞく》状態《じょうたい》とサーバーアドレス" },
 
@@ -205,6 +333,7 @@ export const strings = {
   "aiTask.story": { en: "Story generation", ja: "物語《ものがたり》生成《せいせい》" },
   "aiTask.grammarContent": { en: "Grammar content", ja: "文法《ぶんぽう》コンテンツ" },
   "aiTask.speech": { en: "Read Aloud speech", ja: "読《よ》み上《あ》げの音声《おんせい》" },
+  "aiTask.ocr": { en: "Text reading (OCR)", ja: "文字《もじ》読《よ》み取《と》り（OCR）" },
   "settings.ai.usedFor": { en: "used for {tasks}", ja: "{tasks}に使用《しよう》" },
   "settings.ai.keySaved": { en: "Key saved", ja: "キー保存済《ほぞんず》み" },
   "settings.ai.noKey": { en: "No key", ja: "キーなし" },
@@ -278,6 +407,7 @@ export const strings = {
   "brand.app": { en: "Virtual Japan Tutor", ja: "Virtual Japan Tutor" },
   "nav.today": { en: "Today", ja: "今日《きょう》" },
   "nav.stories": { en: "Stories", ja: "物語《ものがたり》" },
+  "nav.mining": { en: "Mining Library", ja: "採集《さいしゅう》ライブラリ" },
   "nav.practice": { en: "Practice", ja: "練習《れんしゅう》" },
   "nav.grammar": { en: "Grammar", ja: "文法《ぶんぽう》" },
   "nav.settings": { en: "Settings", ja: "設定《せってい》" },
@@ -393,8 +523,8 @@ export const strings = {
   "shell.openNavigation": { en: "Open navigation", ja: "ナビゲーションを開《ひら》く" },
   "shell.navTitle": { en: "Navigation", ja: "ナビゲーション" },
   "shell.navDescription": {
-    en: "Move between Today, Stories, Practice, Grammar and Settings.",
-    ja: "今日《きょう》、物語《ものがたり》、練習《れんしゅう》、文法《ぶんぽう》、設定《せってい》を移動《いどう》します。",
+    en: "Move between Today, Stories, Mining Library, Practice, Grammar and Settings.",
+    ja: "今日《きょう》、物語《ものがたり》、採集《さいしゅう》ライブラリ、練習《れんしゅう》、文法《ぶんぽう》、設定《せってい》を移動《いどう》します。",
   },
   "shell.signedInAs": { en: "Signed in as", ja: "ログイン中《ちゅう》" },
   "shell.logOut": { en: "Log out", ja: "ログアウト" },
@@ -1035,6 +1165,10 @@ export const strings = {
   },
   "ai.saveChanges": { en: "Save changes", ja: "変更《へんこう》を保存《ほぞん》" },
   "ai.addSubmit": { en: "Add provider", ja: "AIプロバイダーを追加《ついか》" },
+  "ai.ocrNeedsImages": {
+    en: "Reading sentences off the screen needs a model that accepts images, such as a GPT-4o-class model or Qwen2.5-VL.",
+    ja: "画面《がめん》から文《ぶん》を読《よ》み取《と》るには、画像《がぞう》を受《う》け付《つ》けるモデルが必要《ひつよう》です（GPT-4o級《きゅう》やQwen2.5-VLなど）。",
+  },
   "ai.assignmentHeading": { en: "Which provider to use", ja: "使《つか》うAIプロバイダー" },
   "common.none": { en: "None", ja: "なし" },
   "common.close": { en: "Close", ja: "閉《と》じる" },
@@ -1330,6 +1464,722 @@ export const strings = {
   "mobile.practiceIntro": {
     en: "A session is about twenty exercises drawn from your Focus Set — recognition and grammar cloze — and every answer feeds your mastery record.",
     ja: "1回《かい》の練習《れんしゅう》は重点項目《じゅうてんこうもく》から作《つく》る約《やく》20問《もん》。意味《いみ》を問《と》う問題《もんだい》と文法《ぶんぽう》の穴埋《あなう》め問題《もんだい》です。答《こた》えはすべて習熟《しゅうじゅく》記録《きろく》に反映《はんえい》します。",
+  },
+
+  // — Mined Sentences in the Dictionary Entry (issue #151) —
+  "mining.sectionTitle": { en: "Mined Sentences", ja: "採集《さいしゅう》した文《ぶん》" },
+  "mining.loadFailed": {
+    en: "Could not load the Mined Sentences — {message}",
+    ja: "採集《さいしゅう》した文《ぶん》を読《よ》み込《こ》めませんでした — {message}",
+  },
+  "mining.showMore": { en: "Show more ({count})", ja: "もっと見《み》る（{count}）" },
+  "mining.seeAll": {
+    en: "See all in the Mining Library",
+    ja: "採集《さいしゅう》ライブラリですべて見《み》る",
+  },
+  "mining.snapshotAlt": {
+    en: "Snapshot of the window this sentence was mined from",
+    ja: "この文《ぶん》を採集《さいしゅう》したウィンドウのスクリーンショット",
+  },
+  "mining.snapshotEnlargeAria": { en: "Enlarge the Snapshot", ja: "スクリーンショットを拡大《かくだい》する" },
+  "mining.snapshotCloseAria": { en: "Close the Snapshot", ja: "スクリーンショットを閉《と》じる" },
+  "mining.snapshotFailed": {
+    en: "The Snapshot could not be loaded",
+    ja: "スクリーンショットを読《よ》み込《こ》めませんでした",
+  },
+  "mining.voiceClipPlay": { en: "Play the Voice Clip", ja: "音声《おんせい》を再生《さいせい》する" },
+  "mining.voiceClipStop": { en: "Stop the Voice Clip", ja: "音声《おんせい》を止《と》める" },
+  "mining.voiceClipFailed": {
+    en: "The Voice Clip could not be played",
+    ja: "音声《おんせい》を再生《さいせい》できませんでした",
+  },
+  "mining.source": { en: "Source: {source}", ja: "出典《しゅってん》：{source}" },
+  "mining.translationAria": { en: "Translation", ja: "訳《やく》" },
+  "mining.noTranslation": { en: "No translation yet", ja: "訳《やく》はまだありません" },
+
+  // — The Mining Library (issue #151) —
+  "mining.libraryIntro": {
+    en: "Every sentence you have mined, with the words you picked from it.",
+    ja: "採集《さいしゅう》した文《ぶん》と、そこから選《えら》んだ対象語《たいしょうご》の一覧《いちらん》です。",
+  },
+  "mining.add": { en: "Add sentence", ja: "文《ぶん》を追加《ついか》" },
+  "mining.sourceFilterLabel": { en: "Source", ja: "出典《しゅってん》" },
+  "mining.allSources": { en: "All Sources", ja: "すべての出典《しゅってん》" },
+  "mining.noSource": { en: "No Source", ja: "出典《しゅってん》なし" },
+  "mining.sourceOption": { en: "{source} ({count})", ja: "{source}（{count}）" },
+  "mining.sourcesFailed": {
+    en: "The Sources could not be loaded — {message}",
+    ja: "出典《しゅってん》の一覧《いちらん》を読《よ》み込《こ》めませんでした — {message}",
+  },
+  "mining.wordFilter": { en: "Word: {word}", ja: "語《ご》：{word}" },
+  "mining.wordFilterUnknown": { en: "the chosen word", ja: "選《えら》んだ語《ご》" },
+  "mining.clearWordFilter": { en: "Show every word", ja: "すべての語《ご》を表示《ひょうじ》" },
+  "mining.clearFilters": { en: "Clear filters", ja: "フィルタをクリア" },
+  "mining.targetChipAria": {
+    en: "Show only Mined Sentences with {word}",
+    ja: "{word}を対象語《たいしょうご》にした文《ぶん》だけを表示《ひょうじ》",
+  },
+  "mining.emptyAny": {
+    en: "No Mined Sentences yet. Mine one with the Scanner, or add one by hand.",
+    ja: "採集《さいしゅう》した文《ぶん》はまだありません。スキャナーで採集《さいしゅう》するか、手《て》で追加《ついか》してください。",
+  },
+  "mining.emptyFiltered": {
+    en: "No Mined Sentences match these filters.",
+    ja: "このフィルタに合《あ》う文《ぶん》はありません。",
+  },
+  "mining.newer": { en: "Newer", ja: "新《あたら》しい文《ぶん》" },
+  "mining.older": { en: "Older", ja: "以前《いぜん》の文《ぶん》" },
+  "mining.pageRange": { en: "{from}-{to} of {total}", ja: "{total}文《ぶん》中《ちゅう》{from}〜{to}文《ぶん》" },
+  "mining.actionsAria": { en: "Actions for {text}", ja: "{text}の操作《そうさ》" },
+  "mining.edit": { en: "Edit", ja: "編集《へんしゅう》" },
+  "mining.delete": { en: "Delete", ja: "削除《さくじょ》" },
+  "mining.retranslate": { en: "Ask for a translation again", ja: "訳《やく》をもう一度《いちど》頼《たの》む" },
+  "mining.retranslating": { en: "Asking for a translation…", ja: "訳《やく》を頼《たの》んでいます…" },
+  "mining.translationNotAssigned": {
+    en: "No AI Provider is assigned to translating sentences. Assign a story AI Provider in Settings, then ask again.",
+    ja: "文《ぶん》の訳《やく》にAIプロバイダーが設定《せってい》されていません。設定《せってい》で物語《ものがたり》のAIプロバイダーを決《き》めてから、もう一度《いちど》頼《たの》んでください。",
+  },
+  "mining.openAiSettings": { en: "Open AI Provider settings", ja: "AIプロバイダーの設定《せってい》を開《ひら》く" },
+  "mining.deleteTitle": {
+    en: "Delete this Mined Sentence?",
+    ja: "この採集《さいしゅう》した文《ぶん》を削除《さくじょ》しますか？",
+  },
+  "mining.deleteBody": {
+    en: "“{text}” is deleted with its Snapshot and Voice Clip. Its words stay on your Mined List.",
+    ja: "「{text}」をスクリーンショットと音声《おんせい》ごと削除《さくじょ》します。単語《たんご》は採集《さいしゅう》リストに残《のこ》ります。",
+  },
+  "mining.deleteKeep": { en: "Keep", ja: "残《のこ》す" },
+  "mining.editTitle": { en: "Edit Mined Sentence", ja: "採集《さいしゅう》した文《ぶん》を編集《へんしゅう》" },
+  "mining.editBody": {
+    en: "Change the sentence, its Source or its Target Words. A changed sentence gets a new translation.",
+    ja: "文《ぶん》、出典《しゅってん》、対象語《たいしょうご》を変更《へんこう》できます。文《ぶん》を変《か》えると訳《やく》も作《つく》り直《なお》されます。",
+  },
+  "mining.textLabel": { en: "Sentence", ja: "文《ぶん》" },
+  "mining.sourceLabel": { en: "Source (optional)", ja: "出典《しゅってん》（任意《にんい》）" },
+  "mining.targetsLabel": { en: "Target Words", ja: "対象語《たいしょうご》" },
+  "mining.pickHint": {
+    en: "Click the words you want to learn from this sentence.",
+    ja: "この文《ぶん》から学《まな》びたい語《ご》をクリックして選《えら》びます。",
+  },
+  "mining.pickLoading": { en: "Splitting the sentence into words…", ja: "文《ぶん》を語《ご》に分《わ》けています…" },
+  "mining.pickFailed": {
+    en: "The sentence could not be split into words — {message}",
+    ja: "文《ぶん》を語《ご》に分《わ》けられませんでした — {message}",
+  },
+  "mining.pickWordAria": { en: "Target Word: {word}", ja: "対象語《たいしょうご》：{word}" },
+  "mining.noTargets": { en: "No Target Words picked yet.", ja: "対象語《たいしょうご》はまだ選《えら》ばれていません。" },
+  "mining.removeTargetAria": { en: "Remove the Target Word {word}", ja: "対象語《たいしょうご》{word}を外《はず》す" },
+  "mining.save": { en: "Save", ja: "保存《ほぞん》" },
+  "mining.saving": { en: "Saving…", ja: "保存中《ほぞんちゅう》…" },
+  "mining.editDuplicate": {
+    en: "You already have a Mined Sentence with this text and Source, so nothing was changed:",
+    ja: "同《おな》じ文《ぶん》と出典《しゅってん》の採集《さいしゅう》した文《ぶん》がすでにあるため、変更《へんこう》しませんでした：",
+  },
+  "mining.emptyTargetsTitle": {
+    en: "Delete this Mined Sentence?",
+    ja: "この採集《さいしゅう》した文《ぶん》を削除《さくじょ》しますか？",
+  },
+  "mining.emptyTargetsBody": {
+    en: "A Mined Sentence always has a Target Word. With none picked, saving deletes it with its Snapshot and Voice Clip. Its words stay on your Mined List.",
+    ja: "採集《さいしゅう》した文《ぶん》には対象語《たいしょうご》が必要《ひつよう》です。1つも選《えら》ばずに保存《ほぞん》すると、スクリーンショットと音声《おんせい》ごと削除《さくじょ》されます。単語《たんご》は採集《さいしゅう》リストに残《のこ》ります。",
+  },
+  "mining.emptyTargetsConfirm": { en: "Delete the sentence", ja: "文《ぶん》を削除《さくじょ》する" },
+  "mining.addTitle": { en: "Add a sentence", ja: "文《ぶん》を追加《ついか》" },
+  "mining.addBody": {
+    en: "Type or paste a Japanese sentence, pick the words you want to learn from it, and add a picture if you like.",
+    ja: "日本語《にほんご》の文《ぶん》を入力《にゅうりょく》するか貼《は》り付《つ》けて、学《まな》びたい語《ご》を選《えら》びます。画像《がぞう》も付《つ》けられます。",
+  },
+  "mining.addSave": { en: "Add sentence", ja: "文《ぶん》を追加《ついか》する" },
+  "mining.needTarget": {
+    en: "Pick at least one Target Word to add the sentence.",
+    ja: "文《ぶん》を追加《ついか》するには、対象語《たいしょうご》を1つ以上《いじょう》選《えら》んでください。",
+  },
+  "mining.pictureLabel": { en: "Picture (optional)", ja: "画像《がぞう》（任意《にんい》）" },
+  "mining.pictureHint": {
+    en: "It becomes the Snapshot, shrunk to fit.",
+    ja: "スクリーンショットになります。大《おお》きいときは縮小《しゅくしょう》します。",
+  },
+  "mining.pictureReady": { en: "{name} is ready ({size} KB).", ja: "{name}を使《つか》えます（{size}KB）。" },
+  "mining.pictureRemove": { en: "Remove the picture", ja: "画像《がぞう》を外《はず》す" },
+  "mining.pictureUnreadable": {
+    en: "This picture could not be read. Try a PNG, JPEG or WebP.",
+    ja: "この画像《がぞう》を読《よ》み込《こ》めませんでした。PNG、JPEG、WebPを試《ため》してください。",
+  },
+  "mining.pictureTooLarge": {
+    en: "This picture is still over 1 MB after shrinking it. Try a smaller one.",
+    ja: "縮小《しゅくしょう》しても1MBを超《こ》えます。もっと小《ちい》さい画像《がぞう》を試《ため》してください。",
+  },
+  "mining.pictureUnsupported": {
+    en: "This browser cannot make a WebP picture, so the picture cannot be added.",
+    ja: "このブラウザーではWebP画像《がぞう》を作《つく》れないため、画像《がぞう》を追加《ついか》できません。",
+  },
+  "mining.duplicateTitle": { en: "You already have this sentence", ja: "この文《ぶん》はすでにあります" },
+  "mining.duplicateBody": {
+    en: "A Mined Sentence with the same text and Source exists. Merge adds your Target Words to it.",
+    ja: "同《おな》じ文《ぶん》と出典《しゅってん》の採集《さいしゅう》した文《ぶん》があります。統合《とうごう》すると、選《えら》んだ対象語《たいしょうご》がその文《ぶん》に加《くわ》わります。",
+  },
+  "mining.merge": { en: "Merge", ja: "統合《とうごう》する" },
+  "mining.mergePictureQuestion": {
+    en: "Both have a picture. Which one should the sentence keep?",
+    ja: "どちらにも画像《がぞう》があります。どちらを残《のこ》しますか？",
+  },
+  "mining.keepExistingPicture": { en: "Keep the existing picture", ja: "いまの画像《がぞう》を残《のこ》す" },
+  "mining.useNewPicture": { en: "Use the new picture", ja: "新《あたら》しい画像《がぞう》にする" },
+
+  // — Connected devices (issue #151, ADR 0021) —
+  "devices.loadFailed": {
+    en: "Cannot load your devices: {message}",
+    ja: "デバイスを読《よ》み込《こ》めません: {message}",
+  },
+  "devices.listHeading": { en: "Your devices", ja: "あなたのデバイス" },
+  "devices.empty": {
+    en: "No devices are connected yet. Add a Scanner below.",
+    ja: "接続済《せつぞくず》みのデバイスはまだありません。下《した》でスキャナーを追加《ついか》してください。",
+  },
+  // The web app's version of the line above: only it can install the Companion.
+  "devices.emptyWeb": {
+    en: "No devices are connected yet. Add a Scanner or install the Companion below.",
+    ja: "接続済《せつぞくず》みのデバイスはまだありません。下《した》でスキャナーを追加《ついか》するか、コンパニオンをインストールしてください。",
+  },
+  "devices.canDo": { en: "Can:", ja: "できること：" },
+  "devices.scopeRead": { en: "see Mined Sentences", ja: "採集《さいしゅう》した文《ぶん》を見《み》る" },
+  "devices.scopeWrite": {
+    en: "read text and save Mined Sentences",
+    ja: "文字《もじ》を読《よ》み取《と》り、採集《さいしゅう》した文《ぶん》を保存《ほぞん》する",
+  },
+  "devices.scopeDelete": { en: "delete Mined Sentences", ja: "採集《さいしゅう》した文《ぶん》を削除《さくじょ》する" },
+  "devices.scopeSeparator": { en: ", ", ja: "、" },
+  "devices.created": { en: "Created: {date}", ja: "作成日《さくせいび》：{date}" },
+  "devices.lastUsed": { en: "Last used: {date}", ja: "最後《さいご》に使《つか》った日《ひ》：{date}" },
+  "devices.lastUsedNever": { en: "Last used: never", ja: "最後《さいご》に使《つか》った日《ひ》：なし" },
+  "devices.revoke": { en: "Revoke {name}", ja: "{name}を取《と》り消《け》す" },
+  "devices.revokeConfirm": { en: "Confirm revoke", ja: "取《と》り消《け》しを確定《かくてい》" },
+  "devices.revokeKeep": { en: "Keep", ja: "残《のこ》す" },
+  "devices.revokeWarning": {
+    en: "{name} will stop working at once. This cannot be undone.",
+    ja: "{name}はすぐに使《つか》えなくなります。元《もと》に戻《もど》せません。",
+  },
+  "devices.revoked": { en: "{name} revoked.", ja: "{name}を取《と》り消《け》しました。" },
+  "devices.addHeading": { en: "Add a device", ja: "デバイスを追加《ついか》" },
+  "devices.scannerNote": {
+    en: "The Scanner reads sentences off your screen and saves them as Mined Sentences.",
+    ja: "スキャナーは画面《がめん》の文《ぶん》を読《よ》み取《と》り、採集《さいしゅう》した文《ぶん》として保存《ほぞん》します。",
+  },
+  "devices.nameLabel": { en: "Device name", ja: "デバイスの名前《なまえ》" },
+  "devices.nameHint": {
+    en: "Up to 60 characters, so you can tell your devices apart.",
+    ja: "60文字《もじ》まで。デバイスを見分《みわ》けるための名前《なまえ》です。",
+  },
+  "devices.defaultScannerName": { en: "Scanner", ja: "スキャナー" },
+  "devices.addScanner": { en: "Add Scanner", ja: "スキャナーを追加《ついか》" },
+  "devices.adding": { en: "Adding…", ja: "追加中《ついかちゅう》…" },
+  "devices.tokenHeading": { en: "Token for {name}", ja: "{name}のトークン" },
+  "devices.tokenLabel": { en: "Token", ja: "トークン" },
+  "devices.tokenOnce": {
+    en: "Copy this token now. You won’t see it again.",
+    ja: "このトークンを今《いま》コピーしてください。もう一度《いちど》は表示《ひょうじ》されません。",
+  },
+  "devices.tokenWhere": {
+    en: "Paste it into the Scanner’s settings.",
+    ja: "スキャナーの設定《せってい》に貼《は》り付《つ》けてください。",
+  },
+  "devices.copy": { en: "Copy token", ja: "トークンをコピー" },
+  "devices.copied": { en: "Copied.", ja: "コピーしました。" },
+  "devices.copyFailed": {
+    en: "Could not copy. Select the token and copy it by hand.",
+    ja: "コピーできませんでした。トークンを選択《せんたく》して手《て》でコピーしてください。",
+  },
+  "devices.tokenHide": { en: "Hide the token", ja: "トークンを隠《かく》す" },
+  "devices.companionNote": {
+    en: "The MaruMori Companion shows a word’s Mined Sentences on MaruMori’s own pages. It runs in your browser and needs the Tampermonkey extension.",
+    ja: "MaruMoriコンパニオンは、MaruMoriのページに単語《たんご》の採集《さいしゅう》した文《ぶん》を表示《ひょうじ》します。ブラウザーで動《うご》き、拡張機能《かくちょうきのう》のTampermonkeyが必要《ひつよう》です。",
+  },
+  "devices.companionNameLabel": { en: "Companion name", ja: "コンパニオンの名前《なまえ》" },
+  "devices.defaultCompanionName": { en: "MaruMori Companion", ja: "MaruMoriコンパニオン" },
+  "devices.installCompanion": { en: "Install Companion", ja: "コンパニオンをインストール" },
+  "devices.tokenWhereCompanion": {
+    en: "Paste it into the Companion: install the script below, then open Tampermonkey’s menu on a MaruMori page and choose “Set Device Token”.",
+    ja: "コンパニオンに貼《は》り付《つ》けてください。下《した》のスクリプトをインストールし、MaruMoriのページでTampermonkeyのメニューから「デバイストークンを設定《せってい》」を選《えら》びます。",
+  },
+  "devices.companionInstallLink": { en: "Install the Companion script", ja: "コンパニオンのスクリプトをインストール" },
+  "devices.companionInstallNote": {
+    en: "Needs the Tampermonkey browser extension, which asks you to confirm the install.",
+    ja: "ブラウザー拡張機能《かくちょうきのう》のTampermonkeyが必要《ひつよう》です。インストールの確認《かくにん》が表示《ひょうじ》されます。",
+  },
+  "devices.companionInsecureOrigin": {
+    en: "This server would write {origin}, which is not https, into the script, and the Companion refuses to send your token over it. You are using the server over https, so a proxy in front of it is hiding that: set TRUST_PROXY_HEADERS=true on the server (see the README), restart it, then install the script.",
+    ja: "このサーバーは https ではない {origin} をスクリプトに書《か》き込《こ》みます。コンパニオンはその接続《せつぞく》ではトークンを送《おく》りません。https で使《つか》っているのに、前《まえ》にあるプロキシがそれを隠《かく》しています。サーバーで TRUST_PROXY_HEADERS=true を設定《せってい》し（READMEを参照《さんしょう》）、再起動《さいきどう》してからスクリプトをインストールしてください。",
+  },
+  // — The MaruMori Companion (issue #153, ADR 0021) —
+  // The Companion runs on MaruMori's own pages and reads this table through @vjt/core.
+  "companion.menuSetToken": { en: "Set Device Token", ja: "デバイストークンを設定《せってい》" },
+  "companion.tokenPrompt": {
+    en: "Paste the Device Token you made in Settings > Connected devices.",
+    ja: "設定《せってい》の「接続済《せつぞくず》みデバイス」で作《つく》ったデバイストークンを貼《は》り付《つ》けてください。",
+  },
+  "companion.noMined": { en: "No mined sentences", ja: "採集《さいしゅう》した文《ぶん》はありません" },
+  "companion.loading": { en: "Loading Mined Sentences…", ja: "採集《さいしゅう》した文《ぶん》を読《よ》み込《こ》んでいます…" },
+  "companion.prevSentence": { en: "Previous sentence", ja: "前《まえ》の文《ぶん》" },
+  "companion.nextSentence": { en: "Next sentence", ja: "次《つぎ》の文《ぶん》" },
+  "companion.pageOf": { en: "{n} of {total}", ja: "{total}文《ぶん》中《ちゅう》{n}文目《ぶんめ》" },
+  "companion.editInLibrary": {
+    en: "Edit in Mining Library",
+    ja: "採集《さいしゅう》ライブラリで編集《へんしゅう》",
+  },
+  "companion.deleteFailed": {
+    en: "The sentence could not be deleted",
+    ja: "文《ぶん》を削除《さくじょ》できませんでした",
+  },
+  "companion.menuLanguage": { en: "Interface Language: {language}", ja: "表示言語《ひょうじげんご》：{language}" },
+  "companion.menuReviewPanel": {
+    en: "Reviews: panel before answering ({state}, click to switch)",
+    ja: "復習《ふくしゅう》：答《こた》える前《まえ》のパネル（{state}、クリックで切《き》り替《か》え）",
+  },
+  "companion.stateOn": { en: "on", ja: "オン" },
+  "companion.stateOff": { en: "off", ja: "オフ" },
+  "companion.noGrant": {
+    en: "Companion: your userscript manager did not give the script the permissions it asked for. Reinstall it from your server’s Connected devices page and accept them.",
+    ja: "コンパニオン：ユーザースクリプトマネージャーがスクリプトの求《もと》める権限《けんげん》を与《あた》えていません。サーバーの「接続済《せつぞくず》みデバイス」のページから入《い》れ直《なお》して、許可《きょか》してください。",
+  },
+  "companion.insecureOrigin": {
+    en: "Companion: this script was installed from {origin}, which is not https, so your Device Token would travel unencrypted. Serve your server over https (see TRUST_PROXY_HEADERS in the README), then reinstall the script.",
+    ja: "コンパニオン：このスクリプトは https ではない {origin} からインストールされており、デバイストークンが暗号化《あんごうか》されずに送《おく》られてしまいます。サーバーを https で提供《ていきょう》し（READMEの TRUST_PROXY_HEADERS を参照《さんしょう》）、スクリプトを入《い》れ直《なお》してください。",
+  },
+  "companion.needsToken": {
+    en: "Companion: add your Device Token",
+    ja: "コンパニオン：デバイストークンを追加《ついか》してください",
+  },
+  "companion.tokenRefused": {
+    en: "Companion: your server refused the token. Set a new one.",
+    ja: "コンパニオン：サーバーがトークンを受《う》け付《つ》けませんでした。新《あたら》しいトークンを設定《せってい》してください。",
+  },
+  "companion.unreachable": {
+    en: "Companion: cannot reach your server",
+    ja: "コンパニオン：サーバーに接続《せつぞく》できません",
+  },
+  "companion.failed": {
+    en: "Companion: could not load Mined Sentences",
+    ja: "コンパニオン：採集《さいしゅう》した文《ぶん》を読《よ》み込《こ》めませんでした",
+  },
+  "companion.notFromServer": {
+    en: "Companion: install this script from your server’s Connected devices page",
+    ja: "コンパニオン：このスクリプトは、サーバーの「接続済《せつぞくず》みデバイス」のページからインストールしてください",
+  },
+  // — The Windows Scanner (issue #152, ADR 0020) —
+  // The Scanner has its own Interface Language choice and reads this table like the apps do.
+  "scanner.settingsTitle": { en: "Scanner settings", ja: "スキャナーの設定《せってい》" },
+  "scanner.settingsIntro": {
+    en: "The Scanner reads a sentence off your screen and saves it to your server as a Mined Sentence.",
+    ja: "スキャナーは画面《がめん》の文《ぶん》を読《よ》み取《と》り、サーバーに採集《さいしゅう》した文《ぶん》として保存《ほぞん》します。",
+  },
+  "scanner.firstRun": {
+    en: "Enter the server address and paste a Device Token to start mining.",
+    ja: "サーバーのアドレスを入力《にゅうりょく》し、デバイストークンを貼《は》り付《つ》けると、採集《さいしゅう》を始《はじ》められます。",
+  },
+  "scanner.serverLabel": { en: "Server address", ja: "サーバーのアドレス" },
+  "scanner.serverHint": {
+    en: "The address of your Virtual Japan Tutor server, for example http://192.168.1.20:8080.",
+    ja: "Virtual Japan Tutorのサーバーのアドレスです。例《れい》：http://192.168.1.20:8080",
+  },
+  "scanner.serverNotHttp": {
+    en: "Enter an address that starts with http:// or https://.",
+    ja: "http://またはhttps://で始《はじ》まるアドレスを入力《にゅうりょく》してください。",
+  },
+  "scanner.serverNoHost": { en: "The address has no host name.", ja: "アドレスにホスト名《めい》がありません。" },
+  "scanner.serverCredentials": {
+    en: "Leave the user name and password out of the address. The Device Token goes in the field below.",
+    ja: "アドレスにユーザー名《めい》とパスワードを含《ふく》めないでください。デバイストークンは下《した》の欄《らん》に入力《にゅうりょく》します。",
+  },
+  "scanner.serverExtra": {
+    en: "Enter only the address, without a ? or # part.",
+    ja: "?や#の付《つ》いた部分《ぶぶん》を除《のぞ》き、アドレスだけを入力《にゅうりょく》してください。",
+  },
+  "scanner.tokenLabel": { en: "Device Token", ja: "デバイストークン" },
+  "scanner.tokenHint": {
+    en: "In the web app, open Settings, then Connected devices, add a Scanner and paste its token here. It is kept in Windows Credential Manager, not in a file.",
+    ja: "ウェブアプリの設定《せってい》の「接続済《せつぞくず》みデバイス」でスキャナーを追加《ついか》し、そのトークンをここに貼《は》り付《つ》けてください。トークンはファイルではなく、Windowsの資格情報《しかくじょうほう》マネージャーに保存《ほぞん》されます。",
+  },
+  "scanner.tokenSaved": {
+    en: "A token is saved. Paste a new one to replace it.",
+    ja: "トークンは保存《ほぞん》されています。置《お》き換《か》えるには、新《あたら》しいトークンを貼《は》り付《つ》けてください。",
+  },
+  "scanner.tokenNone": { en: "No token is saved yet.", ja: "トークンはまだ保存《ほぞん》されていません。" },
+  "scanner.tokenNeeded": {
+    en: "The server address changed, so paste its Device Token again. A saved token is only sent to the address it was saved with.",
+    ja: "サーバーのアドレスを変《か》えたので、デバイストークンをもう一度《いちど》貼《は》り付《つ》けてください。保存《ほぞん》したトークンは、保存《ほぞん》したときのアドレスにだけ送《おく》られます。",
+  },
+  "scanner.tokenUnreadable": {
+    en: "The saved Device Token could not be read from Windows Credential Manager ({message}). Paste it again in the settings and save.",
+    ja: "保存《ほぞん》したデバイストークンをWindowsの資格情報《しかくじょうほう》マネージャーから読《よ》み込《こ》めませんでした（{message}）。設定《せってい》でもう一度《いちど》貼《は》り付《つ》けて保存《ほぞん》してください。",
+  },
+  "scanner.settingsUnreadable": {
+    en: "The settings file could not be read ({message}). The Scanner has left it as it is and cannot save changes. Close any program that is using it, then start the Scanner again.",
+    ja: "設定《せってい》ファイルを読《よ》み込《こ》めませんでした（{message}）。スキャナーはファイルをそのままにしており、変更《へんこう》を保存《ほぞん》できません。ファイルを使《つか》っているプログラムを閉《と》じてから、スキャナーを起動《きどう》し直《なお》してください。",
+  },
+  "scanner.tokenRemove": { en: "Remove the saved token", ja: "保存《ほぞん》したトークンを削除《さくじょ》する" },
+  "scanner.tokenWillRemove": {
+    en: "The saved token will be removed when you save.",
+    ja: "保存《ほぞん》すると、トークンが削除《さくじょ》されます。",
+  },
+  "scanner.tokenKeep": { en: "Keep the saved token", ja: "保存《ほぞん》したトークンを残《のこ》す" },
+  "scanner.testConnection": { en: "Test connection", ja: "接続《せつぞく》をテスト" },
+  "scanner.testing": { en: "Testing…", ja: "テスト中《ちゅう》…" },
+  "scanner.testOk": {
+    en: "Connected. The Device Token works.",
+    ja: "接続《せつぞく》できました。デバイストークンは使《つか》えます。",
+  },
+  "scanner.testNeedServer": {
+    en: "Enter the server address first.",
+    ja: "先《さき》にサーバーのアドレスを入力《にゅうりょく》してください。",
+  },
+  "scanner.testNeedToken": {
+    en: "Paste a Device Token first.",
+    ja: "先《さき》にデバイストークンを貼《は》り付《つ》けてください。",
+  },
+  "scanner.testUnauthorized": {
+    en: "The server did not accept this token. It may have been revoked, or it is not a Device Token.",
+    ja: "サーバーがこのトークンを受《う》け付《つ》けませんでした。取《と》り消《け》されたか、デバイストークンではない可能性《かのうせい》があります。",
+  },
+  "scanner.testForbidden": {
+    en: "This token cannot be used for Mining. Add a Scanner in Connected devices and use its token.",
+    ja: "このトークンは採集《さいしゅう》に使《つか》えません。接続済《せつぞくず》みデバイスでスキャナーを追加《ついか》し、そのトークンを使《つか》ってください。",
+  },
+  "scanner.testUnreachable": {
+    en: "Cannot reach the server. Check the address, and that the server is running.",
+    ja: "サーバーに接続《せつぞく》できません。アドレスと、サーバーが動《うご》いているかを確《たし》かめてください。",
+  },
+  "scanner.testNotServer": {
+    en: "That address answered, but it does not look like a Virtual Japan Tutor server (status {status}).",
+    ja: "そのアドレスから応答《おうとう》はありましたが、Virtual Japan Tutorのサーバーではないようです（状態《じょうたい》{status}）。",
+  },
+  "scanner.testFailed": {
+    en: "The server answered with an error (status {status}).",
+    ja: "サーバーがエラーを返《かえ》しました（状態《じょうたい》{status}）。",
+  },
+  "scanner.hotkeysHeading": { en: "Hotkeys", ja: "ホットキー" },
+  "scanner.hotkeySelectLabel": { en: "Draw a box", ja: "枠《わく》を描《か》く" },
+  "scanner.hotkeySelectHint": {
+    en: "Dims the screen so you can drag a box around the sentence. Esc cancels.",
+    ja: "画面《がめん》を暗《くら》くし、文《ぶん》の周《まわ》りをドラッグで囲《かこ》めるようにします。Escで取《と》り消《け》します。",
+  },
+  "scanner.hotkeyRepeatLabel": {
+    en: "Capture the last box again",
+    ja: "前回《ぜんかい》の枠《わく》をもう一度《いちど》読《よ》み取《と》る",
+  },
+  "scanner.hotkeyRepeatHint": {
+    en: "Captures the same part of the screen again, with no overlay.",
+    ja: "同《おな》じ場所《ばしょ》をもう一度《いちど》、画面《がめん》を暗《くら》くせずに読《よ》み取《と》ります。",
+  },
+  "scanner.hotkeyChange": { en: "Change", ja: "変更《へんこう》" },
+  "scanner.hotkeyRecording": { en: "Press the new keys…", ja: "新《あたら》しいキーを押《お》してください…" },
+  "scanner.hotkeyCancel": { en: "Cancel", ja: "やめる" },
+  "scanner.hotkeyEmpty": { en: "Choose a hotkey.", ja: "ホットキーを選《えら》んでください。" },
+  "scanner.hotkeyNeedsModifier": {
+    en: "Use Ctrl, Alt or Win together with one key, for example Ctrl+Alt+S.",
+    ja: "Ctrl・Alt・Winのどれかと、キーを1つ組《く》み合《あ》わせてください。例《れい》：Ctrl+Alt+S",
+  },
+  "scanner.hotkeyInvalid": {
+    en: "The Scanner cannot use that combination of keys.",
+    ja: "そのキーの組《く》み合《あ》わせはスキャナーでは使《つか》えません。",
+  },
+  "scanner.hotkeySame": {
+    en: "The two hotkeys must be different.",
+    ja: "2つのホットキーは別々《べつべつ》にしてください。",
+  },
+  "scanner.hotkeyRegisterFailed": {
+    en: "{hotkey} could not be registered. Another program may already use it. Choose different keys.",
+    ja: "{hotkey}を登録《とうろく》できませんでした。ほかのプログラムが使《つか》っている可能性《かのうせい》があります。別《べつ》のキーを選《えら》んでください。",
+  },
+  "scanner.hotkeyInactive": {
+    en: "{hotkey} is not active: Windows would not register it. Another program may already use it. Choose different keys and save.",
+    ja: "{hotkey}は無効《むこう》です。Windowsが登録《とうろく》できませんでした。ほかのプログラムが使《つか》っている可能性《かのうせい》があります。別《べつ》のキーを選《えら》んで保存《ほぞん》してください。",
+  },
+  "scanner.languageHint": {
+    en: "This is the Scanner's own choice. The web app and the Android app each keep theirs.",
+    ja: "スキャナーだけの設定《せってい》です。ウェブアプリとAndroidアプリには、それぞれ別《べつ》の設定《せってい》があります。",
+  },
+  "scanner.save": { en: "Save settings", ja: "設定《せってい》を保存《ほぞん》" },
+  "scanner.saving": { en: "Saving…", ja: "保存中《ほぞんちゅう》…" },
+  "scanner.saved": { en: "Settings saved.", ja: "設定《せってい》を保存《ほぞん》しました。" },
+  "scanner.saveFailed": {
+    en: "Could not save the settings: {message}",
+    ja: "設定《せってい》を保存《ほぞん》できませんでした：{message}",
+  },
+  "scanner.close": { en: "Close", ja: "閉《と》じる" },
+  "scanner.pickerTitle": { en: "Captured sentence", ja: "読《よ》み取《と》った文《ぶん》" },
+  "scanner.pickerEmpty": {
+    en: "Nothing has been captured yet. Press {hotkey} and drag a box around a sentence.",
+    ja: "まだ何《なに》も読《よ》み取《と》っていません。{hotkey}を押《お》して、文《ぶん》の周《まわ》りをドラッグで囲《かこ》んでください。",
+  },
+  "scanner.pickerNoLastBox": {
+    en: "There is no box to repeat yet. Press {hotkey} and draw one first.",
+    ja: "繰《く》り返《かえ》す枠《わく》がまだありません。先《さき》に{hotkey}を押《お》して枠《わく》を描《か》いてください。",
+  },
+  "scanner.pickerCaptureFailed": {
+    en: "The screen could not be captured.",
+    ja: "画面《がめん》を取《と》り込《こ》めませんでした。",
+  },
+  "scanner.pickerDetail": { en: "Details: {detail}", ja: "詳《くわ》しい情報《じょうほう》：{detail}" },
+  "scanner.pickerWindow": { en: "Window", ja: "ウィンドウ" },
+  "scanner.pickerProgram": { en: "Program", ja: "プログラム" },
+  "scanner.pickerNoWindow": {
+    en: "No window was found under the box.",
+    ja: "枠《わく》の下《した》にウィンドウが見《み》つかりませんでした。",
+  },
+  "scanner.pickerUntitled": { en: "(no title)", ja: "（タイトルなし）" },
+  "scanner.pickerSnapshotAlt": { en: "Snapshot of {window}", ja: "{window}のスクリーンショット" },
+  "scanner.pickerSnapshotLabel": { en: "Snapshot", ja: "スクリーンショット" },
+  "scanner.pickerSnapshotFallback": {
+    en: "The window could not be captured, so the Snapshot is only the box you drew. Games in exclusive full screen cannot be captured; try windowed or borderless mode.",
+    ja: "ウィンドウを取《と》り込《こ》めなかったため、スクリーンショットは描《か》いた枠《わく》の部分《ぶぶん》だけです。排他的《はいたてき》フルスクリーンのゲームは取《と》り込《こ》めません。ウィンドウモードかボーダーレスモードをお試《ため》しください。",
+  },
+  "scanner.pickerBoxAlt": { en: "The box you drew", ja: "描《か》いた枠《わく》の中《なか》" },
+  "scanner.pickerTextHint": {
+    en: "Correct any mistakes in the text.",
+    ja: "読《よ》み間違《まちが》いがあれば直《なお》してください。",
+  },
+  "scanner.pickerReading": { en: "Reading the text…", ja: "文字《もじ》を読《よ》み取《と》っています…" },
+  "scanner.pickerNoText": {
+    en: "No text was found in the box. Type the sentence yourself, or capture again.",
+    ja: "枠《わく》の中《なか》に文字《もじ》が見《み》つかりませんでした。文《ぶん》を自分《じぶん》で入力《にゅうりょく》するか、もう一度《いちど》読《よ》み取《と》ってください。",
+  },
+  "scanner.pickerNotAssigned": {
+    en: "No text-reading AI Provider is assigned, so type the sentence yourself. You can assign one in the web app under Settings, AI Providers.",
+    ja: "文字《もじ》読《よ》み取《と》りのAIプロバイダーが設定《せってい》されていないため、文《ぶん》を自分《じぶん》で入力《にゅうりょく》してください。ウェブアプリの設定《せってい》の「AIプロバイダー」で設定《せってい》できます。",
+  },
+  "scanner.pickerReadFailed": {
+    en: "The text could not be read: {message}. Type the sentence yourself, or try again.",
+    ja: "文字《もじ》を読《よ》み取《と》れませんでした：{message}。文《ぶん》を自分《じぶん》で入力《にゅうりょく》するか、もう一度《いちど》お試《ため》しください。",
+  },
+  "scanner.pickerRetry": { en: "Read the text again", ja: "もう一度《いちど》読《よ》み取《と》る" },
+  "scanner.pickerNeedsSetup": {
+    en: "Set the server address and the Device Token in the settings to read the text. You can still type the sentence yourself.",
+    ja: "文字《もじ》を読《よ》み取《と》るには、設定《せってい》でサーバーのアドレスとデバイストークンを入力《にゅうりょく》してください。文《ぶん》を自分《じぶん》で入力《にゅうりょく》することもできます。",
+  },
+  "scanner.pickerUnauthorized": {
+    en: "The server did not accept the Device Token. Check it in the settings. You can still type the sentence yourself.",
+    ja: "サーバーがデバイストークンを受《う》け付《つ》けませんでした。設定《せってい》で確《たし》かめてください。文《ぶん》を自分《じぶん》で入力《にゅうりょく》することもできます。",
+  },
+  "scanner.pickerOpenSettings": { en: "Open settings", ja: "設定《せってい》を開《ひら》く" },
+  "scanner.overlayHint": {
+    en: "Drag a box around the sentence. Esc cancels.",
+    ja: "文《ぶん》の周《まわ》りをドラッグで囲《かこ》んでください。Escで取《と》り消《け》します。",
+  },
+  "scanner.trayTooltip": { en: "Scanner: recording audio", ja: "スキャナー：録音中《ろくおんちゅう》" },
+  "scanner.trayTooltipPaused": { en: "Scanner: audio paused", ja: "スキャナー：一時停止中《いちじていしちゅう》" },
+  "scanner.trayTooltipNoDevice": { en: "Scanner: no audio device", ja: "スキャナー：音声《おんせい》デバイスなし" },
+  "scanner.traySettings": { en: "Settings…", ja: "設定《せってい》…" },
+  "scanner.trayLastCapture": { en: "Show the last capture", ja: "前回《ぜんかい》の読《よ》み取《と》りを表示《ひょうじ》" },
+  "scanner.trayPauseAudio": { en: "Pause the audio buffer", ja: "音声《おんせい》バッファを一時停止《いちじていし》" },
+  "scanner.trayResumeAudio": { en: "Resume the audio buffer", ja: "音声《おんせい》バッファを再開《さいかい》" },
+  "scanner.trayQuit": { en: "Quit", ja: "終了《しゅうりょう》" },
+  "scanner.audioHeading": { en: "Audio", ja: "音声《おんせい》" },
+  "scanner.audioStatusRecording": {
+    en: "Recording: the last 30 seconds of sound are kept for the next capture.",
+    ja: "録音中《ろくおんちゅう》：次《つぎ》の読《よ》み取《と》りのために、直前《ちょくぜん》の30秒間《びょうかん》の音《おと》を残《のこ》しています。",
+  },
+  "scanner.audioStatusPaused": {
+    en: "Paused. No sound is kept until you resume.",
+    ja: "一時停止中《いちじていしちゅう》です。再開《さいかい》するまで音《おと》は残《のこ》りません。",
+  },
+  "scanner.audioStatusNoDevice": {
+    en: "No audio output device found. The Scanner keeps looking.",
+    ja: "音声《おんせい》の出力《しゅつりょく》デバイスが見《み》つかりません。スキャナーは探《さが》し続《つづ》けます。",
+  },
+  "scanner.audioPause": { en: "Pause", ja: "一時停止《いちじていし》" },
+  "scanner.audioResume": { en: "Resume", ja: "再開《さいかい》" },
+  "scanner.audioDeviceLabel": { en: "Output device to record", ja: "録音《ろくおん》する出力《しゅつりょく》デバイス" },
+  "scanner.audioDeviceHint": {
+    en: "The Scanner records what this device plays. Choose the one your game or video sounds through.",
+    ja: "このデバイスから出《で》る音《おと》を録音《ろくおん》します。ゲームや動画《どうが》の音《おと》が出《で》るデバイスを選《えら》んでください。",
+  },
+  "scanner.audioDeviceDefault": { en: "Default output device", ja: "既定《きてい》の出力《しゅつりょく》デバイス" },
+  "scanner.audioDeviceMissing": {
+    en: "Saved device (not connected)",
+    ja: "保存《ほぞん》したデバイス（接続《せつぞく》されていません）",
+  },
+  "scanner.pickerVoiceHeading": { en: "Voice Clip", ja: "音声《おんせい》" },
+  "scanner.pickerVoiceHint": {
+    en: "The shaded part is the stretch of voice that was found. Drag the handles, or focus one and use the arrow keys (Shift for bigger steps), to change it.",
+    ja: "色《いろ》の付《つ》いた部分《ぶぶん》が、見《み》つかった声《こえ》の区間《くかん》です。つまみをドラッグするか、つまみを選《えら》んで矢印《やじるし》キー（Shiftで大《おお》きく移動《いどう》）を押《お》して調整《ちょうせい》します。",
+  },
+  "scanner.pickerWaveformLabel": { en: "The sound just before the capture", ja: "取《と》り込《こ》む直前《ちょくぜん》の音《おと》" },
+  "scanner.pickerClipStart": { en: "Start of the clip", ja: "クリップの開始位置《かいしいち》" },
+  "scanner.pickerClipEnd": { en: "End of the clip", ja: "クリップの終了位置《しゅうりょういち》" },
+  "scanner.pickerClipLength": {
+    en: "{seconds} s selected (15 s at most)",
+    ja: "{seconds}秒《びょう》を選択中《せんたくちゅう》（最大《さいだい》15秒《びょう》）",
+  },
+  "scanner.pickerWaveformStart": { en: "{seconds} s before", ja: "{seconds}秒《びょう》前《まえ》" },
+  "scanner.pickerWaveformEnd": { en: "Capture", ja: "取《と》り込《こ》み" },
+  "scanner.pickerPlay": { en: "Play the clip", ja: "クリップを再生《さいせい》" },
+  "scanner.pickerStop": { en: "Stop", ja: "停止《ていし》" },
+  "scanner.pickerNoAudio": { en: "No audio", ja: "音声《おんせい》なし" },
+  "scanner.pickerNoAudioHint": {
+    en: "Save the sentence without a Voice Clip.",
+    ja: "音声《おんせい》なしで保存《ほぞん》します。",
+  },
+  "scanner.pickerAudioPaused": {
+    en: "The audio buffer is paused, so no sound was kept. Resume it from the tray icon before the next capture.",
+    ja: "音声《おんせい》バッファが一時停止《いちじていし》中《ちゅう》のため、音《おと》は残《のこ》っていません。次《つぎ》の読《よ》み取《と》りの前《まえ》に、トレイのアイコンから再開《さいかい》してください。",
+  },
+  "scanner.pickerAudioNoDevice": {
+    en: "No audio output device was found, so no sound was recorded. Check the audio device in the settings.",
+    ja: "音声《おんせい》の出力《しゅつりょく》デバイスが見《み》つからないため、音《おと》を録音《ろくおん》できませんでした。設定《せってい》で音声《おんせい》デバイスを確《たし》かめてください。",
+  },
+  "scanner.pickerAudioEmpty": {
+    en: "Nothing has been recorded yet. Sound is kept from the moment the Scanner starts.",
+    ja: "まだ何《なに》も録音《ろくおん》されていません。音《おと》はスキャナーを起動《きどう》した時点《じてん》から残《のこ》ります。",
+  },
+  "scanner.pickerNoVoiceFound": {
+    en: "No voice was found in the last {seconds} seconds. Turn off \"No audio\" and drag the handles to choose a stretch by hand.",
+    ja: "直前《ちょくぜん》の{seconds}秒間《びょうかん》に声《こえ》が見《み》つかりませんでした。「音声《おんせい》なし」を外《はず》し、つまみをドラッグして区間《くかん》を選《えら》んでください。",
+  },
+  "scanner.pickerClipEncoding": { en: "Preparing the clip…", ja: "クリップを準備中《じゅんびちゅう》…" },
+  "scanner.pickerClipFailed": {
+    en: "The clip could not be prepared: {message}",
+    ja: "クリップを準備《じゅんび》できませんでした：{message}",
+  },
+  // The picker: Target Words, Source and saving (issue #152).
+  "scanner.pickerTextTooLong": {
+    en: "This sentence has {count} characters, and a Mined Sentence can have at most {max}. Shorten it to pick words and save.",
+    ja: "この文《ぶん》は{count}文字《もじ》あります。採集《さいしゅう》できるのは{max}文字《もじ》までです。語《ご》を選《えら》んで保存《ほぞん》するには、短《みじか》くしてください。",
+  },
+  "scanner.pickerWordsIdle": {
+    en: "The words of the sentence appear here once it has text.",
+    ja: "文《ぶん》を入力《にゅうりょく》すると、ここに語《ご》が表示《ひょうじ》されます。",
+  },
+  "scanner.pickerNeedWord": {
+    en: "Pick at least one Target Word to save.",
+    ja: "保存《ほぞん》するには、対象語《たいしょうご》を1つ以上《いじょう》選《えら》んでください。",
+  },
+  "scanner.pickerSourceHint": {
+    en: "Starts as the window's title. Change it and the Scanner remembers it for this program.",
+    ja: "最初《さいしょ》はウィンドウのタイトルです。変更《へんこう》すると、このプログラムの出典《しゅってん》として記憶《きおく》されます。",
+  },
+  "scanner.pickerSourceRemembered": {
+    en: "Remembered for {program}. It is the Source each time you capture from this program.",
+    ja: "{program}の出典《しゅってん》として記憶《きおく》しています。このプログラムから取《と》り込《こ》むたびに使《つか》います。",
+  },
+  "scanner.pickerSourceWillRemember": {
+    en: "Saving remembers this Source for {program}.",
+    ja: "保存《ほぞん》すると、この出典《しゅってん》を{program}用《よう》に記憶《きおく》します。",
+  },
+  "scanner.pickerSourceForget": { en: "Forget it", ja: "記憶《きおく》を消《け》す" },
+  "scanner.pickerSourceForgetAria": {
+    en: "Forget the Source remembered for {program}",
+    ja: "{program}の出典《しゅってん》の記憶《きおく》を消《け》す",
+  },
+  "scanner.pickerSaveHint": {
+    en: "Ctrl+Enter saves. Esc closes.",
+    ja: "Ctrl+Enterで保存《ほぞん》、Escで閉《と》じます。",
+  },
+  "scanner.pickerSaveWaitClip": {
+    en: "Waiting for the Voice Clip…",
+    ja: "音声《おんせい》の準備《じゅんび》を待《ま》っています…",
+  },
+  "scanner.pickerSaveVoiceFailed": {
+    en: "Fix the Voice Clip above, or choose \"No audio\", to save.",
+    ja: "保存《ほぞん》するには、上《うえ》の音声《おんせい》を直《なお》すか、「音声《おんせい》なし」を選《えら》んでください。",
+  },
+  "scanner.pickerSaved": { en: "Saved: {sentence}", ja: "保存《ほぞん》しました：{sentence}" },
+  "scanner.pickerMerged": { en: "Merged into: {sentence}", ja: "統合《とうごう》しました：{sentence}" },
+  "scanner.pickerSaveFailed": {
+    en: "The sentence could not be saved: {message}",
+    ja: "文《ぶん》を保存《ほぞん》できませんでした：{message}",
+  },
+  "scanner.pickerSaveNeedsSetup": {
+    en: "Set the server address and the Device Token in the settings, then save again.",
+    ja: "設定《せってい》でサーバーのアドレスとデバイストークンを入力《にゅうりょく》してから、もう一度《いちど》保存《ほぞん》してください。",
+  },
+  "scanner.pickerSaveUnauthorized": {
+    en: "The server did not accept the Device Token. Check it in the settings, then save again.",
+    ja: "サーバーがデバイストークンを受《う》け付《つ》けませんでした。設定《せってい》で確《たし》かめてから、もう一度《いちど》保存《ほぞん》してください。",
+  },
+  "scanner.pickerSaveUnreachable": {
+    en: "Cannot reach the server, so nothing was saved. Check the address in the settings and that the server is running, then save again.",
+    ja: "サーバーに接続《せつぞく》できないため、保存《ほぞん》されていません。設定《せってい》のアドレスと、サーバーが動《うご》いているかを確《たし》かめてから、もう一度《いちど》保存《ほぞん》してください。",
+  },
+  "scanner.pickerDuplicateTargets": { en: "Its Target Words: {words}", ja: "対象語《たいしょうご》：{words}" },
+  "scanner.pickerMergeSnapshotQuestion": {
+    en: "Both have a Snapshot. Which one should the sentence keep?",
+    ja: "どちらにもスクリーンショットがあります。どちらを残《のこ》しますか？",
+  },
+  "scanner.pickerKeepSnapshot": { en: "Keep the existing Snapshot", ja: "いまのスクリーンショットを残《のこ》す" },
+  "scanner.pickerUseNewSnapshot": { en: "Use the new Snapshot", ja: "新《あたら》しいスクリーンショットにする" },
+  "scanner.pickerMergeVoiceQuestion": {
+    en: "Both have a Voice Clip. Which one should the sentence keep?",
+    ja: "どちらにも音声《おんせい》があります。どちらを残《のこ》しますか？",
+  },
+  "scanner.pickerKeepVoice": { en: "Keep the existing Voice Clip", ja: "いまの音声《おんせい》を残《のこ》す" },
+  "scanner.pickerUseNewVoice": { en: "Use the new Voice Clip", ja: "新《あたら》しい音声《おんせい》にする" },
+  // The picker: adding Target Words to a MaruMori Study List (issue #154, ADR 0018).
+  "scanner.pickerStudyListLabel": {
+    en: "Add to a MaruMori Study List",
+    ja: "MaruMoriの学習《がくしゅう》リストに追加《ついか》する",
+  },
+  "scanner.pickerStudyListChoose": { en: "Study List", ja: "学習《がくしゅう》リスト" },
+  "scanner.pickerStudyListPlaceholder": { en: "Choose a list", ja: "リストを選《えら》ぶ" },
+  "scanner.pickerStudyListRefresh": { en: "Refresh the lists", ja: "リストを更新《こうしん》する" },
+  "scanner.pickerStudyListNone": {
+    en: "You have no Study Lists on MaruMori to add to.",
+    ja: "MaruMoriに追加先《ついかさき》の学習《がくしゅう》リストがありません。",
+  },
+  "scanner.pickerStudyListFailed": {
+    en: "Couldn't load your MaruMori Study Lists",
+    ja: "MaruMoriの学習《がくしゅう》リストを読《よ》み込《こ》めませんでした",
+  },
+  "scanner.pickerStudyListRetry": { en: "Try again", ja: "もう一度《いちど》試《ため》す" },
+  "scanner.pickerStudyListAdding": {
+    en: "Adding the words to {list}…",
+    ja: "{list}に語《ご》を追加《ついか》しています…",
+  },
+  "scanner.pickerStudyListAdded": {
+    en: "Added {count} word{plural} to {list}",
+    ja: "{list}に{count}語《ご》{plural}を追加《ついか》しました",
+  },
+  "scanner.pickerStudyListProblems": {
+    en: "These words are not on {list} yet. Open them on MaruMori to add them yourself:",
+    ja: "次《つぎ》の語《ご》は{list}にまだ追加《ついか》されていません。MaruMoriで開《ひら》いて、自分《じぶん》で追加《ついか》してください：",
+  },
+  "scanner.pickerStudyListCallFailed": {
+    en: "The words could not be added to {list}. Open them on MaruMori to add them yourself:",
+    ja: "{list}に語《ご》を追加《ついか》できませんでした。MaruMoriで開《ひら》いて、自分《じぶん》で追加《ついか》してください：",
+  },
+  "scanner.pickerStudyListKeyUnreadable": {
+    en: "Your MaruMori key can't be read — enter it again in Settings",
+    ja: "MaruMoriのキーを読《よ》み取《と》れません。設定《せってい》で入力《にゅうりょく》し直《なお》してください",
+  },
+  "scanner.pickerStudyListRefused": {
+    en: "MaruMori refused your key — check it in Settings",
+    ja: "MaruMoriがキーを受《う》け付《つ》けませんでした。設定《せってい》で確《たし》かめてください",
+  },
+  "scanner.pickerStudyListKeyUnreadableAdd": {
+    en: "Your MaruMori key can't be read — enter it again in Settings. The words were not added; open them on MaruMori to add them yourself:",
+    ja: "MaruMoriのキーを読《よ》み取《と》れません。設定《せってい》で入力《にゅうりょく》し直《なお》してください。語《ご》は追加《ついか》されていません。MaruMoriで開《ひら》いて、自分《じぶん》で追加《ついか》してください：",
+  },
+  "scanner.pickerStudyListRefusedAdd": {
+    en: "MaruMori refused your key — check it in Settings. The words were not added; open them on MaruMori to add them yourself:",
+    ja: "MaruMoriがキーを受《う》け付《つ》けませんでした。設定《せってい》で確《たし》かめてください。語《ご》は追加《ついか》されていません。MaruMoriで開《ひら》いて、自分《じぶん》で追加《ついか》してください：",
+  },
+  "scanner.pickerStudyListMaybeAdded": {
+    en: "may already have been added — check on MaruMori",
+    ja: "すでに追加《ついか》されているかもしれません。MaruMoriで確《たし》かめてください",
+  },
+  "scanner.pickerStudyListEarlier": {
+    en: "Previous sentence: {sentence}",
+    ja: "前《まえ》の文《ぶん》：{sentence}",
+  },
+  "scanner.pickerStudyListEarlierAdding": {
+    en: "Still adding the previous sentence's words to {list}…",
+    ja: "前《まえ》の文《ぶん》の語《ご》を{list}に追加《ついか》しています…",
+  },
+  "scanner.pickerStudyListDismiss": { en: "Dismiss", ja: "閉《と》じる" },
+  "scanner.pickerStudyListOpen": { en: "Open on MaruMori", ja: "MaruMoriで開《ひら》く" },
+  "scanner.pickerStudyListOpenAria": { en: "Open {word} on MaruMori", ja: "{word}をMaruMoriで開《ひら》く" },
+  "scanner.pickerStudyListOpenFailed": {
+    en: "The page could not be opened.",
+    ja: "ページを開《ひら》けませんでした。",
   },
 } as const satisfies Record<string, { en: string; ja: string }>;
 

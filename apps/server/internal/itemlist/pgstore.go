@@ -3,6 +3,7 @@ package itemlist
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -41,6 +42,44 @@ func (s *PostgresStore) EnsureSaved(ctx context.Context, userID uuid.UUID) (uuid
 		return s.byIDName(ctx, userID, SavedListName)
 	}
 	return id, err
+}
+
+// maxMinedNameTries bounds the search for a free name when the Learner's own lists already
+// use "Mined", "Mined (2)" and so on; nobody has this many.
+const maxMinedNameTries = 100
+
+// EnsureMined finds the Mined List by its built_in marker or makes it. The insert names no
+// conflict target, so it skips both a taken name and a marker another request just
+// claimed; which of the two it was is told by looking for the marker afterwards.
+func (s *PostgresStore) EnsureMined(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
+	for try := 1; try <= maxMinedNameTries; try++ {
+		var id uuid.UUID
+		err := s.pool.QueryRow(ctx,
+			`SELECT id FROM item_lists WHERE user_id = $1 AND built_in = 'mined'`, userID).Scan(&id)
+		if err == nil {
+			return id, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, err
+		}
+		name := MinedListName
+		if try > 1 {
+			name = fmt.Sprintf("%s (%d)", MinedListName, try)
+		}
+		err = s.pool.QueryRow(ctx,
+			`INSERT INTO item_lists (user_id, name, boosting, built_in)
+			 VALUES ($1, $2, true, 'mined')
+			 ON CONFLICT DO NOTHING
+			 RETURNING id`, userID, name).Scan(&id)
+		if err == nil {
+			return id, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, err
+		}
+		// Taken: by another list of that name (try the next), or by the marker (found now).
+	}
+	return uuid.Nil, errors.New("itemlist: no free name for the Mined List")
 }
 
 func (s *PostgresStore) byIDName(ctx context.Context, userID uuid.UUID, name string) (uuid.UUID, error) {

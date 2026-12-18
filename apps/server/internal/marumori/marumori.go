@@ -12,16 +12,38 @@
 // /srs/grammar-lessons and /srs/grammar-reviews. The kanji/vocabulary /srs/* endpoints
 // are not called: they repeat the full item content, and the known lists already carry
 // everything Sync needs. Study-list endpoints would write to the Learner's MaruMori
-// account and are out of scope (ADR-0002: MaruMori is a source, not a target).
+// account and are out of scope, except for the one write ADR-0018 allows: adding a Mined
+// Sentence's Target Words to a Study List the Learner chose (see studylist.go).
 package marumori
 
 import (
 	"errors"
+	"net/url"
 	"time"
 )
 
 // KnownDefaultBaseURL is MaruMori's public API (issue #5).
 const KnownDefaultBaseURL = "https://public-api.marumori.io"
+
+// Website is MaruMori's website: where Learners are sent to open a word, and the host of
+// the public dictionary search (issue #154, docs/adr/0018).
+const Website = "https://marumori.io"
+
+// KnownDefaultSearchBaseURL is where the dictionary search is called. It needs no key and
+// is never sent one.
+const KnownDefaultSearchBaseURL = Website
+
+// SearchPageURL is MaruMori's dictionary search page for a spelling, for a Learner to open.
+// It always points at the real website, whatever WithSearchBaseURL says.
+func SearchPageURL(spelling string) string {
+	return Website + "/dictionary/search?q=" + url.QueryEscape(spelling)
+}
+
+// WordPageURL is MaruMori's page for a vocabulary word (a SearchVocabulary result's
+// VocabKey), opened on one of its forms.
+func WordPageURL(vocabKey, spelling string) string {
+	return Website + "/dictionary/vocabulary/" + url.PathEscape(vocabKey) + "?form=" + url.QueryEscape(spelling)
+}
 
 // KnownItem is one entry of a /known/* list. The Level filter (SRS level 1+ = Known)
 // is applied by the caller, not here: level 0 entries are reported so Sync can count

@@ -1,4 +1,4 @@
-import type { ApiClient, StorySentence } from "@vjt/api-client";
+import type { ApiClient, MinedSentence, StorySentence } from "@vjt/api-client";
 import { createApiClient } from "@vjt/api-client";
 import { InterfaceLanguageProvider, useStory, type InterfaceLanguage } from "@vjt/core";
 import { PortalHost } from "@rn-primitives/portal";
@@ -36,6 +36,13 @@ vi.mock("expo-secure-store", () => ({
     secure.delete(key);
   },
 }));
+
+// The Voice Clip player of a Dictionary Entry's Mined Sentences (issue 151): a test hands it a fake one.
+const voiceClipHook = vi.hoisted(() => ({ make: null as null | (() => import("@vjt/core").ReadAloudPlayer) }));
+vi.mock("../mining/media.ts", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("../mining/media.ts")>();
+  return { ...mod, createVoiceClipPlayer: () => (voiceClipHook.make ?? mod.createVoiceClipPlayer)() };
+});
 
 afterEach(cleanup);
 
@@ -94,6 +101,19 @@ const MISE_ENTRY = {
  * Stateful fake of the API — same fixtures as the web Stories tests, so both
  * hosts prove the same behaviour. `requests` records method, path and body.
  */
+// A Mined Sentence whose Target Word is the Story's 店 (issue 151).
+const MINED_MISE: MinedSentence = {
+  id: "22222222-2222-4222-8222-222222222222",
+  text: "あの店は安い。",
+  source: "Yakuza 0",
+  targets: [{ entSeq: 990103, spelling: "店" }],
+  translation: "That shop is cheap.",
+  hasSnapshot: false,
+  hasVoiceClip: false,
+  createdAt: "2026-12-01T10:00:00Z",
+  updatedAt: "2026-12-01T10:00:00Z",
+};
+
 function fakeApi(
   opts: {
     blurTranslation?: boolean;
@@ -112,6 +132,8 @@ function fakeApi(
     phrases?: { start: number; end: number; entSeq: number; ja: string; en: string }[];
     /** Tags the second token of the first sentence Known, so a Phrase over it is all Known (issue #97). */
     allKnownPhrase?: boolean;
+    /** The Learner's Mined Sentences (issue #151); a Dictionary Entry lists those that target its word. */
+    mined?: MinedSentence[];
   } = {},
 ) {
   const storyView = {
@@ -273,6 +295,14 @@ function fakeApi(
       }
       Object.assign(readingSettings, body as Partial<typeof readingSettings>);
       return json(200, readingSettings);
+    }
+    if (pathname === "/mining/sentences" && request.method === "GET") {
+      const entSeq = Number(new URL(request.url).searchParams.get("entSeq"));
+      const items = (opts.mined ?? []).filter((m) => m.targets.some((t) => t.entSeq === entSeq));
+      return json(200, { items, total: items.length, limit: 50, offset: 0 });
+    }
+    if (/^\/mining\/sentences\/[^/]+\/voice-clip$/.test(pathname) && request.method === "GET") {
+      return new Response(new TextEncoder().encode("voice-clip"), { status: 200, headers: { "Content-Type": "audio/ogg" } });
     }
     const entry = pathname.match(/^\/dictionary\/entries\/(\d+)$/)?.[1];
     if (entry === "990101") return json(200, SCHOOL_ENTRY);
@@ -881,6 +911,34 @@ describe("Story reader gestures (mobile)", () => {
     expect(within(win).getByTestId("pitch-graph")).toBeTruthy();
   });
 
+  it("the Dictionary Entry window lists the word's Mined Sentences with the Target Word highlighted (issue 151)", async () => {
+    const { client } = fakeApi({ mined: [MINED_MISE] });
+    await openStory(client);
+
+    await pressAndHold(1, 0); // みせ
+    releaseAt(1, 0, 300, 337); // over Dictionary
+
+    const win = await screen.findByTestId("dictionary-window");
+    const section = await within(win).findByTestId("mined-sentences");
+    expect(within(section).getByText("Mined Sentences")).toBeTruthy();
+    expect(within(section).getByTestId("mined-target").textContent).toBe("店");
+    expect(section.textContent).toContain("Source: Yakuza 0");
+  });
+
+  it("a word with no Mined Sentences shows no section in its Dictionary Entry, and the Lookup asks for none (issue 151)", async () => {
+    const { client, requests } = fakeApi({ mined: [] });
+    await openStory(client);
+
+    await pressAndHold(1, 0); // みせ
+    expect(requests.some((r) => r.path === "/mining/sentences")).toBe(false);
+    releaseAt(1, 0, 300, 337); // over Dictionary
+
+    const win = await screen.findByTestId("dictionary-window");
+    await waitFor(() => expect(requests.filter((r) => r.path === "/mining/sentences")).toHaveLength(1));
+    await waitFor(() => expect(within(win).queryByTestId("mined-sentences")).toBeNull());
+    expect(win.textContent).not.toContain("Mined");
+  });
+
   it("answers a comprehension question once and locks the buttons", async () => {
     const { client, requests } = fakeApi();
     await openStory(client);
@@ -1480,6 +1538,56 @@ describe("Story reader: Read Aloud (mobile)", () => {
     expect(requests.filter((r) => r.path === "/stories/st-1/sentences/1/audio")).toHaveLength(1);
     expect(requests.filter((r) => r.path === "/reading-settings" && r.method === "PUT")).toHaveLength(0);
     expect(screen.getByTestId("translation-hidden-note")).toBeTruthy();
+  });
+
+  describe("with a Voice Clip in the Dictionary Entry (issue 151)", () => {
+    const WITH_CLIP: MinedSentence = { ...MINED_MISE, hasVoiceClip: true };
+    let voicePlayers: FakePlayer[];
+
+    beforeEach(() => {
+      voicePlayers = [];
+      voiceClipHook.make = () => {
+        const made = new FakePlayer();
+        FakePlayer.all.pop(); // Read Aloud's player is the one `player()` means
+        voicePlayers.push(made);
+        return made;
+      };
+    });
+    afterEach(() => {
+      voiceClipHook.make = null;
+    });
+
+    async function openDictionary() {
+      await pressAndHold(1, 0); // みせ
+      releaseAt(1, 0, 300, 337); // over Dictionary
+      const win = await screen.findByTestId("dictionary-window");
+      return within(await within(win).findByTestId("mined-sentences"));
+    }
+
+    it("pauses Read Aloud when a Voice Clip is played", async () => {
+      await open({ speech: true, mined: [WITH_CLIP] });
+      fireEvent.click(within(await bar()).getByRole("button", { name: "Play" }));
+      await waitFor(() => expect(player().playing).toBe(true));
+
+      const mined = await openDictionary();
+      fireEvent.click(mined.getByRole("button", { name: "Play the Voice Clip" }));
+      await waitFor(() => expect(voicePlayers[0]?.playing).toBe(true));
+      expect(player().playing).toBe(false);
+    });
+
+    it("stops the Voice Clip when Read Aloud starts", async () => {
+      await open({ speech: true, mined: [WITH_CLIP] });
+      await bar();
+      const mined = await openDictionary();
+      fireEvent.click(mined.getByRole("button", { name: "Play the Voice Clip" }));
+      await waitFor(() => expect(voicePlayers[0]?.playing).toBe(true));
+
+      // The window hides the bar from assistive tech, so find its Play button by its label.
+      fireEvent.click(screen.getByTestId("read-aloud-bar").querySelector('[aria-label="Play"]') as HTMLElement);
+      await waitFor(() => expect(player().playing).toBe(true));
+      expect(voicePlayers[0]?.playing).toBe(false);
+      expect(mined.getByRole("button", { name: "Play the Voice Clip" })).toBeTruthy();
+    });
   });
 
   it("has a Repeat button between previous and play, disabled until something plays", async () => {

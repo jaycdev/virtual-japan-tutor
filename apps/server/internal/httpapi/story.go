@@ -535,43 +535,65 @@ func storyGenerationView(p story.Progress) api.StoryGenerationProgress {
 	return v
 }
 
+// storyTokenViews is a sentence's tokens as the API shows them, for a Story and for the text
+// Mining tokenizes. A sentence with no tokens is an empty list, never null.
+func storyTokenViews(tokens []story.Token, threshold int) []api.StoryToken {
+	views := make([]api.StoryToken, 0, len(tokens))
+	for _, t := range tokens {
+		tok := api.StoryToken{
+			Surface:      t.Surface,
+			Start:        t.Start,
+			End:          t.End,
+			Tag:          api.StoryTokenTag(t.Tag),
+			ShowFurigana: story.Furigana(t, threshold),
+		}
+		if t.Reading != "" {
+			r := t.Reading
+			tok.Reading = &r
+		}
+		if t.Dictionary != "" {
+			d := t.Dictionary
+			tok.Dictionary = &d
+		}
+		if t.EntSeq != nil {
+			tok.EntSeq = t.EntSeq
+		}
+		if t.SRSLevel != nil {
+			tok.SrsLevel = t.SRSLevel
+		}
+		if h := t.Hint; h != nil {
+			tok.GrammarHint = &api.StoryTokenGrammarHint{
+				GrammarPointId: strconv.FormatInt(h.GrammarPointID, 10),
+				Pattern:        h.Pattern,
+				Meaning:        h.Meaning,
+				JlptLevel:      jlptLevel(h.JLPTLevel),
+				SrsLevel:       h.SRSLevel,
+			}
+		}
+		views = append(views, tok)
+	}
+	return views
+}
+
+// storyPhraseViews is a sentence's Phrases as the API shows them; an empty list, never null.
+func storyPhraseViews(phrases []story.Phrase) []api.StoryPhrase {
+	views := make([]api.StoryPhrase, 0, len(phrases))
+	for _, p := range phrases {
+		views = append(views, api.StoryPhrase{
+			Start:  p.Start,
+			End:    p.End,
+			EntSeq: p.EntSeq,
+			Ja:     p.JA,
+			En:     p.EN,
+		})
+	}
+	return views
+}
+
 func storyView(st *story.Story, threshold int) api.Story {
 	sentences := make([]api.StorySentence, 0, len(st.Sentences))
 	for _, sen := range st.Sentences {
-		tokens := make([]api.StoryToken, 0, len(sen.Tokens))
-		for _, t := range sen.Tokens {
-			tok := api.StoryToken{
-				Surface:      t.Surface,
-				Start:        t.Start,
-				End:          t.End,
-				Tag:          api.StoryTokenTag(t.Tag),
-				ShowFurigana: story.Furigana(t, threshold),
-			}
-			if t.Reading != "" {
-				r := t.Reading
-				tok.Reading = &r
-			}
-			if t.Dictionary != "" {
-				d := t.Dictionary
-				tok.Dictionary = &d
-			}
-			if t.EntSeq != nil {
-				tok.EntSeq = t.EntSeq
-			}
-			if t.SRSLevel != nil {
-				tok.SrsLevel = t.SRSLevel
-			}
-			if h := t.Hint; h != nil {
-				tok.GrammarHint = &api.StoryTokenGrammarHint{
-					GrammarPointId: strconv.FormatInt(h.GrammarPointID, 10),
-					Pattern:        h.Pattern,
-					Meaning:        h.Meaning,
-					JlptLevel:      jlptLevel(h.JLPTLevel),
-					SrsLevel:       h.SRSLevel,
-				}
-			}
-			tokens = append(tokens, tok)
-		}
+		tokens := storyTokenViews(sen.Tokens, threshold)
 		spans := make([]api.StoryGrammarSpan, 0, len(sen.Spans))
 		for _, sp := range sen.Spans {
 			spans = append(spans, api.StoryGrammarSpan{
@@ -585,16 +607,7 @@ func storyView(st *story.Story, threshold int) api.Story {
 				SrsLevel:       sp.SRSLevel,
 			})
 		}
-		phrases := make([]api.StoryPhrase, 0, len(sen.Phrases))
-		for _, p := range sen.Phrases {
-			phrases = append(phrases, api.StoryPhrase{
-				Start:  p.Start,
-				End:    p.End,
-				EntSeq: p.EntSeq,
-				Ja:     p.JA,
-				En:     p.EN,
-			})
-		}
+		phrases := storyPhraseViews(sen.Phrases)
 		sentences = append(sentences, api.StorySentence{
 			Ja:           sen.JA,
 			En:           sen.EN,

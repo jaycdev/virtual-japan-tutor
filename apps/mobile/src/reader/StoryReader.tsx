@@ -790,7 +790,7 @@ export function StoryReader({
         ) : topDictionary && topEntry ? (
           // The window is only pushed when the entry is already cached (see
           // runMenuOption), so this renders with real content, never a stub.
-          <DictionaryWindow entry={topEntry} onClose={closeTopWindow} />
+          <DictionaryWindow client={client} entry={topEntry} onClose={closeTopWindow} readAloud={readAloud} />
         ) : null
       ) : null}
 

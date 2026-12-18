@@ -46,6 +46,11 @@ export const SETTINGS_SECTIONS = [
     blurb: translatePlain("en", "section.aiBlurb"),
   },
   {
+    id: "devices",
+    title: translatePlain("en", "section.devicesTitle"),
+    blurb: translatePlain("en", "section.devicesBlurb"),
+  },
+  {
     id: "server",
     title: translatePlain("en", "section.serverTitle"),
     blurb: translatePlain("en", "section.serverBlurb"),
@@ -67,6 +72,7 @@ const SECTION_TITLES: Record<SettingsSection, StringKey> = {
   level: "section.levelTitle",
   marumori: "section.marumoriTitle",
   ai: "section.aiTitle",
+  devices: "section.devicesTitle",
   server: "section.serverTitle",
 };
 
@@ -78,6 +84,7 @@ const SECTION_BLURBS: Record<SettingsSection, StringKey> = {
   level: "section.levelBlurb",
   marumori: "section.marumoriBlurb",
   ai: "section.aiBlurb",
+  devices: "section.devicesBlurb",
   server: "section.serverBlurb",
 };
 

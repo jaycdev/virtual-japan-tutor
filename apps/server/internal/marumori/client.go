@@ -1,6 +1,7 @@
 package marumori
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,10 @@ const (
 	DefaultMaxAttempts = 3
 	DefaultBackoffBase = 500 * time.Millisecond
 	DefaultBackoffMax  = 8 * time.Second
+	// The public dictionary search is a website route a Learner waits on in the Scanner, so
+	// it gets a shorter timeout and fewer attempts than the API (issue #154).
+	DefaultSearchTimeout     = 8 * time.Second
+	DefaultSearchMaxAttempts = 2
 	// maxRetryAfter is the longest Retry-After we will wait out; a longer one fails fast.
 	maxRetryAfter = 30 * time.Second
 	maxBodyBytes  = 32 << 20
@@ -33,14 +38,19 @@ const (
 // use; Sync calls its methods in sequence, so upstream calls are never fanned out.
 type Client struct {
 	base        string
+	searchBase  string
 	key         string
 	http        *http.Client
 	timeout     time.Duration
 	maxAttempts int
-	backoffBase time.Duration
-	backoffMax  time.Duration
-	sleep       func(context.Context, time.Duration) error
-	rand        func() float64
+	// searchTimeout and searchAttempts cap the per-attempt timeout and the attempts of a
+	// dictionary search; the general settings still apply when they are lower.
+	searchTimeout  time.Duration
+	searchAttempts int
+	backoffBase    time.Duration
+	backoffMax     time.Duration
+	sleep          func(context.Context, time.Duration) error
+	rand           func() float64
 }
 
 // Option customises a Client.
@@ -49,12 +59,28 @@ type Option func(*Client)
 // WithTimeout sets the per-attempt timeout (connect + request + reading the response).
 func WithTimeout(d time.Duration) Option { return func(c *Client) { c.timeout = d } }
 
+// WithSearchTimeout sets the per-attempt timeout of a dictionary search.
+func WithSearchTimeout(d time.Duration) Option { return func(c *Client) { c.searchTimeout = d } }
+
+// WithSearchMaxAttempts sets the most tries of a dictionary search (1 = no retries).
+func WithSearchMaxAttempts(n int) Option { return func(c *Client) { c.searchAttempts = max(1, n) } }
+
 // WithMaxAttempts sets the total number of tries per request (1 = no retries).
 func WithMaxAttempts(n int) Option { return func(c *Client) { c.maxAttempts = max(1, n) } }
 
 // WithBackoff sets the exponential backoff base and cap.
 func WithBackoff(base, maxDelay time.Duration) Option {
 	return func(c *Client) { c.backoffBase, c.backoffMax = base, maxDelay }
+}
+
+// WithSearchBaseURL points the public dictionary search (ADR 0018) somewhere else, for
+// tests; the default is MaruMori's website. That host never receives the API key.
+func WithSearchBaseURL(baseURL string) Option {
+	return func(c *Client) {
+		if base, err := NormalizeBaseURL(baseURL); err == nil && strings.TrimSpace(baseURL) != "" {
+			c.searchBase = base
+		}
+	}
 }
 
 // WithHTTPClient replaces the HTTP client (its own Timeout should stay unset).
@@ -78,15 +104,18 @@ func New(baseURL, apiKey string, opts ...Option) (*Client, error) {
 		return nil, errors.New("MaruMori API key is required")
 	}
 	c := &Client{
-		base:        base,
-		key:         apiKey,
-		http:        &http.Client{},
-		timeout:     DefaultTimeout,
-		maxAttempts: DefaultMaxAttempts,
-		backoffBase: DefaultBackoffBase,
-		backoffMax:  DefaultBackoffMax,
-		sleep:       sleepCtx,
-		rand:        rand.Float64,
+		base:           base,
+		searchBase:     KnownDefaultSearchBaseURL,
+		key:            apiKey,
+		http:           &http.Client{},
+		timeout:        DefaultTimeout,
+		maxAttempts:    DefaultMaxAttempts,
+		searchTimeout:  DefaultSearchTimeout,
+		searchAttempts: DefaultSearchMaxAttempts,
+		backoffBase:    DefaultBackoffBase,
+		backoffMax:     DefaultBackoffMax,
+		sleep:          sleepCtx,
+		rand:           rand.Float64,
 	}
 	for _, o := range opts {
 		o(c)
@@ -375,9 +404,34 @@ func isJLPTLevel(s string) bool {
 // Retry-After); 401/403 and other 4xx answers are returned at once. out receives only
 // the fields the package declares, so upstream content never survives decoding.
 func (c *Client) getJSON(ctx context.Context, path string, out any) error {
+	return c.send(ctx, call{method: http.MethodGet, url: c.base + path, path: path, auth: true, retryable: (*Error).retryable}, out)
+}
+
+// call is one upstream request. The URL is complete, auth says whether the Learner's
+// API key goes with it (the public dictionary search must never get it), and retryable
+// decides which failures are tried again: a write is only retried when MaruMori says it
+// did not process it.
+type call struct {
+	method    string
+	url       string
+	path      string // for logs: never the query, never a key
+	auth      bool
+	body      []byte
+	retryable func(*Error) bool
+	// timeout and attempts, when set, cap the client's per-attempt timeout and attempts.
+	timeout  time.Duration
+	attempts int
+}
+
+func (c *Client) send(ctx context.Context, cl call, out any) error {
+	path := cl.path
+	attempts := c.maxAttempts
+	if cl.attempts > 0 {
+		attempts = min(attempts, cl.attempts)
+	}
 	var lastErr error
-	for attempt := 1; attempt <= c.maxAttempts; attempt++ {
-		err := c.attempt(ctx, path, out)
+	for attempt := 1; attempt <= attempts; attempt++ {
+		err := c.attempt(ctx, cl, out)
 		if err == nil {
 			return nil
 		}
@@ -386,7 +440,7 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 		}
 		lastErr = err
 		var le *Error
-		if !errors.As(err, &le) || !le.retryable() || attempt == c.maxAttempts {
+		if !errors.As(err, &le) || !cl.retryable(le) || attempt == attempts {
 			return err
 		}
 		wait := le.RetryAfter
@@ -408,17 +462,30 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 	return lastErr
 }
 
-func (c *Client) attempt(ctx context.Context, path string, out any) error {
-	actx, cancel := context.WithTimeout(ctx, c.timeout)
+func (c *Client) attempt(ctx context.Context, cl call, out any) error {
+	timeout := c.timeout
+	if cl.timeout > 0 {
+		timeout = min(timeout, cl.timeout)
+	}
+	actx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(actx, http.MethodGet, c.base+path, nil)
+	var body io.Reader
+	if cl.body != nil {
+		body = bytes.NewReader(cl.body)
+	}
+	req, err := http.NewRequestWithContext(actx, cl.method, cl.url, body)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "virtual-japan-tutor")
-	req.Header.Set("Authorization", "Bearer "+c.key)
+	if cl.body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if cl.auth {
+		req.Header.Set("Authorization", "Bearer "+c.key)
+	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {

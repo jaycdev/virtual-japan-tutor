@@ -80,6 +80,7 @@ export const appRoutes: RouteObject[] = [
                 handle: { title: "title.story", wide: true } satisfies RouteHandle,
                 lazy: () => import("./routes/StoryPage.tsx"),
               },
+              { path: "mining", handle: { title: "nav.mining" } satisfies RouteHandle, lazy: () => import("./routes/MiningPage.tsx") },
               { path: "practice", handle: { title: "nav.practice" } satisfies RouteHandle, lazy: () => import("./routes/PracticePage.tsx") },
               {
                 path: "grammar",

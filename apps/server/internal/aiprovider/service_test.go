@@ -529,11 +529,12 @@ func TestSeedDefaultCreatesAndAssignsOnceOnly(t *testing.T) {
 	}
 	for _, task := range aiprovider.Tasks {
 		r, err := e.svc.ResolveProvider(context.Background(), uid, task)
-		if task == aiprovider.TaskSpeech {
+		if task == aiprovider.TaskSpeech || task == aiprovider.TaskOCR {
 			// The default is usually a chat-only endpoint (ADR 0017): Read Aloud stays
-			// off until the Learner assigns a speech provider.
+			// off until the Learner assigns a speech provider, and Mining's OCR stays off
+			// until they assign one that accepts images (ADR 0020).
 			if !errors.Is(err, aiprovider.ErrNotAssigned) {
-				t.Errorf("speech task: %+v, %v; want ErrNotAssigned", r, err)
+				t.Errorf("%s task: %+v, %v; want ErrNotAssigned", task, r, err)
 			}
 			continue
 		}

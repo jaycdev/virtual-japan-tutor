@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-remember-study-list"
+description = "Enables the remember_study_list command without any pre-configured scope."
+commands.allow = ["remember_study_list"]
+
+[[permission]]
+identifier = "deny-remember-study-list"
+description = "Denies the remember_study_list command without any pre-configured scope."
+commands.deny = ["remember_study_list"]

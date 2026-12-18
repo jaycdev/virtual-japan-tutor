@@ -109,3 +109,63 @@ func TestLiveBadKeyIsRejected(t *testing.T) {
 	// The key must not echo back through our error surfaces, whole or in part.
 	liveup.NoLeak(t, "error text", liveup.BadKey, err.Error())
 }
+
+// The search is MaruMori's public website route, so it needs no key; it is still behind
+// the same variable so the suite makes no call to MaruMori unless the live tests were asked for.
+func TestLiveSearchVocabulary(t *testing.T) {
+	c, err := marumori.New("", liveup.Key(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	hits, err := c.SearchVocabulary(ctx, "食べる")
+	if err != nil {
+		t.Fatalf("GET /dictionary/search/__data.json: %v (MaruMori's website payload changed?)", err)
+	}
+	for _, h := range hits {
+		if h.EntSeq != 1358280 {
+			continue
+		}
+		var main string
+		for _, f := range h.Forms {
+			if f.Main {
+				main = f.Spelling
+			}
+			if f.ID == "" || f.Spelling == "" {
+				t.Fatalf("a form decoded without id or spelling: %+v", f)
+			}
+		}
+		if main != "食べる" {
+			t.Errorf("main form of 食べる = %q, want 食べる", main)
+		}
+		return
+	}
+	t.Fatalf("no result with ent_seq 1358280 for 食べる among %d hits: the search payload changed", len(hits))
+}
+
+// Read-only: it only lists Study Lists. Adding is never exercised against the real service.
+func TestLiveStudyLists(t *testing.T) {
+	c, err := marumori.New("", liveup.Key(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	got, err := c.StudyLists(ctx)
+	if err != nil {
+		t.Fatalf("GET /studylists: %v", err)
+	}
+	own := 0
+	for _, l := range got {
+		if l.Key == "" {
+			t.Fatalf("a study list decoded without a key: %+v", l)
+		}
+		if !l.BuiltIn() {
+			own++
+		}
+	}
+	t.Logf("live account: %d study lists, %d of them the Learner's own", len(got), own)
+}

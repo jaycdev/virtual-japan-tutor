@@ -15,6 +15,8 @@ export type MaruMoriStatusCounts = components["schemas"]["MaruMoriStatusCounts"]
 export type MaruMoriCounts = components["schemas"]["MaruMoriCounts"];
 export type MaruMoriKeyRequest = components["schemas"]["MaruMoriKeyRequest"];
 export type MaruMoriSyncRun = components["schemas"]["MaruMoriSyncRun"];
+export type MaruMoriStudyList = components["schemas"]["MaruMoriStudyList"];
+export type MaruMoriStudyListAddItem = components["schemas"]["MaruMoriStudyListAddItem"];
 export type GrammarJLPTLevel = components["schemas"]["GrammarJLPTLevel"];
 export type GrammarPointSummary = components["schemas"]["GrammarPointSummary"];
 export type GrammarPointPage = components["schemas"]["GrammarPointPage"];
@@ -67,6 +69,16 @@ export type ItemListMember = components["schemas"]["ItemListMember"];
 export type ItemListItemsResponse = components["schemas"]["ItemListItemsResponse"];
 export type WeakSignalRequest = components["schemas"]["WeakSignalRequest"];
 export type WeakSignalBatchRequest = components["schemas"]["WeakSignalBatchRequest"];
+export type MinedSentence = components["schemas"]["MinedSentence"];
+export type MinedSentencePage = components["schemas"]["MinedSentencePage"];
+export type MinedSentenceTarget = components["schemas"]["MinedSentenceTarget"];
+export type MinedSentenceEdit = components["schemas"]["MinedSentenceEdit"];
+export type MinedSentenceDuplicate = components["schemas"]["MinedSentenceDuplicate"];
+export type MinedSource = components["schemas"]["MinedSource"];
+export type MiningSentence = components["schemas"]["MiningSentence"];
+export type DeviceToken = components["schemas"]["DeviceToken"];
+export type DeviceTokenScope = components["schemas"]["DeviceTokenScope"];
+export type DeviceTokenCreated = components["schemas"]["DeviceTokenCreated"];
 export type ApiMiddleware = Middleware;
 
 export interface ApiClientOptions {

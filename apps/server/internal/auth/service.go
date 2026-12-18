@@ -63,6 +63,20 @@ type Store interface {
 	// ErrNotFound if the session is unknown or expired at now.
 	SessionUser(ctx context.Context, tokenHash []byte, now time.Time) (User, error)
 	DeleteSession(ctx context.Context, tokenHash []byte) error
+
+	// CreateDeviceToken stores a Device Token under the SHA-256 of its token and returns it
+	// without the secret. Scopes are already validated and canonical.
+	CreateDeviceToken(ctx context.Context, tokenHash []byte, userID uuid.UUID, name string, scopes []Scope, createdAt time.Time) (DeviceToken, error)
+	// DeviceTokenUser returns the owner and the Device Token behind a token hash;
+	// ErrNotFound if there is none (revoked tokens are deleted, they never expire).
+	DeviceTokenUser(ctx context.Context, tokenHash []byte) (User, DeviceToken, error)
+	// TouchDeviceToken records that the Device Token was used at now.
+	TouchDeviceToken(ctx context.Context, id uuid.UUID, now time.Time) error
+	// ListDeviceTokens returns the user's Device Tokens, oldest first.
+	ListDeviceTokens(ctx context.Context, userID uuid.UUID) ([]DeviceToken, error)
+	// DeleteDeviceToken revokes one of the user's Device Tokens; ErrNotFound if the id is
+	// unknown or belongs to another user.
+	DeleteDeviceToken(ctx context.Context, userID, id uuid.UUID) error
 }
 
 // Login brute-force protection defaults.
@@ -192,27 +206,51 @@ func (s *Service) Login(ctx context.Context, username, password string) (Session
 	return Session{Token: token, ExpiresAt: expires, User: user}, nil
 }
 
-// Authenticate resolves a bearer token to an Identity, or ErrUnauthenticated.
+// Authenticate resolves a bearer token, a session token or a Device Token, to an Identity,
+// or ErrUnauthenticated.
 func (s *Service) Authenticate(ctx context.Context, token string) (Identity, error) {
 	if token == "" {
 		return Identity{}, ErrUnauthenticated
 	}
 	hash := hashToken(token)
-	user, err := s.store.SessionUser(ctx, hash, s.opts.Now())
+	now := s.opts.Now()
+	user, err := s.store.SessionUser(ctx, hash, now)
+	if err == nil {
+		return Identity{User: user, sessionKey: hash}, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return Identity{}, err
+	}
+	return s.authenticateDevice(ctx, hash, now)
+}
+
+// authenticateDevice resolves a token hash that is not a session to a Device Token, and
+// records its use at most once per DeviceTokenTouchEvery.
+func (s *Service) authenticateDevice(ctx context.Context, hash []byte, now time.Time) (Identity, error) {
+	user, dt, err := s.store.DeviceTokenUser(ctx, hash)
 	if errors.Is(err, ErrNotFound) {
 		return Identity{}, ErrUnauthenticated
 	}
 	if err != nil {
 		return Identity{}, err
 	}
-	return Identity{User: user, sessionKey: hash}, nil
+	if dt.LastUsedAt == nil || now.Sub(*dt.LastUsedAt) >= DeviceTokenTouchEvery {
+		if err := s.store.TouchDeviceToken(ctx, dt.ID, now); err != nil {
+			return Identity{}, err
+		}
+	}
+	return Identity{User: user, device: true, scopes: dt.Scopes}, nil
 }
 
-// Logout deletes the session behind the Identity in ctx.
+// Logout deletes the session behind the Identity in ctx. A Device Token has no session to
+// delete: it is revoked instead.
 func (s *Service) Logout(ctx context.Context) error {
 	id, ok := IdentityFrom(ctx)
 	if !ok {
 		return ErrUnauthenticated
+	}
+	if id.IsDeviceToken() {
+		return ErrInsufficientScope
 	}
 	return s.store.DeleteSession(ctx, id.sessionKey)
 }

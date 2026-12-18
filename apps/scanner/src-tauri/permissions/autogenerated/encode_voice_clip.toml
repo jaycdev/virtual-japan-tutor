@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-encode-voice-clip"
+description = "Enables the encode_voice_clip command without any pre-configured scope."
+commands.allow = ["encode_voice_clip"]
+
+[[permission]]
+identifier = "deny-encode-voice-clip"
+description = "Denies the encode_voice_clip command without any pre-configured scope."
+commands.deny = ["encode_voice_clip"]

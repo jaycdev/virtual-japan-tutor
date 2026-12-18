@@ -6,12 +6,15 @@ import {
   createApiClient,
   type ApiClient,
   type FocusSet,
+  type MinedSentence,
   type MaruMoriStatus,
   type MaruMoriSyncRun,
   type Story,
   type StoryGenerationProgress,
   type StorySettings,
 } from "@vjt/api-client";
+
+import { createMiningFake, readSaveForm, type MiningFake } from "./fakeMining.ts";
 
 export function makeStory(id: string, over: Partial<Story> = {}): Story {
   return {
@@ -45,6 +48,10 @@ export interface FakeApiOptions {
   /** Vocabulary headwords for /dictionary/entries/{entSeq} and patterns for /grammar/points/{id}. */
   vocabulary?: Record<string, { headword: string; reading?: string }>;
   grammar?: Record<string, { pattern: string }>;
+  /** The Learner's Mined Sentences for GET /mining/sentences (newest first); a word's page lists those that target it. */
+  mined?: MinedSentence[];
+  /** The words POST /mining/tokenize links, surface to ent_seq (see test/fakeMining.ts). */
+  miningWords?: Record<string, number>;
   marumori?: MaruMoriStatus;
   generation?: StoryGenerationProgress;
   suggestions?: { genres: string[]; themes: string[] };
@@ -61,6 +68,8 @@ export interface FakeApi {
   /** The fake's raw fetch, to hand to the renderApp harness's fetchOverride. */
   fetch: (req: Request) => Promise<Response>;
   stories: Story[];
+  /** The Mined Sentence routes: its `sentences` are the Learner's, newest first, and tests may change them. */
+  mining: MiningFake;
   calls: Call[];
   /** Flip to make DELETE /stories/{id} fail; tests use it to keep a delete honest. */
   rejectDeletes: boolean;
@@ -76,6 +85,7 @@ export interface FakeApi {
 
 export function fakeApi(options: FakeApiOptions = {}): FakeApi {
   const stories = options.stories ?? [];
+  const mining = createMiningFake(options.mined ?? [], options.miningWords);
   const calls: Call[] = [];
   let generation: StoryGenerationProgress = options.generation ?? { status: "idle", percent: 0 };
   let marumori: MaruMoriStatus = options.marumori ?? { connected: false };
@@ -98,6 +108,7 @@ export function fakeApi(options: FakeApiOptions = {}): FakeApi {
     client: null as unknown as ApiClient,
     fetch: null as unknown as (req: Request) => Promise<Response>,
     stories,
+    mining,
     calls,
     rejectDeletes: false,
     failStories: options.failStories ?? false,
@@ -116,8 +127,17 @@ export function fakeApi(options: FakeApiOptions = {}): FakeApi {
   const apiFetch: (req: Request) => Promise<Response> = async (req) => {
       const url = new URL(req.url);
       const path = url.pathname;
-      const body = req.method === "GET" || req.method === "DELETE" ? undefined : await readBody(req);
+      const multipart = (req.headers.get("content-type") ?? "").startsWith("multipart/form-data");
+      const body =
+        req.method === "GET" || req.method === "DELETE"
+          ? undefined
+          : multipart
+            ? await readSaveForm(req)
+            : await readBody(req);
       calls.push({ method: req.method, path, search: url.searchParams.toString(), body });
+
+      const mined = await mining.handle(req, body);
+      if (mined) return mined;
 
       if (req.method === "GET" && path === "/starting-level") {
         return json({ id: "11111111-1111-4111-8111-111111111111", username: "ada", configured: true });

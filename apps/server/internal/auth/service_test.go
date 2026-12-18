@@ -187,17 +187,26 @@ func TestUnknownUserTakesComparableTimeToWrongPassword(t *testing.T) {
 	f := newFixtureWithParams(t, auth.PasswordParams{}) // production cost: the timing is about real argon2id work
 	ctx := context.Background()
 	timeIt := func(user string) time.Duration {
-		// Fresh usernames each time so lockout bookkeeping can never short-circuit.
-		best := time.Hour
-		for i := 0; i < 3; i++ {
-			start := time.Now()
-			_, _ = f.svc.Login(ctx, user, "wrong password!!")
-			best = min(best, time.Since(start))
-			f.clock.Advance(time.Hour)
-		}
-		return best
+		start := time.Now()
+		_, _ = f.svc.Login(ctx, user, "wrong password!!")
+		took := time.Since(start)
+		// Lockout bookkeeping must never short-circuit a later attempt.
+		f.clock.Advance(time.Hour)
+		return took
 	}
-	known, unknown := timeIt("alice"), timeIt("ghost")
+	// The two are measured in turn, alternating which goes first, so a busy machine (other
+	// test packages run alongside this one) slows both alike instead of one whole series;
+	// the fastest of each is its real cost.
+	known, unknown := time.Hour, time.Hour
+	for round := 0; round < 6; round++ {
+		if round%2 == 0 {
+			known = min(known, timeIt("alice"))
+			unknown = min(unknown, timeIt("ghost"))
+		} else {
+			unknown = min(unknown, timeIt("ghost"))
+			known = min(known, timeIt("alice"))
+		}
+	}
 	if unknown < known/2 {
 		t.Fatalf("unknown user answered in %v vs %v for a wrong password: timing leaks existence", unknown, known)
 	}

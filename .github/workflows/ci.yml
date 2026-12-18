@@ -131,6 +131,19 @@ jobs:
             test -f ".$f" || { echo "index.html references $f, which is not in the image"; exit 1; }
           done
           '
+      # The MaruMori Companion (ADR-0021) must be in the image with the placeholders the server fills in
+      # (apps/server/internal/companion), or /companion.user.js would serve a script that points nowhere.
+      - name: Server image carries the built Companion
+        run: |
+          docker run --rm --entrypoint sh vjt-server:ci -c '
+          set -eu
+          test "$COMPANION_SCRIPT" = /usr/share/vjt/companion.user.js
+          cd /usr/share/vjt
+          head -1 companion.user.js | grep -q "==UserScript=="
+          for placeholder in @@VJT_VERSION@@ @@VJT_SERVER_HOST@@ @@VJT_SERVER_ORIGIN@@; do
+            grep -q "$placeholder" companion.user.js || { echo "companion.user.js has no $placeholder"; exit 1; }
+          done
+          '
 
   # Builds the Android APK on PRs that touch the mobile app, its shared packages or the lockfile,
   # so native build breakage shows up before main (ADR-0012). The job always runs and reports
@@ -186,3 +199,90 @@ jobs:
           name: vjt-android-pr-${{ github.event.pull_request.number }}
           path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 7
+
+  # The Windows Scanner (ADR-0020): its Rust checks and tests, and a debug NSIS bundle to prove it
+  # packages. Rust only builds and tests on Windows, so this is the only place that does. Like the Android
+  # job it skips the work on pull requests that touch nothing it uses, and reports success, so it can stay a
+  # required check. On main and on tags it always runs, because publish.yml waits for it (ADR-0016).
+  # The release installer is built in publish.yml, only for tags.
+  scanner:
+    name: Windows Scanner
+    runs-on: windows-latest
+    env:
+      # Short on purpose: libopus is built from source (opusic-sys, through cmake) deep inside the target
+      # directory, and the build fails when the full path goes over Windows' 260-character limit.
+      CARGO_TARGET_DIR: C:\t
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - id: changes
+        name: Decide whether the Scanner build is needed
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Three dots: the changes this PR makes, not changes that landed on main after it branched.
+          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
+          if echo "$changed" | grep -Eq '^(apps/scanner/|packages/|pnpm-lock\.yaml$|mise\.toml$|\.github/workflows/ci\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: pnpm/action-setup@v6.1.0
+        if: steps.changes.outputs.run == 'true'
+      - uses: actions/setup-node@v7.1.0
+        if: steps.changes.outputs.run == 'true'
+        with:
+          node-version: 24.21.0
+          cache: pnpm
+      # The Rust version is read from mise.toml, so there is one place to change it.
+      - name: Install Rust (the version in mise.toml)
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          version=$(sed -n 's/^rust = "\(.*\)"/\1/p' mise.toml | tr -d '\r')
+          rustup toolchain install "$version" --profile minimal --component clippy --component rustfmt
+          rustup default "$version"
+          rustc --version
+      # libopus needs cmake and the MSVC build tools. The runner image has both, but check, and install cmake if it ever goes.
+      - name: Check cmake
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          if ! command -v cmake >/dev/null 2>&1; then
+            choco install cmake --installargs 'ADD_CMAKE_TO_PATH=System' -y --no-progress
+            export PATH="$PATH:/c/Program Files/CMake/bin"
+            echo 'C:\Program Files\CMake\bin' >> "$GITHUB_PATH"
+          fi
+          cmake --version
+      - uses: Swatinem/rust-cache@v2.9.3
+        if: steps.changes.outputs.run == 'true'
+        with:
+          workspaces: apps/scanner/src-tauri
+          # The build goes to CARGO_TARGET_DIR (a short path, see above), not to
+          # apps/scanner/src-tauri/target, and the action only takes a target directory
+          # relative to its workspace. So it caches the registry here, and the real target
+          # directory as a plain extra directory (the action does not prune it, so the key
+          # still turns over with Cargo.lock).
+          cache-targets: false
+          cache-directories: C:\t
+      # The Rust build embeds the built frontend (frontendDist), so build it, and the packages it uses, first.
+      - name: Install and build the Scanner's frontend
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vjt/scanner
+      - name: cargo fmt and clippy
+        if: steps.changes.outputs.run == 'true'
+        run: pnpm --filter @vjt/scanner lint:rust
+      - name: cargo test
+        if: steps.changes.outputs.run == 'true'
+        run: pnpm --filter @vjt/scanner test:rust
+      # Debug, so the check stays fast. It proves the app bundles and the NSIS installer builds.
+      - name: Bundle the installer (debug)
+        if: steps.changes.outputs.run == 'true'
+        working-directory: apps/scanner
+        run: pnpm tauri build --debug --bundles nsis

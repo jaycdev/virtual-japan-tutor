@@ -324,6 +324,13 @@ export function AiProvidersSection({ registerSave }: { registerSave?: StepSaveRe
                   <T k="readAloud.noProviderHint" />
                 </Note>
               ) : null}
+              {/* No per-task Test: a provider test sends text, and reading a picture
+                  can only be tried with one, so the note says what it needs instead. */}
+              {task === "ocr" ? (
+                <Note>
+                  <T k="ai.ocrNeedsImages" />
+                </Note>
+              ) : null}
             </div>
           );
         })}

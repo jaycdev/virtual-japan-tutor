@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "../components/states.tsx";
 import { cn } from "@/lib/utils";
 import { AiProvidersSection } from "../settings/sections/AiProvidersSection.tsx";
+import { ConnectedDevicesSection } from "../settings/sections/ConnectedDevicesSection.tsx";
 import { AppearanceSection } from "../settings/sections/AppearanceSection.tsx";
 import { ItemListsSection } from "../settings/sections/ItemListsSection.tsx";
 import { MaruMoriSection } from "../settings/sections/MaruMoriSection.tsx";
@@ -29,7 +30,7 @@ import { StartingLevelSection } from "../settings/sections/StartingLevelSection.
 import { StoriesSection } from "../settings/sections/StoriesSection.tsx";
 import { useWideLayout } from "../settings/useWideLayout.ts";
 
-// Today's "See all" deep link. The full Focus Set is not one of the eight hub
+// Today's "See all" deep link. The full Focus Set is not one of the hub
 // sections (ui-plan 4.4), so this route exists without a list entry.
 const FOCUS_DEEP_LINK_ID = "focus" as const;
 
@@ -146,6 +147,8 @@ function SectionContent({ section }: { section: SettingsSection | typeof FOCUS_D
       return <MaruMoriSection />;
     case "ai":
       return <AiProvidersSection />;
+    case "devices":
+      return <ConnectedDevicesSection />;
     case "server":
       return <ServerSection />;
     case "focus":

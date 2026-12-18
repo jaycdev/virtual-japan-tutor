@@ -3,6 +3,7 @@ package authtest
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,9 +21,10 @@ var FastPasswordParams = auth.PasswordParams{MemoryKiB: 8, Time: 1, Threads: 1}
 // MemStore is an in-memory auth.Store for tests. auth's storeContract test runs against it
 // and against the Postgres store, which keeps the fake honest.
 type MemStore struct {
-	mu       sync.Mutex
-	users    map[uuid.UUID]memUser
-	sessions map[string]memSession // keyed by string(tokenHash)
+	mu           sync.Mutex
+	users        map[uuid.UUID]memUser
+	sessions     map[string]memSession // keyed by string(tokenHash)
+	deviceTokens []memDeviceToken      // creation order
 }
 
 type memUser struct {
@@ -136,4 +138,85 @@ func (c *FakeClock) Advance(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.t = c.t.Add(d)
+}
+
+type memDeviceToken struct {
+	auth.DeviceToken
+	userID uuid.UUID
+	hash   string
+}
+
+func (m *MemStore) CreateDeviceToken(_ context.Context, tokenHash []byte, userID uuid.UUID, name string, scopes []auth.Scope, createdAt time.Time) (auth.DeviceToken, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	dt := auth.DeviceToken{ID: uuid.New(), Name: name, Scopes: slices.Clone(scopes), CreatedAt: createdAt}
+	m.deviceTokens = append(m.deviceTokens, memDeviceToken{DeviceToken: dt, userID: userID, hash: string(tokenHash)})
+	return cloneDeviceToken(dt), nil
+}
+
+func (m *MemStore) DeviceTokenUser(_ context.Context, tokenHash []byte) (auth.User, auth.DeviceToken, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, d := range m.deviceTokens {
+		if d.hash == string(tokenHash) {
+			return m.users[d.userID].User, cloneDeviceToken(d.DeviceToken), nil
+		}
+	}
+	return auth.User{}, auth.DeviceToken{}, auth.ErrNotFound
+}
+
+func (m *MemStore) TouchDeviceToken(_ context.Context, id uuid.UUID, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.deviceTokens {
+		if m.deviceTokens[i].ID == id {
+			m.deviceTokens[i].LastUsedAt = &now
+		}
+	}
+	return nil
+}
+
+func (m *MemStore) ListDeviceTokens(_ context.Context, userID uuid.UUID) ([]auth.DeviceToken, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []auth.DeviceToken{}
+	for _, d := range m.deviceTokens { // appended in creation order
+		if d.userID == userID {
+			out = append(out, cloneDeviceToken(d.DeviceToken))
+		}
+	}
+	return out, nil
+}
+
+func (m *MemStore) DeleteDeviceToken(_ context.Context, userID, id uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, d := range m.deviceTokens {
+		if d.ID == id && d.userID == userID {
+			m.deviceTokens = slices.Delete(m.deviceTokens, i, i+1)
+			return nil
+		}
+	}
+	return auth.ErrNotFound
+}
+
+// DeviceTokenKeys exposes what the store holds, so tests can assert raw tokens are never stored.
+func (m *MemStore) DeviceTokenKeys() [][]byte {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var keys [][]byte
+	for _, d := range m.deviceTokens {
+		keys = append(keys, []byte(d.hash))
+	}
+	return keys
+}
+
+// cloneDeviceToken copies the slice and pointer so callers cannot alter the stored row.
+func cloneDeviceToken(d auth.DeviceToken) auth.DeviceToken {
+	d.Scopes = slices.Clone(d.Scopes)
+	if d.LastUsedAt != nil {
+		t := *d.LastUsedAt
+		d.LastUsedAt = &t
+	}
+	return d
 }

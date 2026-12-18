@@ -572,3 +572,147 @@ func TestPostgresStoreListItems(t *testing.T) {
 		t.Errorf("foreign read returned %d members, want 0", len(mine))
 	}
 }
+
+// The Mined List (GLOSSARY.md) is a built-in Boosting List that Mining adds Target Words
+// to. It is told apart from the Learner's own lists by a marker on the row, not by its
+// name, since the Learner can rename it.
+
+func TestPostgresMinedListIsMadeOnFirstUseAndFoundAgain(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	svc := itemlist.NewService(itemlist.NewPostgresStore(pool))
+	user := seedTestUser(t, pool, ctx, "miner")
+
+	id, err := svc.EnsureMinedList(ctx, user)
+	if err != nil {
+		t.Fatalf("EnsureMinedList: %v", err)
+	}
+	list, found, err := svc.Current(ctx, user, id)
+	if err != nil || !found {
+		t.Fatalf("Current: %v, %v", found, err)
+	}
+	if list.Name != itemlist.MinedListName || !list.Boosting {
+		t.Errorf("Mined List = %+v, want %q, boosting", list, itemlist.MinedListName)
+	}
+	if again, err := svc.EnsureMinedList(ctx, user); err != nil || again != id {
+		t.Errorf("EnsureMinedList again = %s, %v, want the same list %s", again, err, id)
+	}
+	lists, _, _ := svc.Lists(ctx, user)
+	var mined []itemlist.List
+	for _, l := range lists {
+		if l.ID == id {
+			mined = append(mined, l)
+		}
+	}
+	if len(mined) != 1 || mined[0].IsDefault {
+		t.Errorf("lists = %+v, want the Mined List once, and not as the Default List", lists)
+	}
+}
+
+func TestPostgresMinedListIsFoundByItsMarkerWhateverItIsCalled(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	svc := itemlist.NewService(itemlist.NewPostgresStore(pool))
+	user := seedTestUser(t, pool, ctx, "miner")
+
+	id, _ := svc.EnsureMinedList(ctx, user)
+	if _, err := svc.Update(ctx, user, id, "Games", false); err != nil {
+		t.Fatalf("rename and stop boosting: %v", err)
+	}
+	if again, err := svc.EnsureMinedList(ctx, user); err != nil || again != id {
+		t.Fatalf("EnsureMinedList after a rename = %s, %v, want the same list %s", again, err, id)
+	}
+	if list, _, _ := svc.Current(ctx, user, id); list.Name != "Games" || list.Boosting {
+		t.Errorf("Mined List = %+v, want the Learner's name and boosting off kept", list)
+	}
+}
+
+func TestPostgresMinedListIsMadeAgainAfterTheLearnerDeletesIt(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	svc := itemlist.NewService(itemlist.NewPostgresStore(pool))
+	user := seedTestUser(t, pool, ctx, "miner")
+
+	first, _ := svc.EnsureMinedList(ctx, user)
+	if err := svc.Delete(ctx, user, first); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	second, err := svc.EnsureMinedList(ctx, user)
+	if err != nil || second == first {
+		t.Fatalf("EnsureMinedList after deleting = %s, %v, want a new list", second, err)
+	}
+	if list, found, _ := svc.Current(ctx, user, second); !found || !list.Boosting {
+		t.Errorf("new Mined List = %+v, %v, want a boosting list", list, found)
+	}
+}
+
+func TestPostgresMinedListTakesAnotherNameWhenTheLearnerHasOneCalledMined(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	svc := itemlist.NewService(itemlist.NewPostgresStore(pool))
+	user := seedTestUser(t, pool, ctx, "miner")
+
+	mine, err := svc.Create(ctx, user, "mined", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := svc.EnsureMinedList(ctx, user)
+	if err != nil || id == mine.ID {
+		t.Fatalf("EnsureMinedList = %s, %v, want a list of its own", id, err)
+	}
+	if list, _, _ := svc.Current(ctx, user, id); list.Name == "" || list.Name == "mined" {
+		t.Errorf("Mined List name = %q, want one that does not clash", list.Name)
+	}
+	if again, _ := svc.EnsureMinedList(ctx, user); again != id {
+		t.Error("the Learner's own list called Mined was taken for the Mined List")
+	}
+}
+
+func TestPostgresMinedListIsPerLearnerAndNeverTheDefaultList(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	svc := itemlist.NewService(itemlist.NewPostgresStore(pool))
+	alice, bob := seedTestUser(t, pool, ctx, "alice"), seedTestUser(t, pool, ctx, "bob")
+
+	a, _ := svc.EnsureMinedList(ctx, alice)
+	b, _ := svc.EnsureMinedList(ctx, bob)
+	if a == b {
+		t.Fatal("two Learners share a Mined List")
+	}
+	def, err := svc.DefaultListID(ctx, alice)
+	if err != nil || def == a {
+		t.Fatalf("DefaultListID = %s, %v, want Saved, not the Mined List", def, err)
+	}
+	if list, _, _ := svc.Current(ctx, alice, def); list.Name != itemlist.SavedListName {
+		t.Errorf("default list = %+v, want Saved", list)
+	}
+}
+
+func TestPostgresMinedListTakesItemsLikeAnyBoostingList(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	svc := itemlist.NewService(itemlist.NewPostgresStore(pool))
+	user := seedTestUser(t, pool, ctx, "miner")
+	if _, err := pool.Exec(ctx, `INSERT INTO jmdict_entries (ent_seq, is_common) VALUES (1234, true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO marumori_known_items (user_id, kind, marumori_id, srs_level, first_synced_at, last_seen_at, jmdict_ent_seq)
+		VALUES ($1, 'vocabulary', 'm1', 5, '2026-01-01', '2026-02-01', 1234)`, user); err != nil {
+		t.Fatal(err)
+	}
+
+	id, _ := svc.EnsureMinedList(ctx, user)
+	if err := svc.AddItem(ctx, user, id, itemlist.ItemKey{Kind: itemlist.KindVocabulary, Ref: "1234"}); err != nil {
+		t.Fatalf("AddItem: %v", err)
+	}
+	members, _ := svc.Members(ctx, user, id)
+	if len(members) != 1 || members[0].Ref != "1234" {
+		t.Errorf("members = %+v", members)
+	}
+	var signals int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM weak_signals WHERE user_id = $1 AND signal = 'boosting_list'`, user).Scan(&signals)
+	if signals != 1 {
+		t.Errorf("%d boosting_list Weak Signals for a Known Item added to the Mined List, want 1", signals)
+	}
+}
