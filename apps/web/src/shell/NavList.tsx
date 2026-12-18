@@ -1,4 +1,4 @@
-import { BookOpen, Dumbbell, GraduationCap, House, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, Dumbbell, GraduationCap, House, Pickaxe, Settings, type LucideIcon } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { useT } from "@vjt/core";
 
@@ -9,13 +9,14 @@ import { DESTINATIONS, activeDestination } from "./destinations.ts";
 const ICONS: Record<string, LucideIcon> = {
   "/": House,
   "/stories": BookOpen,
+  "/mining": Pickaxe,
   "/practice": Dumbbell,
   "/grammar": GraduationCap,
   "/settings": Settings,
 };
 
 /**
- * The five destinations as links. The current one gets aria-current="page" and
+ * The destinations as links. The current one gets aria-current="page" and
  * the accent colour. `onNavigate` lets the mobile sheet close after a tap.
  */
 export function NavList({ onNavigate }: { onNavigate?: () => void }) {

@@ -200,8 +200,13 @@ export type {
 // for one word, the highlight, and the Snapshot and Voice Clip read on demand.
 export { highlightTargets } from "./mining/highlight.ts";
 export type { HighlightPart } from "./mining/highlight.ts";
-export { MINED_SENTENCES_PREVIEW, MINED_SENTENCES_STEP, useMinedSentences } from "./mining/useMinedSentences.ts";
-export type { MinedSentencesRead, MinedSentencesState } from "./mining/useMinedSentences.ts";
+export {
+  MINED_SENTENCES_PREVIEW,
+  MINED_SENTENCES_STEP,
+  minedSentencesQuery,
+  useMinedSentences,
+} from "./mining/useMinedSentences.ts";
+export type { MinedSentenceFilter, MinedSentencesRead, MinedSentencesState } from "./mining/useMinedSentences.ts";
 export { useMinedSnapshot, useMinedVoiceClips } from "./mining/useMinedMedia.ts";
 export type {
   MinedSnapshotRead,
@@ -211,3 +216,21 @@ export type {
   VoiceClips,
   VoiceClipState,
 } from "./mining/useMinedMedia.ts";
+// The Mining Library (issue #151): the paged, filterable list with its actions,
+// the Target Word picker's logic, and the words of the sentence being typed.
+export {
+  MINING_LIBRARY_PAGE_SIZE,
+  TRANSLATION_REFETCH_DELAYS_MS,
+  useMiningLibrary,
+} from "./mining/useMiningLibrary.ts";
+export type {
+  MinedSourcesState,
+  MiningFailure,
+  MiningLibrary,
+  MiningLibraryState,
+  MiningResult,
+  SaveSentenceInput,
+} from "./mining/useMiningLibrary.ts";
+export { TOKENIZE_DEBOUNCE_MS, useMiningTokens } from "./mining/useMiningTokens.ts";
+export type { MiningTokensState } from "./mining/useMiningTokens.ts";
+export { MAX_TARGET_WORDS, canPick, isPicked, sameTarget, targetFor, togglePick, withoutTarget } from "./mining/targets.ts";

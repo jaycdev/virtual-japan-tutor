@@ -59,6 +59,25 @@ describe("useMinedSentences", () => {
     expect(calls).toEqual(["/mining/sentences?entSeq=1000&limit=50"]);
   });
 
+  it("filters by Source as well, and sends an empty Source as present-and-empty", async () => {
+    const { client, calls } = fakeServer(2);
+    const { result, rerender } = renderHook(({ filter }) => useMinedSentences(client, filter), {
+      initialProps: { filter: { source: "Game" } as { entSeq?: number; source?: string } },
+    });
+    await waitFor(() => expect(result.current.state.status).toBe("ready"));
+    expect(calls[0]).toBe("/mining/sentences?source=Game&limit=50");
+    rerender({ filter: { entSeq: 1000, source: "" } });
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1]).toBe("/mining/sentences?entSeq=1000&source=&limit=50");
+  });
+
+  it("lists every sentence when no word is given", async () => {
+    const { client, calls } = fakeServer(2);
+    const { result } = renderHook(() => useMinedSentences(client, {}));
+    await waitFor(() => expect(result.current.state.status).toBe("ready"));
+    expect(calls).toEqual(["/mining/sentences?limit=50"]);
+  });
+
   it("reads ready with nothing to show for a word that has no Mined Sentences", async () => {
     const { client } = fakeServer(0);
     const { result } = renderHook(() => useMinedSentences(client, 1000));

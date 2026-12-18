@@ -15,6 +15,7 @@ describe("activeDestination", () => {
     ["/", "/"],
     ["/stories", "/stories"],
     ["/stories/123", "/stories"],
+    ["/mining", "/mining"],
     ["/grammar/n3-te", "/grammar"],
     ["/settings/appearance", "/settings"],
     ["/storiesfoo", "/"],
@@ -38,7 +39,7 @@ describe("app shell", () => {
     await screen.findByRole("main");
 
     expect(screen.getByRole("link", { name: "Stories" }).getAttribute("aria-current")).toBe("page");
-    for (const label of ["Today", "Practice", "Grammar", "Settings"]) {
+    for (const label of ["Today", "Mining Library", "Practice", "Grammar", "Settings"]) {
       expect(screen.getByRole("link", { name: label }).getAttribute("aria-current")).toBeNull();
     }
   });

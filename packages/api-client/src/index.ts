@@ -70,6 +70,10 @@ export type WeakSignalBatchRequest = components["schemas"]["WeakSignalBatchReque
 export type MinedSentence = components["schemas"]["MinedSentence"];
 export type MinedSentencePage = components["schemas"]["MinedSentencePage"];
 export type MinedSentenceTarget = components["schemas"]["MinedSentenceTarget"];
+export type MinedSentenceEdit = components["schemas"]["MinedSentenceEdit"];
+export type MinedSentenceDuplicate = components["schemas"]["MinedSentenceDuplicate"];
+export type MinedSource = components["schemas"]["MinedSource"];
+export type MiningSentence = components["schemas"]["MiningSentence"];
 export type ApiMiddleware = Middleware;
 
 export interface ApiClientOptions {

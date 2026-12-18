@@ -107,6 +107,87 @@ export const strings = {
     en: "The speech provider failed",
     ja: "音声《おんせい》のAIプロバイダーで問題《もんだい》が起《お》きました",
   },
+  // Mining: the lines for the codes the Mined Sentence routes answer with.
+  "errors.duplicate_mined_sentence": {
+    en: "You already have this sentence from this Source",
+    ja: "この出典《しゅってん》の同《おな》じ文《ぶん》がすでにあります",
+  },
+  "errors.invalid_text": {
+    en: "The sentence must be 1 to 200 characters",
+    ja: "文《ぶん》は1〜200文字《もじ》にしてください",
+  },
+  "errors.invalid_source": {
+    en: "The Source must be at most 100 characters",
+    ja: "出典《しゅってん》は100文字《もじ》までにしてください",
+  },
+  "errors.invalid_targets": {
+    en: "Pick 1 to 50 Target Words",
+    ja: "対象語《たいしょうご》は1〜50語《ご》選《えら》んでください",
+  },
+  "errors.too_many_targets": {
+    en: "A Mined Sentence can have at most 50 Target Words",
+    ja: "1つの文《ぶん》の対象語《たいしょうご》は50語《ご》までです",
+  },
+  "errors.unknown_entry": {
+    en: "A Target Word is not in the dictionary",
+    ja: "辞書《じしょ》にない対象語《たいしょうご》があります",
+  },
+  "errors.snapshot_not_webp": {
+    en: "The Snapshot must be a WebP picture",
+    ja: "スクリーンショットはWebP画像《がぞう》にしてください",
+  },
+  "errors.snapshot_too_wide": {
+    en: "The Snapshot is wider than 1280 pixels",
+    ja: "スクリーンショットの幅《はば》が1280ピクセルを超《こ》えています",
+  },
+  "errors.snapshot_too_large": {
+    en: "The Snapshot is over 1 MB",
+    ja: "スクリーンショットが1MBを超《こ》えています",
+  },
+  "errors.voice_clip_not_opus": {
+    en: "The Voice Clip must be Opus in Ogg",
+    ja: "音声《おんせい》はOgg形式《けいしき》のOpusにしてください",
+  },
+  "errors.voice_clip_too_long": {
+    en: "The Voice Clip is over 15 seconds",
+    ja: "音声《おんせい》が15秒《びょう》を超《こ》えています",
+  },
+  "errors.voice_clip_too_large": {
+    en: "The Voice Clip is over 300 KB",
+    ja: "音声《おんせい》が300KBを超《こ》えています",
+  },
+  "errors.translation_not_assigned": {
+    en: "No translation provider is assigned",
+    ja: "訳《やく》のAIプロバイダーが設定《せってい》されていません",
+  },
+  "errors.translation_auth": {
+    en: "The translation provider rejected the API key",
+    ja: "訳《やく》のAIプロバイダーがAPIキーを受《う》け付《つ》けませんでした",
+  },
+  "errors.translation_unsupported": {
+    en: "The translation provider does not support this request",
+    ja: "訳《やく》のAIプロバイダーはこの依頼《いらい》に対応《たいおう》していません",
+  },
+  "errors.translation_rate_limited": {
+    en: "The translation provider is rate limited; try again shortly",
+    ja: "訳《やく》のAIプロバイダーが混《こ》み合《あ》っています。少《すこ》し待《ま》ってからもう一度《いちど》お試《ため》しください",
+  },
+  "errors.translation_timeout": {
+    en: "The translation provider took too long",
+    ja: "訳《やく》のAIプロバイダーの応答《おうとう》が遅《おそ》すぎます",
+  },
+  "errors.translation_unreachable": {
+    en: "Cannot reach the translation provider",
+    ja: "訳《やく》のAIプロバイダーに接続《せつぞく》できません",
+  },
+  "errors.translation_rejected": {
+    en: "The translation provider rejected the request; check the model",
+    ja: "訳《やく》のAIプロバイダーが依頼《いらい》を受《う》け付《つ》けませんでした。モデルを確《たし》かめてください",
+  },
+  "errors.translation_failed": {
+    en: "The translation provider failed",
+    ja: "訳《やく》のAIプロバイダーで問題《もんだい》が起《お》きました",
+  },
   "errors.emptyResponse": { en: "Empty response", ja: "空《から》の応答《おうとう》でした" },
 
   // — Sign-in (the app owns the form; these are core's failure lines) —
@@ -279,6 +360,7 @@ export const strings = {
   "brand.app": { en: "Virtual Japan Tutor", ja: "Virtual Japan Tutor" },
   "nav.today": { en: "Today", ja: "今日《きょう》" },
   "nav.stories": { en: "Stories", ja: "物語《ものがたり》" },
+  "nav.mining": { en: "Mining Library", ja: "採集《さいしゅう》ライブラリ" },
   "nav.practice": { en: "Practice", ja: "練習《れんしゅう》" },
   "nav.grammar": { en: "Grammar", ja: "文法《ぶんぽう》" },
   "nav.settings": { en: "Settings", ja: "設定《せってい》" },
@@ -394,8 +476,8 @@ export const strings = {
   "shell.openNavigation": { en: "Open navigation", ja: "ナビゲーションを開《ひら》く" },
   "shell.navTitle": { en: "Navigation", ja: "ナビゲーション" },
   "shell.navDescription": {
-    en: "Move between Today, Stories, Practice, Grammar and Settings.",
-    ja: "今日《きょう》、物語《ものがたり》、練習《れんしゅう》、文法《ぶんぽう》、設定《せってい》を移動《いどう》します。",
+    en: "Move between Today, Stories, Mining Library, Practice, Grammar and Settings.",
+    ja: "今日《きょう》、物語《ものがたり》、採集《さいしゅう》ライブラリ、練習《れんしゅう》、文法《ぶんぽう》、設定《せってい》を移動《いどう》します。",
   },
   "shell.signedInAs": { en: "Signed in as", ja: "ログイン中《ちゅう》" },
   "shell.logOut": { en: "Log out", ja: "ログアウト" },
@@ -1359,6 +1441,135 @@ export const strings = {
   "mining.source": { en: "Source: {source}", ja: "出典《しゅってん》：{source}" },
   "mining.translationAria": { en: "Translation", ja: "訳《やく》" },
   "mining.noTranslation": { en: "No translation yet", ja: "訳《やく》はまだありません" },
+
+  // — The Mining Library (issue #151) —
+  "mining.libraryIntro": {
+    en: "Every sentence you have mined, with the words you picked from it.",
+    ja: "採集《さいしゅう》した文《ぶん》と、そこから選《えら》んだ対象語《たいしょうご》の一覧《いちらん》です。",
+  },
+  "mining.add": { en: "Add sentence", ja: "文《ぶん》を追加《ついか》" },
+  "mining.sourceFilterLabel": { en: "Source", ja: "出典《しゅってん》" },
+  "mining.allSources": { en: "All Sources", ja: "すべての出典《しゅってん》" },
+  "mining.noSource": { en: "No Source", ja: "出典《しゅってん》なし" },
+  "mining.sourceOption": { en: "{source} ({count})", ja: "{source}（{count}）" },
+  "mining.sourcesFailed": {
+    en: "The Sources could not be loaded — {message}",
+    ja: "出典《しゅってん》の一覧《いちらん》を読《よ》み込《こ》めませんでした — {message}",
+  },
+  "mining.wordFilter": { en: "Word: {word}", ja: "語《ご》：{word}" },
+  "mining.wordFilterUnknown": { en: "the chosen word", ja: "選《えら》んだ語《ご》" },
+  "mining.clearWordFilter": { en: "Show every word", ja: "すべての語《ご》を表示《ひょうじ》" },
+  "mining.clearFilters": { en: "Clear filters", ja: "フィルタをクリア" },
+  "mining.targetChipAria": {
+    en: "Show only Mined Sentences with {word}",
+    ja: "{word}を対象語《たいしょうご》にした文《ぶん》だけを表示《ひょうじ》",
+  },
+  "mining.emptyAny": {
+    en: "No Mined Sentences yet. Mine one with the Scanner, or add one by hand.",
+    ja: "採集《さいしゅう》した文《ぶん》はまだありません。スキャナーで採集《さいしゅう》するか、手《て》で追加《ついか》してください。",
+  },
+  "mining.emptyFiltered": {
+    en: "No Mined Sentences match these filters.",
+    ja: "このフィルタに合《あ》う文《ぶん》はありません。",
+  },
+  "mining.newer": { en: "Newer", ja: "新《あたら》しい文《ぶん》" },
+  "mining.older": { en: "Older", ja: "以前《いぜん》の文《ぶん》" },
+  "mining.pageRange": { en: "{from}-{to} of {total}", ja: "{total}文《ぶん》中《ちゅう》{from}〜{to}文《ぶん》" },
+  "mining.actionsAria": { en: "Actions for {text}", ja: "{text}の操作《そうさ》" },
+  "mining.edit": { en: "Edit", ja: "編集《へんしゅう》" },
+  "mining.delete": { en: "Delete", ja: "削除《さくじょ》" },
+  "mining.retranslate": { en: "Ask for a translation again", ja: "訳《やく》をもう一度《いちど》頼《たの》む" },
+  "mining.retranslating": { en: "Asking for a translation…", ja: "訳《やく》を頼《たの》んでいます…" },
+  "mining.translationNotAssigned": {
+    en: "No AI Provider is assigned to translating sentences. Assign a story AI Provider in Settings, then ask again.",
+    ja: "文《ぶん》の訳《やく》にAIプロバイダーが設定《せってい》されていません。設定《せってい》で物語《ものがたり》のAIプロバイダーを決《き》めてから、もう一度《いちど》頼《たの》んでください。",
+  },
+  "mining.openAiSettings": { en: "Open AI Provider settings", ja: "AIプロバイダーの設定《せってい》を開《ひら》く" },
+  "mining.deleteTitle": {
+    en: "Delete this Mined Sentence?",
+    ja: "この採集《さいしゅう》した文《ぶん》を削除《さくじょ》しますか？",
+  },
+  "mining.deleteBody": {
+    en: "“{text}” is deleted with its Snapshot and Voice Clip. Its words stay on your Mined List.",
+    ja: "「{text}」をスクリーンショットと音声《おんせい》ごと削除《さくじょ》します。単語《たんご》は採集《さいしゅう》リストに残《のこ》ります。",
+  },
+  "mining.deleteKeep": { en: "Keep", ja: "残《のこ》す" },
+  "mining.editTitle": { en: "Edit Mined Sentence", ja: "採集《さいしゅう》した文《ぶん》を編集《へんしゅう》" },
+  "mining.editBody": {
+    en: "Change the sentence, its Source or its Target Words. A changed sentence gets a new translation.",
+    ja: "文《ぶん》、出典《しゅってん》、対象語《たいしょうご》を変更《へんこう》できます。文《ぶん》を変《か》えると訳《やく》も作《つく》り直《なお》されます。",
+  },
+  "mining.textLabel": { en: "Sentence", ja: "文《ぶん》" },
+  "mining.sourceLabel": { en: "Source (optional)", ja: "出典《しゅってん》（任意《にんい》）" },
+  "mining.targetsLabel": { en: "Target Words", ja: "対象語《たいしょうご》" },
+  "mining.pickHint": {
+    en: "Click the words you want to learn from this sentence.",
+    ja: "この文《ぶん》から学《まな》びたい語《ご》をクリックして選《えら》びます。",
+  },
+  "mining.pickLoading": { en: "Splitting the sentence into words…", ja: "文《ぶん》を語《ご》に分《わ》けています…" },
+  "mining.pickFailed": {
+    en: "The sentence could not be split into words — {message}",
+    ja: "文《ぶん》を語《ご》に分《わ》けられませんでした — {message}",
+  },
+  "mining.pickWordAria": { en: "Target Word: {word}", ja: "対象語《たいしょうご》：{word}" },
+  "mining.noTargets": { en: "No Target Words picked yet.", ja: "対象語《たいしょうご》はまだ選《えら》ばれていません。" },
+  "mining.removeTargetAria": { en: "Remove the Target Word {word}", ja: "対象語《たいしょうご》{word}を外《はず》す" },
+  "mining.save": { en: "Save", ja: "保存《ほぞん》" },
+  "mining.saving": { en: "Saving…", ja: "保存中《ほぞんちゅう》…" },
+  "mining.editDuplicate": {
+    en: "You already have a Mined Sentence with this text and Source, so nothing was changed:",
+    ja: "同《おな》じ文《ぶん》と出典《しゅってん》の採集《さいしゅう》した文《ぶん》がすでにあるため、変更《へんこう》しませんでした：",
+  },
+  "mining.emptyTargetsTitle": {
+    en: "Delete this Mined Sentence?",
+    ja: "この採集《さいしゅう》した文《ぶん》を削除《さくじょ》しますか？",
+  },
+  "mining.emptyTargetsBody": {
+    en: "A Mined Sentence always has a Target Word. With none picked, saving deletes it with its Snapshot and Voice Clip. Its words stay on your Mined List.",
+    ja: "採集《さいしゅう》した文《ぶん》には対象語《たいしょうご》が必要《ひつよう》です。1つも選《えら》ばずに保存《ほぞん》すると、スクリーンショットと音声《おんせい》ごと削除《さくじょ》されます。単語《たんご》は採集《さいしゅう》リストに残《のこ》ります。",
+  },
+  "mining.emptyTargetsConfirm": { en: "Delete the sentence", ja: "文《ぶん》を削除《さくじょ》する" },
+  "mining.addTitle": { en: "Add a sentence", ja: "文《ぶん》を追加《ついか》" },
+  "mining.addBody": {
+    en: "Type or paste a Japanese sentence, pick the words you want to learn from it, and add a picture if you like.",
+    ja: "日本語《にほんご》の文《ぶん》を入力《にゅうりょく》するか貼《は》り付《つ》けて、学《まな》びたい語《ご》を選《えら》びます。画像《がぞう》も付《つ》けられます。",
+  },
+  "mining.addSave": { en: "Add sentence", ja: "文《ぶん》を追加《ついか》する" },
+  "mining.needTarget": {
+    en: "Pick at least one Target Word to add the sentence.",
+    ja: "文《ぶん》を追加《ついか》するには、対象語《たいしょうご》を1つ以上《いじょう》選《えら》んでください。",
+  },
+  "mining.pictureLabel": { en: "Picture (optional)", ja: "画像《がぞう》（任意《にんい》）" },
+  "mining.pictureHint": {
+    en: "It becomes the Snapshot, shrunk to fit.",
+    ja: "スクリーンショットになります。大《おお》きいときは縮小《しゅくしょう》します。",
+  },
+  "mining.pictureReady": { en: "{name} is ready ({size} KB).", ja: "{name}を使《つか》えます（{size}KB）。" },
+  "mining.pictureRemove": { en: "Remove the picture", ja: "画像《がぞう》を外《はず》す" },
+  "mining.pictureUnreadable": {
+    en: "This picture could not be read. Try a PNG, JPEG or WebP.",
+    ja: "この画像《がぞう》を読《よ》み込《こ》めませんでした。PNG、JPEG、WebPを試《ため》してください。",
+  },
+  "mining.pictureTooLarge": {
+    en: "This picture is still over 1 MB after shrinking it. Try a smaller one.",
+    ja: "縮小《しゅくしょう》しても1MBを超《こ》えます。もっと小《ちい》さい画像《がぞう》を試《ため》してください。",
+  },
+  "mining.pictureUnsupported": {
+    en: "This browser cannot make a WebP picture, so the picture cannot be added.",
+    ja: "このブラウザーではWebP画像《がぞう》を作《つく》れないため、画像《がぞう》を追加《ついか》できません。",
+  },
+  "mining.duplicateTitle": { en: "You already have this sentence", ja: "この文《ぶん》はすでにあります" },
+  "mining.duplicateBody": {
+    en: "A Mined Sentence with the same text and Source exists. Merge adds your Target Words to it.",
+    ja: "同《おな》じ文《ぶん》と出典《しゅってん》の採集《さいしゅう》した文《ぶん》があります。統合《とうごう》すると、選《えら》んだ対象語《たいしょうご》がその文《ぶん》に加《くわ》わります。",
+  },
+  "mining.merge": { en: "Merge", ja: "統合《とうごう》する" },
+  "mining.mergePictureQuestion": {
+    en: "Both have a picture. Which one should the sentence keep?",
+    ja: "どちらにも画像《がぞう》があります。どちらを残《のこ》しますか？",
+  },
+  "mining.keepExistingPicture": { en: "Keep the existing picture", ja: "いまの画像《がぞう》を残《のこ》す" },
+  "mining.useNewPicture": { en: "Use the new picture", ja: "新《あたら》しい画像《がぞう》にする" },
 } as const satisfies Record<string, { en: string; ja: string }>;
 
 /** Every table entry key — the type-checked union `keyof typeof strings`. */

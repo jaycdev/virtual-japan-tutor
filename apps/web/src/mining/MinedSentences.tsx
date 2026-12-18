@@ -10,7 +10,7 @@ import {
   type VoiceClips,
 } from "@vjt/core";
 import { Loader2, Square, Volume2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { T } from "@/components/Text.tsx";
 import { ErrorState, SkeletonLines } from "@/components/states";
@@ -95,22 +95,11 @@ function MinedSentenceCard({
   clips: VoiceClips;
   snapshotHost: SnapshotHost;
 }) {
-  const parts = highlightTargets(sentence.text, sentence.targets);
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
       {sentence.hasSnapshot ? <Snapshot client={client} id={sentence.id} host={snapshotHost} /> : null}
       <div className="flex items-start gap-2">
-        <p lang="ja" className="min-w-0 flex-1 font-serif text-title-sm text-foreground">
-          {parts.map((part, i) =>
-            part.target ? (
-              <mark key={i} className="rounded-xs bg-accent px-0.5 font-semibold text-accent-foreground">
-                {part.text}
-              </mark>
-            ) : (
-              <span key={i}>{part.text}</span>
-            ),
-          )}
-        </p>
+        <HighlightedSentence sentence={sentence} />
         {sentence.hasVoiceClip ? <VoiceClipButton id={sentence.id} clips={clips} /> : null}
       </div>
       {clips.state.status === "error" && clips.state.id === sentence.id ? (
@@ -128,7 +117,25 @@ function MinedSentenceCard({
   );
 }
 
-function VoiceClipButton({ id, clips }: { id: string; clips: VoiceClips }) {
+/** The sentence with every occurrence of a Target Word's mined spelling marked. */
+export function HighlightedSentence({ sentence }: { sentence: Pick<MinedSentence, "text" | "targets"> }) {
+  const parts = highlightTargets(sentence.text, sentence.targets);
+  return (
+    <p lang="ja" className="min-w-0 flex-1 font-serif text-title-sm text-foreground">
+      {parts.map((part, i) =>
+        part.target ? (
+          <mark key={i} className="rounded-xs bg-accent px-0.5 font-semibold text-accent-foreground">
+            {part.text}
+          </mark>
+        ) : (
+          <span key={i}>{part.text}</span>
+        ),
+      )}
+    </p>
+  );
+}
+
+export function VoiceClipButton({ id, clips }: { id: string; clips: VoiceClips }) {
   const { tp } = useT();
   const { state } = clips;
   const mine = state.status !== "idle" && state.id === id ? state.status : "idle";
@@ -159,14 +166,26 @@ function VoiceClipButton({ id, clips }: { id: string; clips: VoiceClips }) {
  * sentence's alone and is not saved: it neither changes the reading setting nor
  * is a Weak Signal. Until the server has a translation there is nothing to hide.
  */
-function Translation({ id, translation }: { id: string; translation: string | null }) {
+export function Translation({
+  id,
+  translation,
+  whenMissing,
+}: {
+  id: string;
+  translation: string | null;
+  /** Shown beside "No translation yet" (the Mining Library offers to ask for one). */
+  whenMissing?: ReactNode;
+}) {
   const { tp } = useT();
   const [revealed, setRevealed] = useState(false);
   if (translation === null) {
     return (
-      <p className="text-caption text-muted-foreground italic">
-        <T k="mining.noTranslation" />
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-caption text-muted-foreground italic">
+          <T k="mining.noTranslation" />
+        </p>
+        {whenMissing}
+      </div>
     );
   }
   const blur = !revealed;
@@ -193,7 +212,7 @@ function Translation({ id, translation }: { id: string; translation: string | nu
   );
 }
 
-function Snapshot({ client, id, host }: { client: ApiClient; id: string; host: SnapshotHost }) {
+export function Snapshot({ client, id, host }: { client: ApiClient; id: string; host: SnapshotHost }) {
   const { tp } = useT();
   const { state, reload } = useMinedSnapshot(client, id, host);
   const [open, setOpen] = useState(false);

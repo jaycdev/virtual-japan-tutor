@@ -1,7 +1,7 @@
 import type { StringKey } from "@vjt/core";
 
 /**
- * The five destinations (ui-plan 3). `path` is both the route and the prefix that
+ * The destinations (ui-plan 3). `path` is both the route and the prefix that
  * marks a route as "inside" it, so /settings/appearance lights up Settings and
  * /stories/123 lights up Stories. `labelKey` is the string-table entry NavList
  * renders in the Interface Language (issue #125).
@@ -14,6 +14,7 @@ export interface Destination {
 export const DESTINATIONS: Destination[] = [
   { path: "/", labelKey: "nav.today" },
   { path: "/stories", labelKey: "nav.stories" },
+  { path: "/mining", labelKey: "nav.mining" },
   { path: "/practice", labelKey: "nav.practice" },
   { path: "/grammar", labelKey: "nav.grammar" },
   { path: "/settings", labelKey: "nav.settings" },

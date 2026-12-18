@@ -10,6 +10,27 @@ export const MINED_SENTENCES_STEP = 5;
 /** How many the server is asked for at a time. */
 const PAGE_SIZE = 50;
 
+/**
+ * Which Mined Sentences to ask for (GET /mining/sentences). `entSeq` keeps those
+ * that have that word as a Target Word; `source` keeps those from that Source,
+ * where the empty string means "no Source" and leaving it out means no filter on
+ * Source at all (the server tells them apart by the parameter being present).
+ */
+export interface MinedSentenceFilter {
+  entSeq?: number;
+  source?: string;
+}
+
+/** The query of one page of the listing; a filter that is not set is left out of it. */
+export function minedSentencesQuery(filter: MinedSentenceFilter, limit: number, offset?: number) {
+  return {
+    ...(filter.entSeq !== undefined ? { entSeq: filter.entSeq } : {}),
+    ...(filter.source !== undefined ? { source: filter.source } : {}),
+    limit,
+    ...(offset !== undefined ? { offset } : {}),
+  };
+}
+
 export type MinedSentencesState =
   | { status: "loading" }
   | { status: "error"; message: string }
@@ -49,7 +70,10 @@ interface Held {
  * One word's Mined Sentences, newest first, for its Dictionary Entry
  * (GLOSSARY: Mined Sentence, issue #151): GET /mining/sentences filtered by
  * `entSeq`. The client only displays what the API returns; the server decides
- * the order and what is a Target Word.
+ * the order and what is a Target Word. `filter` is a word's `entSeq` or a
+ * `MinedSentenceFilter`, so a list that is not about one word (a Source's, or
+ * all of them) can use the same reveal-more behaviour; the Mining Library's
+ * pager is `useMiningLibrary`.
  *
  * It shows the first few (`MINED_SENTENCES_PREVIEW`) and `showMore` reveals
  * `MINED_SENTENCES_STEP` more. The first request fetches a whole page, so
@@ -62,16 +86,18 @@ interface Held {
  * failures are held untranslated and rendered in the current Interface Language.
  * Like the other hooks it never rejects.
  */
-export function useMinedSentences(client: ApiClient, entSeq: number): MinedSentencesRead {
+export function useMinedSentences(client: ApiClient, filter: number | MinedSentenceFilter): MinedSentencesRead {
   const { language } = useInterfaceLanguage();
+  const { entSeq, source } = typeof filter === "number" ? { entSeq: filter, source: undefined } : filter;
   const [attempt, setAttempt] = useState(0);
-  const key = `${entSeq}:${attempt}`;
+  // `source` may be "" (no Source), so the key tells that apart from absent.
+  const key = `${entSeq ?? ""}:${source === undefined ? "-" : `s${source}`}:${attempt}`;
   const [held, setHeld] = useState<Held | null>(null);
 
   // The latest of what the callbacks below read, so they stay stable.
-  const latest = useRef({ held, key, client, entSeq });
+  const latest = useRef({ held, key, client, entSeq, source });
   useEffect(() => {
-    latest.current = { held, key, client, entSeq };
+    latest.current = { held, key, client, entSeq, source };
   });
 
   useEffect(() => {
@@ -80,7 +106,7 @@ export function useMinedSentences(client: ApiClient, entSeq: number): MinedSente
       if (!cancelled) setHeld({ key, shown: MINED_SENTENCES_PREVIEW, loadingMore: false, moreFailure: null, ...over });
     };
     client
-      .GET("/mining/sentences", { params: { query: { entSeq, limit: PAGE_SIZE } } })
+      .GET("/mining/sentences", { params: { query: minedSentencesQuery({ entSeq, source }, PAGE_SIZE) } })
       .then(({ data, error, response }) => {
         if (data) settled({ items: data.items, total: data.total, failure: null });
         else settled({ items: [], total: 0, failure: apiFailure(error, response.status) });
@@ -89,15 +115,17 @@ export function useMinedSentences(client: ApiClient, entSeq: number): MinedSente
     return () => {
       cancelled = true;
     };
-  }, [client, entSeq, key]);
+  }, [client, entSeq, source, key]);
 
   const fetchMore = useCallback((forKey: string, offset: number) => {
-    const { client: api, entSeq: ent } = latest.current;
+    const { client: api, entSeq: ent, source: src } = latest.current;
     const update = (change: (prev: Held) => Held) =>
       setHeld((prev) => (prev && prev.key === forKey ? change(prev) : prev));
     update((prev) => ({ ...prev, loadingMore: true, moreFailure: null }));
     api
-      .GET("/mining/sentences", { params: { query: { entSeq: ent, limit: PAGE_SIZE, offset } } })
+      .GET("/mining/sentences", {
+        params: { query: minedSentencesQuery({ entSeq: ent, source: src }, PAGE_SIZE, offset) },
+      })
       .then(({ data, error, response }) => {
         if (!data) {
           update((prev) => ({ ...prev, loadingMore: false, moreFailure: apiFailure(error, response.status) }));
