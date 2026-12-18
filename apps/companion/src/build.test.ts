@@ -30,7 +30,7 @@ describe("the built userscript", () => {
   });
 
   it("reaches each manager function by its own name, which the bundler must neither rename nor drop", () => {
-    for (const name of ["GM_xmlhttpRequest", "GM_getValue", "GM_setValue", "GM_registerMenuCommand", "GM_unregisterMenuCommand"]) {
+    for (const name of ["GM_xmlhttpRequest", "GM_getValue", "GM_setValue", "GM_registerMenuCommand"]) {
       expect(code, name).toContain(`typeof ${name} !== "undefined" ? ${name} : void 0`);
       expect(code, `${name} is granted`).toContain(`// @grant       ${name}`);
     }

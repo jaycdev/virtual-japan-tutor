@@ -166,10 +166,12 @@ already written in, so you never type a URL.
 2. In the web app, open **Settings > Connected devices** and choose **Install Companion**. Copy the token it shows
    (shown once; you can revoke it from the same list), then follow the **Install the Companion script** link and
    confirm in Tampermonkey. The script is also at `/companion.user.js` on your server.
-3. On a MaruMori page, open Tampermonkey's menu and choose **Set Device Token**, and paste the token into the small
-   dialog the Companion draws. It is kept by Tampermonkey for this script, in this browser only. Its token can only
-   read and delete Mined Sentences
-   ([ADR-0021](docs/adr/0021-connected-devices-use-scoped-device-tokens.md)).
+3. On a MaruMori page, open Tampermonkey's menu and choose **Companion settings…**, and paste the token into the
+   small dialog the Companion draws. It is kept by Tampermonkey for this script, in this browser only. Its token can
+   only read and delete Mined Sentences
+   ([ADR-0021](docs/adr/0021-connected-devices-use-scoped-device-tokens.md)). The same dialog sets the interface
+   language and two options for reviews: show the panel before answering (off by default), and preload the word's
+   Mined Sentences while the question is on screen (on by default, so the panel appears as soon as you answer).
 
 The script updates itself when you update the server. It calls only your server, from the browser, through
 Tampermonkey, so the server needs no extra CORS settings.

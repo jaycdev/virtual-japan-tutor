@@ -14,10 +14,8 @@ export interface FakeGm extends Gm {
   requests: GmRequest[];
   /** What the manager stores, by key. */
   store: Map<string, string>;
-  /** The menu entries the script has registered and not taken away. */
-  menu: { id: number; name: string; onClick: () => void }[];
-  /** Whether the manager can take a menu entry away (GM_unregisterMenuCommand was granted). */
-  canUnregister: boolean;
+  /** The menu entries the script has registered. */
+  menu: { name: string; onClick: () => void }[];
   /** How to answer the next requests (the last answer repeats). */
   answer(...answers: FakeAnswer[]): void;
 }
@@ -42,12 +40,10 @@ export function jsonAnswer(status: number, body: unknown): FakeAnswer {
 
 export function fakeGm(initial: Record<string, string> = {}): FakeGm {
   const answers: FakeAnswer[] = [];
-  let nextMenuId = 0;
   const gm: FakeGm = {
     requests: [],
     store: new Map(Object.entries(initial)),
     menu: [],
-    canUnregister: true,
     answer(...next) {
       answers.splice(0, answers.length, ...next);
     },
@@ -77,14 +73,7 @@ export function fakeGm(initial: Record<string, string> = {}): FakeGm {
       gm.store.set(key, value ?? "");
     },
     registerMenuCommand(name, onClick) {
-      const id = ++nextMenuId;
-      gm.menu.push({ id, name, onClick });
-      return id;
-    },
-    unregisterMenuCommand(id) {
-      if (!gm.canUnregister) return false;
-      gm.menu = gm.menu.filter((entry) => entry.id !== id);
-      return true;
+      gm.menu.push({ name, onClick });
     },
   };
   return gm;
