@@ -19,4 +19,6 @@ export const API_PREFIXES = [
   "item-lists",
   "weak-signals",
   "dictionary",
+  "device-tokens",
+  "mining",
 ];

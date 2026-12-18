@@ -116,6 +116,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mining/ocr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the Japanese text in a picture (Mining OCR)
+         * @description The Scanner sends the picture of the box the Learner drew (a PNG, JPEG or WebP of at most 4 MB, checked by its bytes, not by the declared type) and gets back the Japanese text in it (ADR 0020). The server sends the picture to the AI Provider assigned to the `ocr` task, a chat model that accepts images, and asks for only the dialogue or caption text exactly as written: no speaker names, no interface labels, no translation, no commentary, with line breaks joined. The reply is trimmed and may be empty when the model sees no text. It is not limited to 200 characters; the client trims before `tokenizeMiningText` or saving. With no provider assigned to `ocr` the answer is 409 `ocr_not_assigned`, and clients open the picker with an empty text box; so they do on a provider failure (502). Scope `mining:write`.
+         */
+        post: operations["ocrImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mining/tokenize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Split Japanese text into words, as a Story sentence is
+         * @description The picker's word list (ADR 0020): the text split and linked exactly the way a Story sentence is, by the same code. Each token carries what a `StoryToken` carries: its reading and dictionary link (`entSeq`), the Learner's SRS Level where the word is a Known Item, a Grammar Catalogue hint on a particle, and whether to show furigana for the Learner's Furigana Threshold. The sentence's Phrases come with it. The Scanner calls it after OCR and after every edit of the text. The text is trimmed and must then be 1 to 200 characters. Scope `mining:write`.
+         */
+        post: operations["tokenizeMiningText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/grammar/points": {
         parameters: {
             query?: never;
@@ -972,10 +1012,10 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * @description A job the app delegates to an AI Provider. Fixed set. `speech` is Read Aloud: the provider's OpenAI-compatible `/audio/speech` endpoint. Unlike the others it is never assigned automatically, so it stays unassigned until the Learner picks a provider.
+         * @description A job the app delegates to an AI Provider. Fixed set. `speech` is Read Aloud: the provider's OpenAI-compatible `/audio/speech` endpoint. Unlike the others it is never assigned automatically, so it stays unassigned until the Learner picks a provider. `ocr` is Mining's OCR (the Scanner reading a sentence off the screen): a chat model that accepts images. It is never assigned automatically either; with none assigned, `ocrImage` answers 409 `ocr_not_assigned` and clients open the picker with an empty text box.
          * @enum {string}
          */
-        AiTask: "story" | "grammar_content" | "speech";
+        AiTask: "story" | "grammar_content" | "speech" | "ocr";
         /** @description A saved OpenAI-compatible endpoint. The API key is write-only and never returned. */
         AiProvider: {
             /** Format: uuid */
@@ -1647,6 +1687,21 @@ export interface components {
             /** @description The entry's first gloss. */
             en: string;
         };
+        MiningOcrResult: {
+            /** @description The Japanese text read from the picture, trimmed, on one line. May be empty. */
+            text: string;
+        };
+        MiningTokenizeRequest: {
+            /** @description The sentence to split. Trimmed, then 1 to 200 characters. */
+            text: string;
+        };
+        /** @description A sentence split into words the way a Story sentence is (same tokens, same Phrases), without a translation or Grammar Spans. */
+        MiningSentence: {
+            /** @description The text that was split, trimmed. Token and Phrase offsets index into it. */
+            ja: string;
+            tokens: components["schemas"]["StoryToken"][];
+            phrases: components["schemas"]["StoryPhrase"][];
+        };
         /** @description Per-Learner reader preferences (issue #11, extended by issue #12), stored so the reading experience is the same in every session and on every device. */
         ReadingSettings: {
             /** @description Blur sentence translations in the Reading Panel until the Learner clicks to reveal them. Defaults to true. */
@@ -1759,6 +1814,24 @@ export interface components {
         };
         /** @description The speech provider failed. `code` says how, mapped from the AI Provider error kinds: `speech_auth` (key rejected), `speech_unsupported` (no `/audio/speech` endpoint, or the model is unknown to it), `speech_rate_limited`, `speech_timeout`, `speech_unreachable`, `speech_rejected` (the request, often the voice, was refused) or `speech_failed` (anything else). `message` is readable. Nothing is kept, and the request can simply be repeated. */
         SpeechFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description No AI Provider is assigned to the `ocr` task (code `ocr_not_assigned`). Clients detect this code and open the picker with an empty text box. */
+        OcrNotAssigned: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The OCR provider failed. `code` says how, mapped from the AI Provider error kinds: `ocr_auth` (key rejected), `ocr_unsupported` (no chat endpoint, or the model is unknown to it), `ocr_rate_limited`, `ocr_timeout`, `ocr_unreachable`, `ocr_rejected` (the request was refused, often because the model does not accept images) or `ocr_failed` (anything else). `message` is readable. The request can simply be repeated. */
+        OcrFailed: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1995,6 +2068,91 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    ocrImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description The picture. PNG, JPEG or WebP, at most 4 MB.
+                     */
+                    image: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The text read from the picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiningOcrResult"];
+                };
+            };
+            /** @description No `image` part, or it is empty or not a PNG, JPEG or WebP picture (code `invalid_image`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["OcrNotAssigned"];
+            /** @description The picture is over 4 MB (code `payload_too_large`) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["OcrFailed"];
+        };
+    };
+    tokenizeMiningText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MiningTokenizeRequest"];
+            };
+        };
+        responses: {
+            /** @description The text as linked tokens and Phrases */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiningSentence"];
+                };
+            };
+            /** @description The text is empty once trimmed or over 200 characters (code `invalid_text`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     listGrammarPoints: {

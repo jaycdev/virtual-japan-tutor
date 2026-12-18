@@ -24,14 +24,20 @@ const (
 	// /audio/speech endpoint, with the provider's model as the voice engine. It is never
 	// assigned by default (see DefaultTasks).
 	TaskSpeech Task = "speech"
+	// TaskOCR is Mining's OCR (GLOSSARY.md, ADR 0020): the provider's OpenAI-compatible
+	// chat endpoint, sent a picture and asked for the Japanese text in it, so its model
+	// must accept images. It is never assigned by default (see DefaultTasks).
+	TaskOCR Task = "ocr"
 )
 
 // Tasks lists every task in a stable order.
-var Tasks = []Task{TaskStory, TaskGrammarContent, TaskSpeech}
+var Tasks = []Task{TaskStory, TaskGrammarContent, TaskSpeech, TaskOCR}
 
 // DefaultTasks are the tasks the env-seeded default provider is assigned to. Speech is
 // left out: the default is usually a chat-only endpoint, so Read Aloud stays off until
-// the Learner picks a speech provider (ADR 0017).
+// the Learner picks a speech provider (ADR 0017). OCR is left out for the same reason: the
+// default model may not accept images, so the Scanner opens with an empty text box until
+// the Learner picks one that does (ADR 0020).
 var DefaultTasks = []Task{TaskStory, TaskGrammarContent}
 
 // Valid reports whether t is a known task.

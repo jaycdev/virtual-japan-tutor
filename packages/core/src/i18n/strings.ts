@@ -205,6 +205,7 @@ export const strings = {
   "aiTask.story": { en: "Story generation", ja: "物語《ものがたり》生成《せいせい》" },
   "aiTask.grammarContent": { en: "Grammar content", ja: "文法《ぶんぽう》コンテンツ" },
   "aiTask.speech": { en: "Read Aloud speech", ja: "読《よ》み上《あ》げの音声《おんせい》" },
+  "aiTask.ocr": { en: "Text reading (OCR)", ja: "文字《もじ》読《よ》み取《と》り（OCR）" },
   "settings.ai.usedFor": { en: "used for {tasks}", ja: "{tasks}に使用《しよう》" },
   "settings.ai.keySaved": { en: "Key saved", ja: "キー保存済《ほぞんず》み" },
   "settings.ai.noKey": { en: "No key", ja: "キーなし" },

@@ -30,6 +30,7 @@ import (
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/marumori"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/marumorisync"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mastery"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mining"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/practice"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/readaloud"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/refdata"
@@ -119,6 +120,11 @@ func run(args []string) error {
 	// speech AI Provider, each clip made on first play and kept in Postgres.
 	readAloudSvc := readaloud.NewService(storySvc, ai, story.NewRefdataLookup(pool), readaloud.NewPostgresStore(pool))
 
+	// Mining (issue #150): the Learner's OCR provider reads a sentence off a
+	// picture, and the same linking a Story sentence gets splits it into words.
+	miningSvc := mining.NewService(ai, story.NewAnalyser(story.NewRefdataLookup(pool),
+		story.NewMasteryFocus(pool, focus), story.NewPostgresStore(pool)), storySvc)
+
 	// Item Lists and Weak Signals (issue #12): named lists feeding the
 	// boosting bonus and Stretch Items, plus the reader's held-lookup and
 	// unblur signals — validated against this Learner's Known Items.
@@ -146,7 +152,7 @@ func run(args []string) error {
 		slog.Info("story background generation enabled", "interval", cfg.StoryInterval)
 	}
 
-	api := httpapi.New(pool, svc, httpapi.WithAIProviders(ai), httpapi.WithMaruMori(maru), httpapi.WithGrammar(grammarStore, grammarGen), httpapi.WithKnownGrammar(knownGrammar), httpapi.WithFocusSet(focus), httpapi.WithPractice(practiceSvc), httpapi.WithStory(storySvc), httpapi.WithReadAloud(readAloudSvc), httpapi.WithDictionary(dictionarySvc), httpapi.WithItemLists(itemListSvc), httpapi.WithMaxBodyBytes(cfg.MaxBodyBytes))
+	api := httpapi.New(pool, svc, httpapi.WithAIProviders(ai), httpapi.WithMaruMori(maru), httpapi.WithGrammar(grammarStore, grammarGen), httpapi.WithKnownGrammar(knownGrammar), httpapi.WithFocusSet(focus), httpapi.WithPractice(practiceSvc), httpapi.WithStory(storySvc), httpapi.WithReadAloud(readAloudSvc), httpapi.WithMining(miningSvc), httpapi.WithDictionary(dictionarySvc), httpapi.WithItemLists(itemListSvc), httpapi.WithMaxBodyBytes(cfg.MaxBodyBytes))
 	handler := api
 	if cfg.WebDir != "" {
 		if handler, err = webui.Handler(cfg.WebDir, api); err != nil {

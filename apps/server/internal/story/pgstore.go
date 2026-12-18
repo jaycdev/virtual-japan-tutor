@@ -17,7 +17,10 @@ type PostgresStore struct {
 	pool *pgxpool.Pool
 }
 
-var _ Store = (*PostgresStore)(nil)
+var (
+	_ Store      = (*PostgresStore)(nil)
+	_ Enrichment = (*PostgresStore)(nil)
+)
 
 func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore { return &PostgresStore{pool: pool} }
 
@@ -224,18 +227,7 @@ func (st *PostgresStore) loadChildren(ctx context.Context, s *Story) error {
 		       h.id, h.pattern, h.meaning, h.jlpt_level, hl.srs_level
 		FROM story_tokens t
 		JOIN stories st ON st.id = t.story_id
-		LEFT JOIN LATERAL (
-		    SELECT g.id, g.pattern, g.meaning, g.jlpt_level
-		    FROM grammar_points g
-		    WHERE t.ent_seq IS NULL
-		      AND (g.pattern = t.surface
-		           OR (g.pattern ~ '^[^/〜、]+(/[^/〜、]+)+$'
-		               AND t.surface = ANY(string_to_array(g.pattern, '/'))))
-		    ORDER BY (g.pattern <> t.surface),
-		             array_position(ARRAY['N5', 'N4', 'N3', 'N2', 'N1'], g.jlpt_level),
-		             g.catalogue_number, g.ordinal
-		    LIMIT 1
-		) h ON true
+		LEFT JOIN LATERAL (`+grammarHintFor("t.ent_seq IS NULL", "t.surface")+`) h ON true
 		LEFT JOIN LATERAL (`+currentGrammarSRSLevel("st.user_id", "h.id")+`) hl ON h.id IS NOT NULL
 		WHERE t.story_id = $1 ORDER BY t.sentence_id, t.position`, s.ID)
 	if err != nil {
@@ -308,7 +300,7 @@ func (st *PostgresStore) loadChildren(ctx context.Context, s *Story) error {
 		return err
 	}
 
-	if err := st.loadPhrases(ctx, s); err != nil {
+	if err := st.DetectPhrases(ctx, s.Sentences); err != nil {
 		return err
 	}
 
@@ -333,17 +325,18 @@ func (st *PostgresStore) loadChildren(ctx context.Context, s *Story) error {
 	return nil
 }
 
-// loadPhrases fills each sentence's Phrases (issue #97) from its loaded tokens
-// and Grammar Spans. It collects every candidate written form of the Story,
-// the linked runs of two to four tokens that spell their sentence's text, and
-// asks JMdict about all of them in one query. The form's entry is the one
+// DetectPhrases fills each sentence's Phrases (issue #97) from its tokens and
+// Grammar Spans, for a Story that has just loaded and for text being tokenized
+// for Mining (Analyser). It collects every candidate written form of the
+// sentences, the linked runs of two to four tokens that spell their sentence's
+// text, and asks JMdict about all of them in one query. The form's entry is the one
 // refdata's FindVocabulary would list first (common entries, then ent_seq), and
 // vocabByID names the phrase's entries in a second query.
-func (st *PostgresStore) loadPhrases(ctx context.Context, s *Story) error {
+func (st *PostgresStore) DetectPhrases(ctx context.Context, sentences []Sentence) error {
 	seen := map[string]bool{}
 	var forms []string
-	for i := range s.Sentences {
-		sen := &s.Sentences[i]
+	for i := range sentences {
+		sen := &sentences[i]
 		for a := range sen.Tokens {
 			for n := 2; n <= maxPhraseTokens && a+n <= len(sen.Tokens); n++ {
 				form, ok := runForm(sen.Tokens[a:a+n], sen.JA)
@@ -396,8 +389,8 @@ func (st *PostgresStore) loadPhrases(ctx context.Context, s *Story) error {
 	}
 	var ids []int64
 	idSeen := map[int64]bool{}
-	for i := range s.Sentences {
-		sen := &s.Sentences[i]
+	for i := range sentences {
+		sen := &sentences[i]
 		sen.Phrases = findPhrases(sen.Tokens, sen.JA, sen.Spans, formEntSeq)
 		for _, p := range sen.Phrases {
 			if !idSeen[p.EntSeq] {
@@ -417,8 +410,8 @@ func (st *PostgresStore) loadPhrases(ctx context.Context, s *Story) error {
 	for _, v := range vocab {
 		named[v.EntSeq] = v
 	}
-	for i := range s.Sentences {
-		phrases := s.Sentences[i].Phrases
+	for i := range sentences {
+		phrases := sentences[i].Phrases
 		for k := range phrases {
 			if v, ok := named[phrases[k].EntSeq]; ok {
 				phrases[k].JA = v.JA
@@ -439,6 +432,51 @@ func currentGrammarSRSLevel(userCol, pointCol string) string {
 		JOIN marumori_grammar_observations m
 		  ON m.user_id = o.user_id AND m.marumori_id = o.marumori_id
 		WHERE o.user_id = ` + userCol + ` AND o.matched_point = ` + pointCol
+}
+
+// grammarHintFor is a lateral subquery that yields the Grammar Catalogue point a particle
+// carries as its GrammarHint (issue #98): the point whose pattern is exactly the surface,
+// or else one whose pattern is a bare list of alternatives (such as に/へ) that names it.
+// An exact row always wins over an alternative, then the lowest level. Composite patterns
+// such as が/も〜なら、〜も〜だ are not split: they contain 〜 or 、. guard is a SQL
+// condition the hint needs to hold (a Story's token must be unlinked), surfaceCol a SQL
+// column reference.
+func grammarHintFor(guard, surfaceCol string) string {
+	return `SELECT g.id, g.pattern, g.meaning, g.jlpt_level
+		    FROM grammar_points g
+		    WHERE ` + guard + `
+		      AND (g.pattern = ` + surfaceCol + `
+		           OR (g.pattern ~ '^[^/〜、]+(/[^/〜、]+)+$'
+		               AND ` + surfaceCol + ` = ANY(string_to_array(g.pattern, '/'))))
+		    ORDER BY (g.pattern <> ` + surfaceCol + `),
+		             array_position(ARRAY['N5', 'N4', 'N3', 'N2', 'N1'], g.jlpt_level),
+		             g.catalogue_number, g.ordinal
+		    LIMIT 1`
+}
+
+// GrammarHints returns the GrammarHint of each of the particle surfaces the catalogue has
+// a point for, with the user's current SRS Level for it; other surfaces are absent. It is
+// the per-surface form of the hint a loaded Story's unlinked tokens get (Analyser).
+func (st *PostgresStore) GrammarHints(ctx context.Context, userID uuid.UUID, surfaces []string) (map[string]GrammarHint, error) {
+	rows, err := st.pool.Query(ctx, `
+		SELECT s.surface, h.id, h.pattern, h.meaning, h.jlpt_level, hl.srs_level
+		FROM unnest($1::text[]) AS s(surface)
+		JOIN LATERAL (`+grammarHintFor("TRUE", "s.surface")+`) h ON true
+		LEFT JOIN LATERAL (`+currentGrammarSRSLevel("$2::uuid", "h.id")+`) hl ON true`, surfaces, userID)
+	if err != nil {
+		return nil, fmt.Errorf("grammar hints: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]GrammarHint{}
+	for rows.Next() {
+		var surface string
+		var h GrammarHint
+		if err := rows.Scan(&surface, &h.GrammarPointID, &h.Pattern, &h.Meaning, &h.JLPTLevel, &h.SRSLevel); err != nil {
+			return nil, fmt.Errorf("grammar hints: %w", err)
+		}
+		out[surface] = h
+	}
+	return out, rows.Err()
 }
 
 // List returns validated stories only — failed stories are kept for analysis,

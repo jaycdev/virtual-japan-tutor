@@ -43,7 +43,7 @@ export interface FakeState {
   members: Record<string, FakeMember[]>;
   marumori: { connected: boolean; counts?: { kanji: number; vocabulary: number; vocabularyLinkRate: number; lastSyncAt: string } };
   providers: FakeProvider[];
-  tasks: { task: "story" | "grammar_content" | "speech"; providerId: string | null }[];
+  tasks: { task: "story" | "grammar_content" | "speech" | "ocr"; providerId: string | null }[];
   health: { status: "ok" | "degraded"; database: "connected" | "unreachable" };
   focusSet: { items: { kind: "kanji" | "vocabulary" | "grammar"; itemRef: string; srsLevel: number | null }[]; size: number; fail?: boolean };
   /** Headwords for GET /dictionary/entries/{entSeq}, keyed by entSeq. */
@@ -74,6 +74,7 @@ export function freshState(overrides: Partial<FakeState> = {}): FakeState {
       { task: "story", providerId: null },
       { task: "grammar_content", providerId: null },
       { task: "speech", providerId: null },
+      { task: "ocr", providerId: null },
     ],
     health: { status: "ok", database: "connected" },
     focusSet: { items: [], size: 12 },
@@ -247,7 +248,7 @@ export function fakeSettingsApi(state: FakeState) {
     if (/^\/ai-providers\/[^/]+\/test-speech$/.test(path) && method === "POST") {
       return json({ ok: true, latencyMs: 640, message: "Spoke a sample sentence" });
     }
-    const taskMatch = path.match(/^\/ai-tasks\/(story|grammar_content|speech)$/);
+    const taskMatch = path.match(/^\/ai-tasks\/(story|grammar_content|speech|ocr)$/);
     if (taskMatch) {
       const task = taskMatch[1] as FakeState["tasks"][number]["task"];
       if (method === "PUT") {

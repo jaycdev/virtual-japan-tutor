@@ -25,10 +25,12 @@ const (
 	RoleAssistant = "assistant"
 )
 
-// Message is one chat message.
+// Message is one chat message. Images, when set, go to the model with Content as a
+// picture to look at (see MarshalJSON); a model that cannot see them answers with an error.
 type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role    string
+	Content string
+	Images  []Image
 }
 
 // Config identifies one endpoint. APIKey may be empty for keyless local endpoints.

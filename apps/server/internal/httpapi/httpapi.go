@@ -21,6 +21,7 @@ import (
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/knowngrammar"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/marumorisync"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mastery"
+	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/mining"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/practice"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/readaloud"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/story"
@@ -48,7 +49,10 @@ var publicRoutes = map[string]bool{
 // `x-device-scope: <scope>` in api/openapi.yaml (a test keeps the two in agreement), so a
 // new route is session-only unless it is listed here. Keys are Go ServeMux patterns,
 // "METHOD /path", like publicRoutes.
-var deviceRoutes = map[string]auth.Scope{}
+var deviceRoutes = map[string]auth.Scope{
+	"POST /mining/ocr":      auth.ScopeMiningWrite,
+	"POST /mining/tokenize": auth.ScopeMiningWrite,
+}
 
 // DefaultMaxBodyBytes is the request body cap when WithMaxBodyBytes is not used.
 const DefaultMaxBodyBytes = 1 << 20
@@ -66,6 +70,7 @@ type server struct {
 	practice     *practice.Service
 	story        *story.Service
 	readAloud    *readaloud.Service
+	mining       *mining.Service
 	dictionary   *dictionary.Service
 	itemLists    *itemlist.Service
 	maxBody      int64
@@ -126,15 +131,17 @@ func New(db Pinger, authn *auth.Service, opts ...Option) http.Handler {
 
 // limitBody caps every request body, public routes included, before anything decodes it.
 // A declared Content-Length over the cap is refused outright; otherwise the reader errors
-// once the cap is exceeded, which the JSON decoding error handler turns into a 413.
+// once the cap is exceeded, which the JSON decoding error handler turns into a 413. The cap
+// is the default one except for the routes in routeBodyLimits.
 func (s *server) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.ContentLength > s.maxBody {
+		limit := s.bodyLimitFor(r)
+		if r.ContentLength > limit {
 			writePayloadTooLarge(w)
 			return
 		}
 		if r.Body != nil {
-			r.Body = http.MaxBytesReader(w, r.Body, s.maxBody)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
 		next.ServeHTTP(w, r)
 	})

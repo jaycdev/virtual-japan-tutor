@@ -48,6 +48,7 @@ var slowRoutes = map[string]bool{
 	"GET /stories/{storyId}/title/audio":             true,
 	"GET /stories/{storyId}/sentences/{index}/audio": true,
 	"POST /ai-providers/{id}/test-speech":            true,
+	"POST /mining/ocr":                               true,
 }
 
 // extendSlowWriteDeadline lifts the write deadline for slowRoutes. A writer without

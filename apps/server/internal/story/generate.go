@@ -382,10 +382,6 @@ func (g *Generator) materialise(ctx context.Context, raw *storyJSON, req Request
 	linker := newTokenLinker(g.lookup)
 	for i, in := range raw.Sentences {
 		sen := Sentence{Pos: i, JA: stripNulls(in.JA), EN: stripNulls(in.EN)}
-		toks, err := tokenise(sen.JA)
-		if err != nil {
-			return nil, err
-		}
 		// The model's word hints for this sentence, by surface (issue #136).
 		hints := make(map[string]string, len(in.WordHints))
 		for _, h := range in.WordHints {
@@ -393,27 +389,11 @@ func (g *Generator) materialise(ctx context.Context, raw *storyJSON, req Request
 				hints[s] = w
 			}
 		}
-		for j, kt := range toks {
-			base, _ := kt.BaseForm()
-			kana := kagomeReading(kt)
-			tok := Token{Pos: j, Surface: kt.Surface, Start: kt.Start, End: kt.End, Reading: kana, kagome: kana, Dictionary: base, Tag: TagUnknown}
-			// A hint only ever applies to a kana-only token: a kanji spelling
-			// is already one word, so a hint on it is ignored.
-			if w, ok := hints[kt.Surface]; ok && isKanaOnly(kt.Surface) {
-				tok.hint = w
-			}
-			// The coverage gate counts only content words, but the reader can
-			// look up every word that isLinkable, so the two rules are kept
-			// apart: content is set for every token, the link for linkable ones.
-			tok.content = isContent(kt)
-			tok.conjunction = posCategory(kt) == "接続詞"
-			if isLinkable(kt) {
-				if _, err := linker.link(ctx, &tok, base); err != nil {
-					return nil, err
-				}
-			}
-			sen.Tokens = append(sen.Tokens, tok)
+		toks, err := tokenizeSentence(ctx, linker, sen.JA, hints)
+		if err != nil {
+			return nil, err
 		}
+		sen.Tokens = toks
 		for _, sp := range in.GrammarSpans {
 			span := Span{
 				Start:          sp.Start,
@@ -466,6 +446,41 @@ func (g *Generator) materialise(ctx context.Context, raw *storyJSON, req Request
 	return s, nil
 }
 
+// tokenizeSentence splits one sentence into kagome tokens and links each linkable one to
+// a jmdict entry through the linker. It is the per-sentence half of materialising a Story
+// and of tokenizing a Mined Sentence (Analyser), so both split and link words the same way.
+// hints are a model's intended dictionary words for kana-only surfaces (issue #136), nil
+// when there are none. Known Item tagging is left to settleTokens.
+func tokenizeSentence(ctx context.Context, linker *tokenLinker, ja string, hints map[string]string) ([]Token, error) {
+	toks, err := tokenise(ja)
+	if err != nil {
+		return nil, err
+	}
+	var out []Token
+	for j, kt := range toks {
+		base, _ := kt.BaseForm()
+		kana := kagomeReading(kt)
+		tok := Token{Pos: j, Surface: kt.Surface, Start: kt.Start, End: kt.End, Reading: kana, kagome: kana, Dictionary: base, Tag: TagUnknown}
+		// A hint only ever applies to a kana-only token: a kanji spelling
+		// is already one word, so a hint on it is ignored.
+		if w, ok := hints[kt.Surface]; ok && isKanaOnly(kt.Surface) {
+			tok.hint = w
+		}
+		// The coverage gate counts only content words, but the reader can
+		// look up every word that isLinkable, so the two rules are kept
+		// apart: content is set for every token, the link for linkable ones.
+		tok.content = isContent(kt)
+		tok.conjunction = posCategory(kt) == "接続詞"
+		if isLinkable(kt) {
+			if _, err := linker.link(ctx, &tok, base); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, tok)
+	}
+	return out, nil
+}
+
 // rebuildVocabItems lists the vocabulary the Story covers: every linked
 // token, deduplicated by ent_seq keeping the first hit. It runs again after
 // tagKnown has re-linked ambiguous tokens to the entry the Learner knows.
@@ -486,28 +501,7 @@ func (s *Story) rebuildVocabItems() {
 // tagKnown asks the KnownSource about every ent_seq the candidate linked to,
 // then tags tokens (known + SRS Level) and flags vocab items IsKnown/IsFocus.
 func (g *Generator) tagKnown(ctx context.Context, s *Story, req Request) error {
-	// Ask about every entry that shares a token's spelling, not just the
-	// first: the token cannot say which of them was meant.
-	var seqs []int64
-	seen := map[int64]bool{}
-	add := func(seq int64) {
-		if !seen[seq] {
-			seen[seq] = true
-			seqs = append(seqs, seq)
-		}
-	}
-	for _, sen := range s.Sentences {
-		for _, t := range sen.Tokens {
-			if t.EntSeq == nil {
-				continue
-			}
-			add(*t.EntSeq)
-			for _, a := range t.alts {
-				add(a.EntSeq)
-			}
-		}
-	}
-	known, err := req.Known.KnownVocab(ctx, req.UserID, seqs)
+	known, err := req.Known.KnownVocab(ctx, req.UserID, entSeqsOf(s.Sentences))
 	if err != nil {
 		return fmt.Errorf("story known-item lookup: %w", err)
 	}
@@ -520,35 +514,7 @@ func (g *Generator) tagKnown(ctx context.Context, s *Story, req Request) error {
 		gloss[v.EntSeq] = v.EN
 	}
 	for i := range s.Sentences {
-		for j := range s.Sentences[i].Tokens {
-			t := &s.Sentences[i].Tokens[j]
-			if t.EntSeq == nil {
-				continue
-			}
-			// The token counts as known when the Learner knows any entry
-			// of its spelling, and links to that entry: a focus word among
-			// them first (so a Story covers the item it was built around),
-			// then the first entry, then the other alternatives in order.
-			// A hinted token links to its hinted entry even when unknown.
-			entry, isKnown := settleEntry(t, known, focusWant)
-			if entry == nil {
-				continue
-			}
-			if *t.EntSeq != entry.EntSeq {
-				seq := entry.EntSeq
-				t.EntSeq = &seq
-				t.Dictionary = entry.JA
-			}
-			// The furigana follows the entry the token now links to.
-			t.Reading = reconcileReading(t.kagome, entry.Readings)
-			if !isKnown {
-				continue
-			}
-			v := known[entry.EntSeq]
-			t.Tag = TagKnown
-			level := v.SRSLevel
-			t.SRSLevel = &level
-		}
+		settleTokens(s.Sentences[i].Tokens, known, focusWant)
 	}
 	s.rebuildVocabItems()
 	for i := range s.VocabItems {
@@ -562,6 +528,69 @@ func (g *Generator) tagKnown(ctx context.Context, s *Story, req Request) error {
 		}
 	}
 	return nil
+}
+
+// entSeqsOf lists every ent_seq the sentences' linked tokens could mean, in order and
+// without repeats: the token's own entry and the other entries that share its spelling,
+// not just the first, because the token cannot say which of them was meant. It is what
+// the Known Item lookup is asked about.
+func entSeqsOf(sentences []Sentence) []int64 {
+	var seqs []int64
+	seen := map[int64]bool{}
+	add := func(seq int64) {
+		if !seen[seq] {
+			seen[seq] = true
+			seqs = append(seqs, seq)
+		}
+	}
+	for _, sen := range sentences {
+		for _, t := range sen.Tokens {
+			if t.EntSeq == nil {
+				continue
+			}
+			add(*t.EntSeq)
+			for _, a := range t.alts {
+				add(a.EntSeq)
+			}
+		}
+	}
+	return seqs
+}
+
+// settleTokens tags linked tokens against the Learner's Known Items (known is the
+// KnownSource's answer for entSeqsOf the tokens): a known token gets Tag known and its SRS
+// Level, and a token whose spelling has several entries links to the one the Learner knows,
+// a focus word among them first. The furigana follows the entry the token ends up linked to.
+func settleTokens(tokens []Token, known map[int64]KnownView, focusWant map[int64]bool) {
+	for j := range tokens {
+		t := &tokens[j]
+		if t.EntSeq == nil {
+			continue
+		}
+		// The token counts as known when the Learner knows any entry
+		// of its spelling, and links to that entry: a focus word among
+		// them first (so a Story covers the item it was built around),
+		// then the first entry, then the other alternatives in order.
+		// A hinted token links to its hinted entry even when unknown.
+		entry, isKnown := settleEntry(t, known, focusWant)
+		if entry == nil {
+			continue
+		}
+		if *t.EntSeq != entry.EntSeq {
+			seq := entry.EntSeq
+			t.EntSeq = &seq
+			t.Dictionary = entry.JA
+		}
+		// The furigana follows the entry the token now links to.
+		t.Reading = reconcileReading(t.kagome, entry.Readings)
+		if !isKnown {
+			continue
+		}
+		v := known[entry.EntSeq]
+		t.Tag = TagKnown
+		level := v.SRSLevel
+		t.SRSLevel = &level
+	}
 }
 
 // entryCandidates lists the entries a token may link to: its own entry first,

@@ -161,6 +161,93 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+  /mining/ocr:
+    post:
+      operationId: ocrImage
+      summary: Read the Japanese text in a picture (Mining OCR)
+      x-device-scope: mining:write
+      description: >
+        The Scanner sends the picture of the box the Learner drew (a PNG, JPEG or WebP of at
+        most 4 MB, checked by its bytes, not by the declared type) and gets back the Japanese
+        text in it (ADR 0020). The server sends the picture to the AI Provider assigned to the
+        `ocr` task, a chat model that accepts images, and asks for only the dialogue or caption
+        text exactly as written: no speaker names, no interface labels, no translation, no
+        commentary, with line breaks joined. The reply is trimmed and may be empty when the
+        model sees no text. It is not limited to 200 characters; the client trims before
+        `tokenizeMiningText` or saving. With no provider assigned to `ocr` the answer is 409
+        `ocr_not_assigned`, and clients open the picker with an empty text box; so they do on
+        a provider failure (502). Scope `mining:write`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                  description: The picture. PNG, JPEG or WebP, at most 4 MB.
+      responses:
+        "200":
+          description: The text read from the picture
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MiningOcrResult"
+        "400":
+          description: No `image` part, or it is empty or not a PNG, JPEG or WebP picture (code `invalid_image`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/OcrNotAssigned"
+        "413":
+          description: The picture is over 4 MB (code `payload_too_large`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          $ref: "#/components/responses/OcrFailed"
+  /mining/tokenize:
+    post:
+      operationId: tokenizeMiningText
+      summary: Split Japanese text into words, as a Story sentence is
+      x-device-scope: mining:write
+      description: >
+        The picker's word list (ADR 0020): the text split and linked exactly the way a Story
+        sentence is, by the same code. Each token carries what a `StoryToken` carries: its
+        reading and dictionary link (`entSeq`), the Learner's SRS Level where the word is a
+        Known Item, a Grammar Catalogue hint on a particle, and whether to show furigana for
+        the Learner's Furigana Threshold. The sentence's Phrases come with it. The Scanner
+        calls it after OCR and after every edit of the text. The text is trimmed and must then
+        be 1 to 200 characters. Scope `mining:write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MiningTokenizeRequest"
+      responses:
+        "200":
+          description: The text as linked tokens and Phrases
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MiningSentence"
+        "400":
+          description: The text is empty once trimmed or over 200 characters (code `invalid_text`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /grammar/points:
     get:
       operationId: listGrammarPoints
@@ -1682,6 +1769,25 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    OcrNotAssigned:
+      description: >
+        No AI Provider is assigned to the `ocr` task (code `ocr_not_assigned`). Clients detect
+        this code and open the picker with an empty text box.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    OcrFailed:
+      description: >
+        The OCR provider failed. `code` says how, mapped from the AI Provider error kinds:
+        `ocr_auth` (key rejected), `ocr_unsupported` (no chat endpoint, or the model is unknown
+        to it), `ocr_rate_limited`, `ocr_timeout`, `ocr_unreachable`, `ocr_rejected` (the request
+        was refused, often because the model does not accept images) or `ocr_failed` (anything
+        else). `message` is readable. The request can simply be repeated.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     NotFound:
       description: No such resource for the authenticated user (code `not_found`)
       content:
@@ -1695,7 +1801,10 @@ components:
         A job the app delegates to an AI Provider. Fixed set. `speech` is Read Aloud: the
         provider's OpenAI-compatible `/audio/speech` endpoint. Unlike the others it is never
         assigned automatically, so it stays unassigned until the Learner picks a provider.
-      enum: [story, grammar_content, speech]
+        `ocr` is Mining's OCR (the Scanner reading a sentence off the screen): a chat model that
+        accepts images. It is never assigned automatically either; with none assigned, `ocrImage`
+        answers 409 `ocr_not_assigned` and clients open the picker with an empty text box.
+      enum: [story, grammar_content, speech, ocr]
     AiProvider:
       type: object
       description: A saved OpenAI-compatible endpoint. The API key is write-only and never returned.
@@ -2937,6 +3046,40 @@ components:
         en:
           type: string
           description: The entry's first gloss.
+    MiningOcrResult:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          description: The Japanese text read from the picture, trimmed, on one line. May be empty.
+    MiningTokenizeRequest:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The sentence to split. Trimmed, then 1 to 200 characters.
+    MiningSentence:
+      type: object
+      description: >
+        A sentence split into words the way a Story sentence is (same tokens, same Phrases),
+        without a translation or Grammar Spans.
+      required: [ja, tokens, phrases]
+      properties:
+        ja:
+          type: string
+          description: The text that was split, trimmed. Token and Phrase offsets index into it.
+        tokens:
+          type: array
+          items:
+            $ref: "#/components/schemas/StoryToken"
+        phrases:
+          type: array
+          items:
+            $ref: "#/components/schemas/StoryPhrase"
     ReadingSettings:
       type: object
       description: >
