@@ -32,6 +32,8 @@ import type { VerbPairWords } from "./speedRun.ts";
  * In Listening Dictation a `dictation` is typed like a Scene, and can also be
  * skipped, which records nothing.
  *
+ * In Mined Sentence Recall a `mined_word` is typed like a Scene.
+ *
  * In Synonym Showdown a `confusable` is picked like any options exercise, and
  * once answered also says what fills the blank and why.
  *
@@ -67,8 +69,9 @@ export interface AnswerFeedback {
   givenText?: string;
   /** Fills the blank; in Kanji Detective, the reading. */
   answerText?: string;
-  /** Kanji Detective only, as is `readingCorrect`. */
+  /** Kanji Detective and Mined Sentence Recall only. */
   meaning?: string;
+  /** Kanji Detective only. */
   readingCorrect?: boolean;
   /** Fills the blank with the other verb of the pair. */
   partnerText?: string;
@@ -110,6 +113,15 @@ export interface ConfusableView {
   cue: string;
 }
 
+/** What a Mined Sentence Recall word adds to its exercise. */
+export interface MinedView {
+  /** The translation or the word's meaning, never translated. */
+  cue: string;
+  source?: string;
+  /** The free retry is used and the answer is still open. */
+  retry: boolean;
+}
+
 /** What a Listening Dictation sentence adds to its exercise. */
 export interface DictationView {
   storyId: string;
@@ -138,6 +150,8 @@ export interface ExerciseView {
   confusable: ConfusableView | null;
   /** Null except for `dictation`. */
   dictation: DictationView | null;
+  /** Null except for `mined_word`. */
+  mined: MinedView | null;
 }
 
 export interface PracticeView {
@@ -426,6 +440,9 @@ export function usePractice(client: ApiClient): PracticeView {
               ? { answerText: ex.answerText, meaning: ex.meaning, readingCorrect: ex.readingCorrect }
               : {}),
             ...(ex.kind === "confusable" ? { answerText: ex.answerText, reason: ex.reason } : {}),
+            ...(ex.kind === "mined_word"
+              ? { verdict: ex.verdict, givenText: ex.givenText, answerText: ex.answerText, meaning: ex.meaning }
+              : {}),
             ...(ex.kind === "dictation"
               ? {
                   verdict: ex.verdict,
@@ -489,6 +506,14 @@ export function usePractice(client: ApiClient): PracticeView {
             ? {
                 storyId: ex.storyId,
                 sentenceIndex: ex.sentenceIndex,
+                retry: feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
+              }
+            : null,
+        mined:
+          ex.kind === "mined_word"
+            ? {
+                cue: ex.cue ?? "",
+                ...(ex.source === undefined ? {} : { source: ex.source }),
                 retry: feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
               }
             : null,

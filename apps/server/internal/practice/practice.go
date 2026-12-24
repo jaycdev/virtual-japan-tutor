@@ -43,6 +43,7 @@ const (
 	ExerciseKanjiWord    = "kanji_word"
 	ExerciseConfusable   = "confusable"
 	ExerciseDictation    = "dictation"
+	ExerciseMinedWord    = "mined_word"
 
 	StateInProgress = "in_progress"
 	StateComplete   = "complete"
@@ -167,6 +168,10 @@ type Content interface {
 	// opened, in a stable order (Listening Dictation).
 	DictationSentences(ctx context.Context, userID uuid.UUID) ([]DictationSentence, error)
 
+	// MinedSentences lists the Learner's own Mined Sentences with their Target
+	// Words, in a stable order (Mined Sentence Recall).
+	MinedSentences(ctx context.Context, userID uuid.UUID) ([]MinedSentence, error)
+
 	// GrammarPointID finds the Grammar Point curated content names.
 	GrammarPointID(ctx context.Context, ref GrammarRef) (int64, bool, error)
 }
@@ -210,6 +215,9 @@ type Exercise struct {
 	// Dictation is set for dictation only; its word and translation are
 	// server-side until the exercise is finished.
 	Dictation *DictationAnswer
+	// Mined is set for mined_word only; all but its cue and Source are
+	// server-side until the exercise is finished.
+	Mined *MinedAnswer
 }
 
 // Answer records a finished exercise.
@@ -527,6 +535,8 @@ func (s *Service) Submit(ctx context.Context, userID uuid.UUID, sessionID, exerc
 		return AnswerResult{}, BadRequestError("exercise %q cannot be skipped", exerciseID)
 	}
 	switch ex.Kind {
+	case ExerciseMinedWord:
+		return s.submitMined(ctx, sess, idx, in)
 	case ExerciseDictation:
 		return s.submitDictation(ctx, sess, idx, in)
 	case ExerciseVerbPair:

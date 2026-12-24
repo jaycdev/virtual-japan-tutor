@@ -13,6 +13,7 @@ const (
 	ModeKanjiDetective     = "kanji_detective"
 	ModeSynonymShowdown    = "synonym_showdown"
 	ModeListeningDictation = "listening_dictation"
+	ModeMinedRecall        = "mined_recall"
 )
 
 // modes maps each mode to the builder of its session.
@@ -22,6 +23,7 @@ var modes = map[string]func(*Service, context.Context, uuid.UUID, int64) (string
 	ModeKanjiDetective:     (*Service).StartKanjiDetective,
 	ModeSynonymShowdown:    (*Service).StartSynonymShowdown,
 	ModeListeningDictation: (*Service).StartListeningDictation,
+	ModeMinedRecall:        (*Service).StartMinedRecall,
 }
 
 // Start builds a session of the given mode; "" is ModeFocus.

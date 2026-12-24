@@ -28,6 +28,7 @@ import { ChoiceCard } from "./ChoiceCard.tsx";
 import { ConfusableCard } from "./ConfusableCard.tsx";
 import { DictationCard } from "./DictationCard.tsx";
 import { KanjiWordCard } from "./KanjiWordCard.tsx";
+import { MinedCard } from "./MinedCard.tsx";
 import { RunResults } from "./RunResults.tsx";
 import { SceneCard } from "./SceneCard.tsx";
 import { PracticeCard, PromptText } from "./shared.tsx";
@@ -142,6 +143,8 @@ export function Practice({
         {...typed!}
       />
     );
+  } else if (card?.mined) {
+    body = <MinedCard practice={practice} current={card} mined={card.mined} {...typed!} />;
   } else if (card?.scene) {
     body = <SceneCard practice={practice} current={card} scene={card.scene} {...typed!} />;
   } else if (card?.kanji) {
