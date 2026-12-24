@@ -1,7 +1,7 @@
 import type { PitchPattern, StoryGrammarSpan, StoryPhrase, StorySentence, StoryToken } from "@vjt/api-client";
 import { describe, expect, it } from "vitest";
 
-import { showsFurigana, furiganaPxFor } from "./furigana.ts";
+import { showsFurigana, furiganaPxFor, furiganaLinePx } from "./furigana.ts";
 import {
   coveringPhrase,
   dictionaryKey,
@@ -218,6 +218,11 @@ describe("furigana", () => {
 
   it("the reading is half the word size at every Story text size", () => {
     expect([18, 21, 24, 28].map(furiganaPxFor)).toEqual([9, 10.5, 12, 14]);
+  });
+
+  it("gives the reading a line taller than its font, so Android does not clip it", () => {
+    expect(furiganaLinePx(10)).toBeCloseTo(12);
+    expect(furiganaLinePx(10.5)).toBeCloseTo(12.6);
   });
 });
 

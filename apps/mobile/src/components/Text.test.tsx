@@ -71,6 +71,12 @@ describe("T", () => {
     const reading = container.querySelector("[style*='font-size']");
     expect(reading?.getAttribute("style")).toMatch(/font-size:\s*9px/);
   });
+
+  it("gives the reading a line taller than its font, so Android does not clip it", () => {
+    const { container } = renderT("ja-furigana", "settings.focusAria");
+    const reading = container.querySelector<HTMLElement>("[data-testid='furigana-reading']")!;
+    expect(parseFloat(reading.style.lineHeight)).toBeGreaterThan(parseFloat(reading.style.fontSize));
+  });
 });
 
 describe("wrapPieces (where a plain run may break)", () => {
