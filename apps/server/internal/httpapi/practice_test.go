@@ -470,6 +470,24 @@ func sceneOf(t *testing.T, ex api.PracticeExercise) practice.Scene {
 	return practice.Scene{}
 }
 
+// pairOf finds the Verb Pair a Scene belongs to.
+func pairOf(t *testing.T, scene practice.Scene) practice.VerbPair {
+	t.Helper()
+	pairs, err := practice.VerbPairs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range pairs {
+		for _, sc := range p.Scenes {
+			if sc.ID == scene.ID {
+				return p
+			}
+		}
+	}
+	t.Fatalf("no pair for scene %q", scene.ID)
+	return practice.VerbPair{}
+}
+
 func (o *practiceEnv) answerOK(t *testing.T, sessionID string, body any) api.PracticeAnswerResult {
 	t.Helper()
 	rec := o.answer(t, "alice", sessionID, body)
@@ -527,7 +545,7 @@ func TestStartSpeedRun(t *testing.T) {
 	for i, ex := range sess.Exercises {
 		sc := sceneOf(t, ex)
 		if ex.Kind != api.VerbPair || ex.ItemKind != "vocabulary" || ex.Answered || ex.Options != nil ||
-			ex.Cue == nil || *ex.Cue != sc.Cue || ex.Form == nil || *ex.Form != sc.Form ||
+			ex.Cue == nil || *ex.Cue != sc.Cue || ex.Form == nil || string(*ex.Form) != string(sc.Form) ||
 			ex.BlankHasParticle == nil || *ex.BlankHasParticle != sc.BlankHasParticle ||
 			ex.Attempts == nil || *ex.Attempts != 0 ||
 			ex.Instruction == nil || *ex.Instruction != "Type the missing verb." {
@@ -585,6 +603,11 @@ func TestSpeedRunAnswering(t *testing.T) {
 			ex.Reason == nil || *ex.Reason != scenes[i].Reason ||
 			ex.ChosenOptionId != nil || ex.CorrectOptionId != nil {
 			t.Errorf("finished exercise %d = %+v", i, ex)
+		}
+		pair := pairOf(t, scenes[i])
+		if ex.IntransitiveWord == nil || *ex.IntransitiveWord != pair.Intransitive.Word ||
+			ex.TransitiveWord == nil || *ex.TransitiveWord != pair.Transitive.Word {
+			t.Errorf("finished exercise %d pair words = %v / %v", i, ex.IntransitiveWord, ex.TransitiveWord)
 		}
 		switch {
 		case given == "" && ex.GivenText != nil:

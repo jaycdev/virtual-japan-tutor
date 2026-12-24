@@ -163,7 +163,7 @@ func practiceSessionView(sess *practice.Session) api.PracticeSession {
 			ex.Correct = &correct
 		}
 		if e.Kind == practice.ExerciseVerbPair {
-			sceneView(&ex, e.Scene, sess.Attempts[i], sess.Done[i], sess.Answers[i])
+			sceneView(&ex, e, sess.Attempts[i], sess.Done[i], sess.Answers[i])
 		} else {
 			opts := make([]api.PracticeOption, 0, len(e.Options))
 			for _, o := range e.Options {
@@ -198,9 +198,12 @@ func practiceSessionView(sess *practice.Session) api.PracticeSession {
 	return view
 }
 
-// sceneView adds the verb_pair fields; the Scene's answers only once done.
-func sceneView(ex *api.PracticeExercise, scene *practice.Scene, attempts int, done bool, answer practice.Answer) {
-	ex.Cue, ex.Form, ex.BlankHasParticle = &scene.Cue, &scene.Form, &scene.BlankHasParticle
+// sceneView adds the verb_pair fields; the Scene's answers and the pair's
+// words only once done.
+func sceneView(ex *api.PracticeExercise, e practice.Exercise, attempts int, done bool, answer practice.Answer) {
+	scene := e.Scene
+	form := api.PracticeVerbForm(scene.Form)
+	ex.Cue, ex.Form, ex.BlankHasParticle = &scene.Cue, &form, &scene.BlankHasParticle
 	ex.Attempts = &attempts
 	if !done {
 		return
@@ -208,6 +211,7 @@ func sceneView(ex *api.PracticeExercise, scene *practice.Scene, attempts int, do
 	verdict := api.PracticeVerdict(answer.Verdict)
 	ex.Verdict = &verdict
 	ex.AnswerText, ex.PartnerText, ex.Reason = &scene.Accept[0], &scene.Partner[0], &scene.Reason
+	ex.IntransitiveWord, ex.TransitiveWord = &e.Pair.Intransitive.Word, &e.Pair.Transitive.Word
 	if answer.GivenText != "" {
 		ex.GivenText = &answer.GivenText
 	}

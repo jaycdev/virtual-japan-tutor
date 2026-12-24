@@ -6,6 +6,7 @@
 import {
   displayPrompt,
   fillScene,
+  sceneVerdictLine,
   useT,
   verbFormKey,
   type AnswerFeedback,
@@ -73,8 +74,6 @@ export function SceneCard({
     if (!blocked) onSubmit(text);
   };
 
-  const formKey = verbFormKey(scene.form);
-
   return (
     <View className="gap-4">
       <SessionProgress practice={practice} current={current} />
@@ -90,11 +89,7 @@ export function SceneCard({
         {/* The cue is English content, never translated. */}
         <Text className="text-body text-foreground">{scene.cue}</Text>
         <View className="flex-row flex-wrap items-end gap-x-2">
-          {formKey ? (
-            <T k={formKey} className="text-small text-muted-foreground" />
-          ) : (
-            <Text className="text-small text-muted-foreground">{scene.form}</Text>
-          )}
+          <T k={verbFormKey(scene.form)} className="text-small text-muted-foreground" />
           {scene.blankHasParticle ? (
             <>
               <Text accessibilityElementsHidden importantForAccessibility="no" className="text-small text-muted-foreground">
@@ -185,29 +180,15 @@ export function SceneCard({
  */
 function SceneFeedback({ prompt, feedback }: { prompt: string; feedback: AnswerFeedback }) {
   const jp = useJapaneseFont();
-  const { correct, verdict, givenText, answerText, partnerText, reason } = feedback;
+  const { correct, verdict, answerText, partnerText, reason } = feedback;
   const tone = correct ? "text-success" : "text-destructive";
   const lineClass = `text-body font-semibold ${tone}`;
-
-  let line;
-  if (correct) line = <T k="practice.correct" className={lineClass} />;
-  else if (verdict === "partner") line = <T k="practice.partnerVerb" className={lineClass} />;
-  else if (answerText === undefined) line = <T k="practice.notQuite" className={lineClass} />;
-  else
-    // No typed text means the Learner asked to see the answer.
-    line = (
-      <T
-        k={givenText === undefined ? "practice.correctAnswer" : "practice.notQuiteAnswer"}
-        params={{ answer: answerText }}
-        className={lineClass}
-      />
-    );
 
   return (
     <>
       <Icon name={correct ? "circle-check" : "circle-x"} size="sm" className={tone} />
       <View className="min-w-0 flex-1 gap-2">
-        {line}
+        <T {...sceneVerdictLine(feedback)} className={lineClass} />
         {answerText === undefined ? null : (
           <Text testID="scene-japanese" className={`text-body text-foreground ${jp.regular}`}>
             {fillScene(prompt, answerText)}

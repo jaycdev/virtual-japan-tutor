@@ -27,7 +27,7 @@ function freshRun(): PracticeSession {
       prompt: s.prompt,
       instruction: "Type the missing verb.",
       cue: s.cue,
-      form: i === 0 ? "plain past" : "plain present",
+      form: i === 0 ? "plain_past" : "plain_present",
       blankHasParticle: s.particle,
       attempts: 0,
       answered: false,
@@ -42,12 +42,15 @@ describe("Practice (web): Speed-Run", () => {
   let session: PracticeSession;
   let posts: { path: string; body: unknown }[];
   let failRefresh: boolean;
+  // The server takes the next answer, but its reply never arrives.
+  let loseReply: boolean;
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     session = freshRun();
     posts = [];
     failRefresh = false;
+    loseReply = false;
     fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
       const path = new URL(request.url).pathname;
@@ -68,6 +71,10 @@ describe("Practice (web): Speed-Run", () => {
         body.text === scene.answer ? "correct" : body.text === scene.partner ? "partner" : "unrecognised";
       if (verdict === "unrecognised" && !body.giveUp && ex.attempts === 0) {
         ex.attempts = 1;
+        if (loseReply) {
+          loseReply = false;
+          throw new Error("offline");
+        }
         return json({ correct: false, verdict, retry: true, state: session.state });
       }
       Object.assign(ex, {
@@ -78,10 +85,17 @@ describe("Practice (web): Speed-Run", () => {
         answerText: scene.answer,
         partnerText: scene.partner,
         reason: "Only one of them fits here.",
+        // Both Scenes are from one pair.
+        intransitiveWord: "開く",
+        transitiveWord: "開ける",
       });
       if (session.exercises.every((e) => e.answered)) {
         session.state = "complete";
         session.results = { total: 2, correct: session.exercises.filter((e) => e.correct).length };
+      }
+      if (loseReply) {
+        loseReply = false;
+        throw new Error("offline");
       }
       return json({ correct: ex.correct, verdict, retry: false, state: session.state });
     });
@@ -197,8 +211,8 @@ describe("Practice (web): Speed-Run", () => {
     expect(screen.getByText("1 of 2 correct")).toBeTruthy();
     expect(screen.getByText("Time: 1:05")).toBeTruthy();
     expect(screen.getByText("Longest streak: 1")).toBeTruthy();
-    expect(screen.getByText("私は窓を開ける。")).toBeTruthy();
-    expect(screen.getByText("Right verb: 開ける · Other verb: 開く")).toBeTruthy();
+    expect(screen.getByText("開く / 開ける")).toBeTruthy();
+    expect(screen.queryByText("私は窓を開ける。")).toBeNull();
     expect(screen.queryByText(/Focus Set/)).toBeNull();
 
     fireEvent.click(button("Go again"));
@@ -246,6 +260,42 @@ describe("Practice (web): Speed-Run", () => {
     fireEvent.click(retry);
     await waitFor(() => expect(screen.queryByRole("button", { name: /retry|try again/i })).toBeNull());
     expect(answers()).toHaveLength(1);
+  });
+
+  it("Retry after a lost reply does not use up the free retry", async () => {
+    renderPractice();
+    await start();
+    loseReply = true;
+    type("あけた");
+    enter();
+    fireEvent.click(await screen.findByRole("button", { name: /retry|try again/i }));
+    await waitFor(() => expect(verdict()).toBe("Check the form or spelling"));
+    expect(answers()).toHaveLength(1);
+  });
+
+  it("Retry after a lost reply shows the finished Scene", async () => {
+    renderPractice();
+    await start();
+    loseReply = true;
+    type("が開いた");
+    enter();
+    fireEvent.click(await screen.findByRole("button", { name: /retry|try again/i }));
+    await continueFocused();
+    expect(verdict()).toContain("Correct");
+    expect(answers()).toHaveLength(1);
+  });
+
+  it("lists a pair missed twice once", async () => {
+    renderPractice();
+    await start();
+    for (const position of [1, 2]) {
+      await waitFor(() => expect(screen.getByText(`Exercise ${position} of 2`)).toBeTruthy());
+      fireEvent.click(button("Show answer"));
+      await continueFocused();
+      fireEvent.click(button("Continue"));
+    }
+    await screen.findByRole("heading", { name: "Speed-Run complete" });
+    expect(screen.getAllByText("開く / 開ける")).toHaveLength(1);
   });
 
   it("Retry on a failed start starts a Speed-Run again", async () => {

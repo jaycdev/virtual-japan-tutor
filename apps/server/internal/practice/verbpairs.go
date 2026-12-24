@@ -23,6 +23,14 @@ const (
 	SideTransitive   = "transitive"
 )
 
+// VerbForm is the verb form a Scene wants, matching the OpenAPI enum.
+type VerbForm string
+
+const (
+	FormPlainPast    VerbForm = "plain_past"
+	FormPlainPresent VerbForm = "plain_present"
+)
+
 // Verb is one verb of a Verb Pair; it is its own vocabulary Item.
 type Verb struct {
 	EntSeq  int64  `json:"entSeq"`
@@ -38,7 +46,7 @@ type Scene struct {
 	Answer           string   `json:"answer"`
 	Text             string   `json:"text"`
 	Cue              string   `json:"cue"`
-	Form             string   `json:"form"`
+	Form             VerbForm `json:"form"`
 	BlankHasParticle bool     `json:"blankHasParticle"`
 	Accept           []string `json:"accept"`
 	Partner          []string `json:"partner"`
@@ -117,10 +125,13 @@ func validateScene(sc Scene) error {
 	if strings.Count(sc.Text, clozeBlank) != 1 || strings.Count(sc.Text, "＿") != strings.Count(clozeBlank, "＿") {
 		return errors.New("text must have exactly one ＿＿＿ blank")
 	}
-	for name, v := range map[string]string{"cue": sc.Cue, "form": sc.Form, "reason": sc.Reason} {
+	for name, v := range map[string]string{"cue": sc.Cue, "form": string(sc.Form), "reason": sc.Reason} {
 		if strings.TrimSpace(v) == "" {
 			return fmt.Errorf("empty %s", name)
 		}
+	}
+	if sc.Form != FormPlainPast && sc.Form != FormPlainPresent {
+		return fmt.Errorf("unknown form %q", sc.Form)
 	}
 	accepted := map[string]bool{}
 	if len(sc.Accept) == 0 {

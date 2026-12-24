@@ -39,14 +39,11 @@ import { SpeedRunResults } from "./SpeedRunResults.tsx";
 
 export function Practice({ client, seed }: { client: ApiClient; seed?: number }) {
   const practice = usePractice(client);
-  const { start, startSpeedRun, answer, submitText, giveUp, refresh } = practice;
+  const { start, startSpeedRun, answer, submitText, giveUp, refresh, retry } = practice;
   // The exercise on screen. It stays up after answering so the Learner sees
   // what was right, even when the last answer has finished the session;
   // Continue is what moves on to the results.
   const [shownId, setShownId] = useState<string | null>(null);
-  // Re-posts the answer the Learner last tried, for when the POST failed rather
-  // than the follow-up refresh.
-  const lastAttempt = useRef<(() => void) | null>(null);
   // Deep link (/practice?storyId=): the session starts on arrival, keyed on the
   // seed so a different Story's link restarts the session too. The ref swallows
   // Strict Mode's double effect.
@@ -58,7 +55,6 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
   const startSession = useCallback(
     (startSeed?: number) => {
       sessionSeed.current = startSeed;
-      lastAttempt.current = null;
       setShownId(null);
       void start(startSeed);
     },
@@ -66,7 +62,6 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
   );
 
   const startRun = () => {
-    lastAttempt.current = null;
     setShownId(null);
     void startSpeedRun();
   };
@@ -76,19 +71,6 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
     startedSeed.current = seed;
     startSession(seed);
   }, [seed, startSession]);
-
-  // Retry inside the active card: if the shown exercise already has feedback the
-  // answer landed and the session refresh is what failed, so re-GET the session;
-  // otherwise the answer POST itself failed and the last choice is re-posted.
-  const retryActive = (exerciseId: string) => {
-    const answered = practice.exercises.find((ex) => ex.id === exerciseId)?.feedback;
-    const attempt = lastAttempt.current;
-    if (answered || !attempt) {
-      void refresh();
-    } else {
-      attempt();
-    }
-  };
 
   // Continue while the session is out of step (the refresh after the answer
   // failed): retry the GET first and advance only once the server agrees.
@@ -104,20 +86,17 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
 
   const answerShown = (exerciseId: string, optionId: string) => {
     setShownId(exerciseId);
-    lastAttempt.current = () => void answer(exerciseId, optionId);
-    lastAttempt.current();
+    void answer(exerciseId, optionId);
   };
 
-  // A typed answer or a give up. Once the server has it, Retry only refreshes:
-  // re-posting would use up a Scene's free retry.
-  const sendScene = (exerciseId: string, send: () => Promise<boolean>) => {
+  const answerScene = (exerciseId: string, text: string) => {
     setShownId(exerciseId);
-    const attempt = () =>
-      void send().then((landed) => {
-        if (landed && lastAttempt.current === attempt) lastAttempt.current = null;
-      });
-    lastAttempt.current = attempt;
-    attempt();
+    void submitText(exerciseId, text);
+  };
+
+  const showAnswer = (exerciseId: string) => {
+    setShownId(exerciseId);
+    void giveUp(exerciseId);
   };
 
   const speedRun = practice.mode === "verb_pairs";
@@ -147,9 +126,9 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
         current={card}
         scene={card.scene}
         onContinue={onContinue}
-        onRetry={() => retryActive(card.id)}
-        onSubmit={(text) => sendScene(card.id, () => submitText(card.id, text))}
-        onGiveUp={() => sendScene(card.id, () => giveUp(card.id))}
+        onRetry={() => void retry()}
+        onSubmit={(text) => answerScene(card.id, text)}
+        onGiveUp={() => showAnswer(card.id)}
       />
     );
   } else if (card) {
@@ -158,7 +137,7 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
         practice={practice}
         current={card}
         onContinue={onContinue}
-        onRetry={() => retryActive(card.id)}
+        onRetry={() => void retry()}
         onAnswer={answerShown}
       />
     );

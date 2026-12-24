@@ -505,13 +505,13 @@ describe('mobile Practice', () => {
     // Two answer POSTs reached the server (the one-off stub that failed did
     // not go through the recorder, so the recorded one is the re-post). Inspect
     // the calls without re-constructing the Requests — their bodies are spent.
-    const answerPosts = fetchMock.mock.calls.filter(([input, init]) => {
+    const answerPosts = () => fetchMock.mock.calls.filter(([input, init]) => {
       const url = input instanceof Request ? input.url : typeof input === 'string' ? input : String(input);
       const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
       return method === 'POST' && url.includes('/answers');
     });
     await waitFor(() => {
-      expect(answerPosts).toHaveLength(2);
+      expect(answerPosts()).toHaveLength(2);
     });
     expect(postCalls('/answers')[0]?.body).toEqual({ exerciseId: 'ex-1', optionId: 'o-learn' });
     await waitFor(() => {

@@ -486,13 +486,13 @@ describe("Practice (web)", () => {
 
     // The one-off failing stub did not go through the recorder, so the recorded
     // answer POST is the re-post.
-    const answerPosts = fetchMock.mock.calls.filter(([input, init]) => {
+    const answerPosts = () => fetchMock.mock.calls.filter(([input, init]) => {
       const url = input instanceof Request ? input.url : typeof input === "string" ? input : String(input);
       const method = init?.method ?? (input instanceof Request ? input.method : "GET");
       return method === "POST" && url.includes("/answers");
     });
     await waitFor(() => {
-      expect(answerPosts).toHaveLength(2);
+      expect(answerPosts()).toHaveLength(2);
     });
     expect(postCalls("/answers")[0]?.body).toEqual({ exerciseId: "ex-1", optionId: "o-learn" });
     await waitFor(() => {

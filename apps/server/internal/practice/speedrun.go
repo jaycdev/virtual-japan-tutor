@@ -33,13 +33,13 @@ const (
 
 // pick is one verb chosen for a run, with the Scene it is the answer to.
 type pick struct {
-	pairID string
-	verb   Verb
-	scene  *Scene
+	pair  *VerbPair
+	verb  Verb
+	scene *Scene
 }
 
 type candidate struct {
-	pairID  string
+	pair    *VerbPair
 	verb    Verb
 	scenes  []*Scene
 	tier    int
@@ -72,6 +72,7 @@ func (s *Service) StartVerbPairSession(ctx context.Context, userID uuid.UUID, se
 			Prompt:      p.scene.Text,
 			Instruction: instructionVerbPair,
 			Scene:       p.scene,
+			Pair:        p.pair,
 		}
 	}
 	return s.putSession(ctx, &Session{
@@ -93,13 +94,14 @@ func selectScenes(pairs []VerbPair, scored []mastery.ScoredItem, size int, rng *
 	}
 
 	candidates := map[string][]candidate{} // by side
-	for _, p := range pairs {
+	for n := range pairs {
+		p := &pairs[n]
 		for _, side := range []string{SideIntransitive, SideTransitive} {
 			verb, partner := p.Intransitive, p.Transitive
 			if side == SideTransitive {
 				verb, partner = partner, verb
 			}
-			c := candidate{pairID: p.ID, verb: verb, tier: tierUnknown}
+			c := candidate{pair: p, verb: verb, tier: tierUnknown}
 			for i := range p.Scenes {
 				if p.Scenes[i].Answer == side {
 					c.scenes = append(c.scenes, &p.Scenes[i])
@@ -140,7 +142,7 @@ func selectScenes(pairs []VerbPair, scored []mastery.ScoredItem, size int, rng *
 
 	var run []pick
 	for _, c := range append(intransitive[:ni:ni], transitive[:nt]...) {
-		run = append(run, pick{pairID: c.pairID, verb: c.verb, scene: c.scenes[rng.Intn(len(c.scenes))]})
+		run = append(run, pick{pair: c.pair, verb: c.verb, scene: c.scenes[rng.Intn(len(c.scenes))]})
 	}
 	spread(run, rng)
 	return run
@@ -154,7 +156,7 @@ func spread(run []pick, rng *rand.Rand) {
 		rng.Shuffle(len(run), func(i, j int) { run[i], run[j] = run[j], run[i] })
 		apart := true
 		for i := 1; i < len(run) && apart; i++ {
-			apart = run[i].pairID != run[i-1].pairID
+			apart = run[i].pair.ID != run[i-1].pair.ID
 		}
 		if apart {
 			return

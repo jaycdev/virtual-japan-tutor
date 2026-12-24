@@ -12,7 +12,7 @@ const scene = (id: string, extra: Partial<PracticeExercise> = {}): PracticeExerc
   prompt: "ドア＿＿＿。",
   instruction: "Type the missing verb.",
   cue: "The door opened",
-  form: "plain past",
+  form: "plain_past",
   blankHasParticle: true,
   attempts: 0,
   answered: false,
@@ -68,18 +68,16 @@ describe("usePractice Speed-Run", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("starts a Speed-Run and exposes its mode and Scene fields", async () => {
-    const { result, bodies } = await setup([201, run([scene("e1")])], [201, run([scene("e1")])]);
+    const { result, bodies } = await setup([201, run([scene("e1")])]);
     await act(() => result.current.startSpeedRun());
     expect(bodies[0]).toEqual({ mode: "verb_pairs" });
     expect(result.current.mode).toBe("verb_pairs");
     expect(result.current.current?.scene).toEqual({
       cue: "The door opened",
-      form: "plain past",
+      form: "plain_past",
       blankHasParticle: true,
       retry: false,
     });
-    await act(() => result.current.startSpeedRun(7));
-    expect(bodies[1]).toEqual({ mode: "verb_pairs", seed: 7 });
   });
 
   it("a focus session reports its mode and has no Scene", async () => {
@@ -199,5 +197,197 @@ describe("usePractice Speed-Run", () => {
     });
     now = 99_000;
     expect(result.current.elapsedMs).toBe(65_000);
+  });
+});
+
+/** A POST whose reply was lost, then Retry: it must read the session before re-sending. */
+describe("usePractice Retry", () => {
+  const posts = (fetchImpl: { mock: { calls: unknown[][] } }) =>
+    fetchImpl.mock.calls.map(([input]) => (input as Request).method);
+
+  async function lose(...replies: Parameters<typeof setup>) {
+    const env = await setup(...replies);
+    await act(() => env.result.current.startSpeedRun());
+    await act(async () => {
+      await env.result.current.submitText("e1", "あけ");
+    });
+    expect(env.result.current.error).not.toBeNull();
+    return env;
+  }
+
+  it("does not re-send an answer that used the free retry", async () => {
+    const { result, fetchImpl } = await lose(
+      [201, run([scene("e1")])],
+      "offline",
+      [200, run([scene("e1", { attempts: 1 })])],
+    );
+    await act(() => result.current.retry());
+    expect(posts(fetchImpl)).toEqual(["POST", "POST", "GET"]);
+    expect(result.current.current?.scene?.retry).toBe(true);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("shows a Scene the lost answer finished, without re-sending", async () => {
+    const { result, fetchImpl } = await lose([201, run([scene("e1")])], "offline", [200, run([done("e1")])]);
+    await act(() => result.current.retry());
+    expect(posts(fetchImpl)).toEqual(["POST", "POST", "GET"]);
+    expect(result.current.exercises[0]?.feedback?.answerText).toBe("が開いた");
+    expect(result.current.state).toBe("done");
+  });
+
+  it("re-sends an answer the server never took", async () => {
+    const { result, bodies } = await lose(
+      [201, run([scene("e1")])],
+      "offline",
+      [200, run([scene("e1")])],
+      [200, verdict("correct", { state: "complete" })],
+      [200, run([done("e1")])],
+    );
+    await act(() => result.current.retry());
+    expect(bodies.slice(1)).toEqual([
+      { exerciseId: "e1", text: "あけ" },
+      { exerciseId: "e1", text: "あけ" },
+    ]);
+    expect(result.current.state).toBe("done");
+  });
+
+  it("keeps the answer for another Retry when the session cannot be read", async () => {
+    const { result, fetchImpl } = await lose(
+      [201, run([scene("e1")])],
+      "offline",
+      "offline",
+      [200, run([scene("e1", { attempts: 1 })])],
+    );
+    await act(() => result.current.retry());
+    expect(result.current.error).not.toBeNull();
+    await act(() => result.current.retry());
+    expect(posts(fetchImpl)).toEqual(["POST", "POST", "GET", "GET"]);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("knows a granted retry counts, even if the refresh after it failed", async () => {
+    const { result, bodies } = await setup(
+      [201, run([scene("e1")])],
+      [200, verdict("unrecognised", { retry: true })],
+      "offline",
+      "offline",
+      [200, run([scene("e1", { attempts: 1 })])],
+      [200, verdict("correct", { state: "complete" })],
+      [200, run([done("e1")])],
+    );
+    await act(() => result.current.startSpeedRun());
+    await act(async () => {
+      await result.current.submitText("e1", "あけ");
+    });
+    await act(async () => {
+      await result.current.submitText("e1", "が開いた");
+    });
+    await act(() => result.current.retry());
+    expect(bodies).toHaveLength(4);
+    expect(result.current.state).toBe("done");
+  });
+
+  it("shows the refreshed session on 409 already_answered", async () => {
+    const { result, fetchImpl } = await setup(
+      [201, run([scene("e1"), scene("e2")])],
+      [409, { code: "already_answered", message: "That exercise was already answered." }],
+      [200, run([done("e1"), scene("e2")])],
+    );
+    await act(() => result.current.startSpeedRun());
+    await act(async () => {
+      expect(await result.current.submitText("e1", "が開いた")).toBe(true);
+    });
+    expect(posts(fetchImpl)).toEqual(["POST", "POST", "GET"]);
+    expect(result.current.error).toBeNull();
+    expect(result.current.exercises[0]?.feedback?.correct).toBe(true);
+    expect(result.current.current?.id).toBe("e2");
+  });
+
+  it("with nothing unconfirmed, only re-reads the session", async () => {
+    const { result, fetchImpl } = await setup([201, run([scene("e1")])], [200, run([scene("e1")])]);
+    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.retry());
+    expect(posts(fetchImpl)).toEqual(["POST", "GET"]);
+  });
+
+  it("sends nothing while a Retry is in flight", async () => {
+    const { result, fetchImpl } = await lose([201, run([scene("e1")])], "offline", [
+      200,
+      run([scene("e1", { attempts: 1 })]),
+    ]);
+    await act(async () => {
+      const first = result.current.retry();
+      expect(await result.current.submitText("e1", "が開いた")).toBe(false);
+      await result.current.retry();
+      await first;
+    });
+    expect(posts(fetchImpl)).toEqual(["POST", "POST", "GET"]);
+  });
+
+  it("Submit after a lost reply does not use up the free retry", async () => {
+    const { result, fetchImpl } = await lose(
+      [201, run([scene("e1")])],
+      "offline",
+      [200, run([scene("e1", { attempts: 1 })])],
+    );
+    await act(async () => {
+      await result.current.submitText("e1", "あけ");
+    });
+    expect(posts(fetchImpl)).toEqual(["POST", "POST", "GET"]);
+    expect(result.current.current?.scene?.retry).toBe(true);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("Submit sends the new text once when the server never took the lost one", async () => {
+    const { result, bodies, fetchImpl } = await lose(
+      [201, run([scene("e1")])],
+      "offline",
+      [200, run([scene("e1")])],
+      [200, verdict("correct", { state: "complete" })],
+      [200, run([done("e1")])],
+    );
+    await act(async () => {
+      await result.current.submitText("e1", "が開いた");
+    });
+    expect(posts(fetchImpl)).toEqual(["POST", "POST", "GET", "POST", "GET"]);
+    expect(bodies.slice(2)).toEqual([{ exerciseId: "e1", text: "が開いた" }]);
+  });
+
+  it("Submit sends nothing when the session cannot be read after a lost reply", async () => {
+    const { result, fetchImpl } = await lose(
+      [201, run([scene("e1")])],
+      "offline",
+      "offline",
+      [200, run([scene("e1", { attempts: 1 })])],
+    );
+    await act(async () => {
+      expect(await result.current.submitText("e1", "が開いた")).toBe(false);
+    });
+    expect(result.current.error).not.toBeNull();
+    await act(() => result.current.retry());
+    expect(posts(fetchImpl)).toEqual(["POST", "POST", "GET", "GET"]);
+  });
+
+  it("a first Submit posts without reading the session first", async () => {
+    const { result, fetchImpl } = await setup(
+      [201, run([scene("e1"), scene("e2")])],
+      [200, verdict("correct")],
+      [200, run([done("e1"), scene("e2")])],
+    );
+    await act(() => result.current.startSpeedRun());
+    await act(async () => {
+      await result.current.submitText("e1", "が開いた");
+    });
+    expect(posts(fetchImpl)).toEqual(["POST", "POST", "GET"]);
+  });
+
+  it("exposes the pair's words once answered", async () => {
+    const { result } = await setup([
+      201,
+      run([done("e1", { intransitiveWord: "開く", transitiveWord: "開ける" }), scene("e2")]),
+    ]);
+    await act(() => result.current.startSpeedRun());
+    expect(result.current.exercises[0]?.feedback?.pair).toEqual({ intransitive: "開く", transitive: "開ける" });
+    expect(result.current.exercises[1]?.feedback).toBeNull();
   });
 });

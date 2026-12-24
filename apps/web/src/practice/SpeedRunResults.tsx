@@ -1,16 +1,16 @@
 // The end of a Speed-Run: score, time, longest streak and the missed Verb Pairs.
 // Time and streak are worked out on this device and not saved.
-import { fillScene, formatRunTime, longestStreak, type PracticeView } from "@vjt/core";
+import { formatRunTime, longestStreak, missedPairs, type PracticeView } from "@vjt/core";
 import { CircleX } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { T } from "@/components/Text.tsx";
-import { PracticeCard, PromptText } from "./shared.tsx";
+import { PracticeCard } from "./shared.tsx";
 
 export function SpeedRunResults({ practice, onAgain }: { practice: PracticeView; onAgain: () => void }) {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
-  const missed = practice.exercises.filter((ex) => !ex.feedback?.correct);
+  const missed = missedPairs(practice.exercises);
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -43,28 +43,14 @@ export function SpeedRunResults({ practice, onAgain }: { practice: PracticeView;
             <T k="practice.speedRunMissed" />
           </h3>
           <ul className="flex flex-col gap-3">
-            {missed.map((exercise) => {
-              const { answerText, partnerText } = exercise.feedback ?? {};
-              return (
-                <li key={exercise.id} className="flex items-start gap-3 border-b border-border pb-3">
-                  <CircleX aria-hidden="true" className="mt-1 size-5 shrink-0 text-destructive" />
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span lang="ja" className="font-serif text-body text-foreground">
-                      {answerText === undefined ? (
-                        <PromptText text={exercise.prompt} />
-                      ) : (
-                        fillScene(exercise.prompt, answerText)
-                      )}
-                    </span>
-                    {answerText === undefined || partnerText === undefined ? null : (
-                      <span className="text-small text-muted-foreground">
-                        <T k="practice.bothForms" params={{ answer: answerText, partner: partnerText }} />
-                      </span>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
+            {missed.map(({ intransitive, transitive }) => (
+              <li key={`${intransitive} ${transitive}`} className="flex items-start gap-3 border-b border-border pb-3">
+                <CircleX aria-hidden="true" className="mt-1 size-5 shrink-0 text-destructive" />
+                <span lang="ja" className="min-w-0 font-serif text-body text-foreground">
+                  {intransitive} / {transitive}
+                </span>
+              </li>
+            ))}
           </ul>
         </section>
       ) : (

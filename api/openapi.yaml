@@ -3177,8 +3177,7 @@ components:
           type: string
           description: "`verb_pair` only — the English meaning of the Scene."
         form:
-          type: string
-          description: "`verb_pair` only — the verb form wanted, in English (\"plain past\")."
+          $ref: "#/components/schemas/PracticeVerbForm"
         blankHasParticle:
           type: boolean
           description: "`verb_pair` only — whether the typed answer starts with the particle."
@@ -3202,6 +3201,16 @@ components:
           description: "`verb_pair` only, once answered — why only that verb fits, in English."
         verdict:
           $ref: "#/components/schemas/PracticeVerdict"
+        intransitiveWord:
+          type: string
+          description: "`verb_pair` only, once answered — the dictionary form of the pair's intransitive verb."
+        transitiveWord:
+          type: string
+          description: "`verb_pair` only, once answered — the dictionary form of the pair's transitive verb."
+    PracticeVerbForm:
+      type: string
+      description: "`verb_pair` only — the verb form wanted."
+      enum: [plain_past, plain_present]
     PracticeOption:
       type: object
       required: [id, text]

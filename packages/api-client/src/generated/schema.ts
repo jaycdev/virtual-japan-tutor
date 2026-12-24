@@ -1678,8 +1678,7 @@ export interface components {
             correctOptionId?: string;
             /** @description `verb_pair` only — the English meaning of the Scene. */
             cue?: string;
-            /** @description `verb_pair` only — the verb form wanted, in English ("plain past"). */
-            form?: string;
+            form?: components["schemas"]["PracticeVerbForm"];
             /** @description `verb_pair` only — whether the typed answer starts with the particle. */
             blankHasParticle?: boolean;
             /** @description `verb_pair` only — how many unrecognised texts were sent. 1 on an unanswered exercise means the free retry is used. */
@@ -1693,7 +1692,16 @@ export interface components {
             /** @description `verb_pair` only, once answered — why only that verb fits, in English. */
             reason?: string;
             verdict?: components["schemas"]["PracticeVerdict"];
+            /** @description `verb_pair` only, once answered — the dictionary form of the pair's intransitive verb. */
+            intransitiveWord?: string;
+            /** @description `verb_pair` only, once answered — the dictionary form of the pair's transitive verb. */
+            transitiveWord?: string;
         };
+        /**
+         * @description `verb_pair` only — the verb form wanted.
+         * @enum {string}
+         */
+        PracticeVerbForm: "plain_past" | "plain_present";
         PracticeOption: {
             /** @description Stable within the exercise ("a"…"d"); send it in the answer. */
             id: string;

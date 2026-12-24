@@ -132,20 +132,30 @@ func TestSpeedRunNeverPutsAPairBackToBack(t *testing.T) {
 	}
 }
 
+// Each side takes exactly its weakest verbs: 9 of the 10 intransitive and 6 of
+// the 10 transitive. SRS Levels are scrambled against the data order.
 func TestSpeedRunTakesTheLowestMasteryFirst(t *testing.T) {
 	e := newEnv(t)
 	pairs := shippedPairs(t)
-	strongest := pairs[3].Intransitive
-	for _, p := range pairs {
-		srs := 2
-		if p.Intransitive == strongest {
-			srs = 8
+	intransitiveSRS := []int{5, 9, 2, 8, 1, 7, 3, 8, 6, 4}
+	transitiveSRS := []int{8, 3, 7, 1, 9, 5, 9, 2, 6, 4}
+	want := map[string]bool{}
+	for i, p := range pairs {
+		e.knowVerb(alice, p.Intransitive, intransitiveSRS[i])
+		e.knowVerb(alice, p.Transitive, transitiveSRS[i])
+		if intransitiveSRS[i] <= 8 {
+			want[ref(p.Intransitive)] = true
 		}
-		e.knowVerb(alice, p.Intransitive, srs)
+		if transitiveSRS[i] <= 6 {
+			want[ref(p.Transitive)] = true
+		}
+	}
+	if len(pairs) != 10 || len(want) != 15 {
+		t.Fatalf("pairs=%d want=%d; the SRS Levels assume 10 pairs", len(pairs), len(want))
 	}
 	for seed := int64(1); seed <= 40; seed++ {
-		if refs(mustSpeedRun(t, e, alice, seed))[ref(strongest)] {
-			t.Fatalf("seed %d picked the highest-Mastery verb over nine weaker ones", seed)
+		if got := refs(mustSpeedRun(t, e, alice, seed)); !reflect.DeepEqual(got, want) {
+			t.Fatalf("seed %d picked %v, want the weakest %v", seed, got, want)
 		}
 	}
 }

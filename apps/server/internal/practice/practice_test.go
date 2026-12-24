@@ -306,6 +306,10 @@ func TestStartSessionWithoutContentIsNoItems(t *testing.T) {
 	}
 }
 
+func submitOption(e *env, userID uuid.UUID, sessionID, exerciseID, optionID string) (practice.AnswerResult, error) {
+	return e.svc.Submit(context.Background(), userID, sessionID, exerciseID, practice.Input{OptionID: &optionID})
+}
+
 // The answer loop: results land in the Practice Record (observable as a
 // Mastery change), the session completes, and re-answers are refused.
 func TestSubmitAnswerRecordsAndCompletes(t *testing.T) {
@@ -321,7 +325,7 @@ func TestSubmitAnswerRecordsAndCompletes(t *testing.T) {
 	for i, ex := range sess.Exercises {
 		chosen := ex.Options[0]
 		wantCorrect := chosen.ID == ex.CorrectOptionID
-		res, err := e.svc.SubmitAnswer(ctx, alice, sess.ID, ex.ID, chosen.ID)
+		res, err := submitOption(e, alice, sess.ID, ex.ID, chosen.ID)
 		if err != nil {
 			t.Fatalf("answer %s: %v", ex.ID, err)
 		}
@@ -354,7 +358,7 @@ func TestSubmitAnswerRecordsAndCompletes(t *testing.T) {
 	}
 
 	// Re-answering — and answering on a complete session — is refused.
-	if _, err := e.svc.SubmitAnswer(ctx, alice, sess.ID, sess.Exercises[0].ID, sess.Exercises[0].Options[0].ID); !errors.Is(err, practice.ErrAlreadyAnswered) {
+	if _, err := submitOption(e, alice, sess.ID, sess.Exercises[0].ID, sess.Exercises[0].Options[0].ID); !errors.Is(err, practice.ErrAlreadyAnswered) {
 		t.Errorf("re-answer err = %v, want ErrAlreadyAnswered", err)
 	}
 
@@ -379,16 +383,16 @@ func TestSubmitAnswerRejectsBadRequestsAndForeignSessions(t *testing.T) {
 	ctx := context.Background()
 	sess := mustStart(t, e, alice, 11)
 
-	_, err := e.svc.SubmitAnswer(ctx, alice, sess.ID, "e99", "a")
+	_, err := submitOption(e, alice, sess.ID, "e99", "a")
 	var pErr *practice.Error
 	if !errors.As(err, &pErr) || pErr.Status != 400 {
 		t.Errorf("unknown exercise err = %v, want 400", err)
 	}
-	_, err = e.svc.SubmitAnswer(ctx, alice, sess.ID, sess.Exercises[0].ID, "z")
+	_, err = submitOption(e, alice, sess.ID, sess.Exercises[0].ID, "z")
 	if !errors.As(err, &pErr) || pErr.Status != 400 {
 		t.Errorf("unknown option err = %v, want 400", err)
 	}
-	_, err = e.svc.SubmitAnswer(ctx, bobUID, sess.ID, sess.Exercises[0].ID, "a")
+	_, err = submitOption(e, bobUID, sess.ID, sess.Exercises[0].ID, "a")
 	if !errors.Is(err, practice.ErrSessionNotFound) {
 		t.Errorf("foreign submit err = %v, want ErrSessionNotFound", err)
 	}
@@ -407,7 +411,7 @@ func TestSessionExpiresPastTTL(t *testing.T) {
 	if _, err := e.svc.GetSession(ctx, alice, sess.ID); !errors.Is(err, practice.ErrSessionNotFound) {
 		t.Errorf("after TTL err = %v, want ErrSessionNotFound", err)
 	}
-	if _, err := e.svc.SubmitAnswer(ctx, alice, sess.ID, sess.Exercises[0].ID, "a"); !errors.Is(err, practice.ErrSessionNotFound) {
+	if _, err := submitOption(e, alice, sess.ID, sess.Exercises[0].ID, "a"); !errors.Is(err, practice.ErrSessionNotFound) {
 		t.Errorf("answer after TTL err = %v, want ErrSessionNotFound", err)
 	}
 }

@@ -224,14 +224,17 @@ const EXERCISE_STRINGS: Record<ExerciseKind, StringKey> = {
   verb_pair: "exercise.verb_pair",
 };
 
-const VERB_FORM_STRINGS: Record<string, StringKey | undefined> = {
-  "plain past": "practice.formPlainPast",
-  "plain present": "practice.formPlainPresent",
+/** The verb forms a Scene can want: the generated schema's `form` union. */
+export type VerbForm = NonNullable<PracticeExercise["form"]>;
+
+const VERB_FORM_STRINGS: Record<VerbForm, StringKey> = {
+  plain_past: "practice.formPlainPast",
+  plain_present: "practice.formPlainPresent",
 };
 
-/** The table entry for a Scene's verb form, or null for one this client has never seen. */
-export function verbFormKey(form: string): StringKey | null {
-  return (Object.hasOwn(VERB_FORM_STRINGS, form) ? VERB_FORM_STRINGS[form] : undefined) ?? null;
+/** The table entry for a Scene's verb form. */
+export function verbFormKey(form: VerbForm): StringKey {
+  return VERB_FORM_STRINGS[form];
 }
 
 /**

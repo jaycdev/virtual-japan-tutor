@@ -58,12 +58,6 @@ export function Practice({
   // what was right — even after the last answer flips the session to done;
   // Continue is what moves on to the results.
   const [shownId, setShownId] = useState<string | null>(null);
-  // Re-posts the answer the Learner last tried, so the InlineError's Retry can
-  // send it again when the answer POST failed (#46 review B3).
-  const lastAttempt = useRef<(() => void) | null>(null);
-  // A Scene's answer is on its way: the send key and the button can both fire.
-  const sending = useRef(false);
-
   // Deep-linked from a Story footer (#46): no Start tap — the session begins
   // immediately, seeded from the Story so the link is reproducible. Keyed on
   // the seed, not a fired-once flag: arriving with a different Story's seed
@@ -77,7 +71,6 @@ export function Practice({
   const startSession = useCallback(
     (startSeed?: number) => {
       sessionSeed.current = startSeed;
-      lastAttempt.current = null;
       setShownId(null);
       void practice.start(startSeed);
     },
@@ -85,7 +78,6 @@ export function Practice({
   );
 
   const startRun = () => {
-    lastAttempt.current = null;
     setShownId(null);
     void practice.startSpeedRun();
   };
@@ -95,20 +87,6 @@ export function Practice({
     startedSeed.current = seed;
     startSession(seed);
   }, [practice, seed, startSession]);
-
-  // Retry inside the active card (B3): if the shown exercise already has
-  // feedback the answer landed and it was the session refresh that failed, so
-  // re-GET the session; otherwise the answer POST itself failed and the last
-  // choice is re-posted.
-  const retryActive = (exerciseId: string) => {
-    const answered = practice.exercises.find((ex) => ex.id === exerciseId)?.feedback;
-    const attempt = lastAttempt.current;
-    if (answered || !attempt) {
-      void practice.refresh();
-    } else {
-      attempt();
-    }
-  };
 
   // Continue while the session is out of step (the refresh after the answer
   // failed): retry the GET first and advance only once the server agrees, so
@@ -123,30 +101,19 @@ export function Practice({
     setShownId(null);
   };
 
-  // Declared alongside retryActive rather than inline: the ref-touching
-  // handlers stay out of the render-scope arrow functions the hooks lint
-  // (rightly) distrusts.
   const answerShown = (exerciseId: string, optionId: string) => {
     setShownId(exerciseId);
-    lastAttempt.current = () => void practice.answer(exerciseId, optionId);
-    lastAttempt.current();
+    void practice.answer(exerciseId, optionId);
   };
 
-  // A typed answer or a give up. Once the server has it, Retry only refreshes:
-  // re-posting would use up a Scene's free retry.
-  const sendScene = (exerciseId: string, send: () => Promise<boolean>) => {
+  const answerScene = (exerciseId: string, text: string) => {
     setShownId(exerciseId);
-    const attempt = () => {
-      if (sending.current) return;
-      sending.current = true;
-      void send().then((landed) => {
-        sending.current = false;
-        if (landed && lastAttempt.current === attempt) lastAttempt.current = null;
-      });
-    };
-    if (sending.current) return;
-    lastAttempt.current = attempt;
-    attempt();
+    void practice.submitText(exerciseId, text);
+  };
+
+  const showAnswer = (exerciseId: string) => {
+    setShownId(exerciseId);
+    void practice.giveUp(exerciseId);
   };
 
   const speedRun = practice.mode === "verb_pairs";
@@ -194,9 +161,9 @@ export function Practice({
               current={card}
               scene={card.scene}
               onContinue={onContinue}
-              onRetry={() => retryActive(card.id)}
-              onSubmit={(text) => sendScene(card.id, () => practice.submitText(card.id, text))}
-              onGiveUp={() => sendScene(card.id, () => practice.giveUp(card.id))}
+              onRetry={() => void practice.retry()}
+              onSubmit={(text) => answerScene(card.id, text)}
+              onGiveUp={() => showAnswer(card.id)}
             />
           ) : card ? (
             // The final answer's feedback stays on screen until Continue, so the
@@ -205,7 +172,7 @@ export function Practice({
               practice={practice}
               current={card}
               onContinue={onContinue}
-              onRetry={() => retryActive(card.id)}
+              onRetry={() => void practice.retry()}
               onAnswer={practice.state === "done" ? () => undefined : answerShown}
             />
           ) : practice.exercises.length === 0 ? (

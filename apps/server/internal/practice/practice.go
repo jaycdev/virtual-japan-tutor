@@ -178,6 +178,8 @@ type Exercise struct {
 	// is server-side only until the exercise is finished. It points into the
 	// embedded data and is never modified.
 	Scene *Scene
+	// Pair is the Scene's Verb Pair, shown once the exercise is finished.
+	Pair *VerbPair
 }
 
 // Answer records a finished exercise.
@@ -437,11 +439,6 @@ func (s *Service) GetSession(ctx context.Context, userID uuid.UUID, id string) (
 		return nil, ErrSessionNotFound // do not confirm the session exists
 	}
 	return sess, nil
-}
-
-// SubmitAnswer applies one chosen option.
-func (s *Service) SubmitAnswer(ctx context.Context, userID uuid.UUID, sessionID, exerciseID, optionID string) (AnswerResult, error) {
-	return s.Submit(ctx, userID, sessionID, exerciseID, Input{OptionID: &optionID})
 }
 
 // Submit marks one answer. A finished exercise appends its result to the

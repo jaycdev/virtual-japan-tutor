@@ -1,6 +1,6 @@
 // The end of a Speed-Run: score, time, longest streak and the missed Verb Pairs.
 // Time and streak are worked out on this device and not saved.
-import { displayPrompt, fillScene, formatRunTime, longestStreak, useT, type PracticeView } from "@vjt/core";
+import { formatRunTime, longestStreak, missedPairs, useT, type PracticeView } from "@vjt/core";
 import { Text, View } from "react-native";
 
 import { T } from "../components/Text.tsx";
@@ -11,7 +11,7 @@ import { Card, PrimaryAction } from "./shared.tsx";
 export function SpeedRunResults({ practice, onAgain }: { practice: PracticeView; onAgain: () => void }) {
   const jp = useJapaneseFont();
   const { tp } = useT();
-  const missed = practice.exercises.filter((ex) => !ex.feedback?.correct);
+  const missed = missedPairs(practice.exercises);
 
   return (
     <Card>
@@ -38,26 +38,14 @@ export function SpeedRunResults({ practice, onAgain }: { practice: PracticeView;
       {missed.length > 0 ? (
         <View className="gap-3">
           <T k="practice.speedRunMissed" accessibilityRole="header" className="text-small text-muted-foreground" />
-          {missed.map((exercise) => {
-            const { answerText, partnerText } = exercise.feedback ?? {};
-            return (
-              <View key={exercise.id} className="flex-row items-start gap-3 border-b border-border pb-3">
-                <Icon name="circle-x" size="sm" className="text-destructive" />
-                <View className="min-w-0 flex-1 gap-1">
-                  <Text testID="scene-japanese" className={`text-body text-foreground ${jp.regular}`}>
-                    {answerText === undefined ? displayPrompt(exercise.prompt) : fillScene(exercise.prompt, answerText)}
-                  </Text>
-                  {answerText === undefined || partnerText === undefined ? null : (
-                    <T
-                      k="practice.bothForms"
-                      params={{ answer: answerText, partner: partnerText }}
-                      className="text-small text-muted-foreground"
-                    />
-                  )}
-                </View>
-              </View>
-            );
-          })}
+          {missed.map(({ intransitive, transitive }) => (
+            <View key={`${intransitive} ${transitive}`} className="flex-row items-start gap-3 border-b border-border pb-3">
+              <Icon name="circle-x" size="sm" className="text-destructive" />
+              <Text testID="scene-japanese" className={`min-w-0 flex-1 text-body text-foreground ${jp.regular}`}>
+                {intransitive} / {transitive}
+              </Text>
+            </View>
+          ))}
         </View>
       ) : (
         <T k="practice.nothingToRevisit" className="text-body text-muted-foreground" />

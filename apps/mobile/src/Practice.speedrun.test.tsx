@@ -26,7 +26,7 @@ function freshRun(): PracticeSession {
       prompt: s.prompt,
       instruction: 'Type the missing verb.',
       cue: s.cue,
-      form: i === 0 ? 'plain past' : 'plain present',
+      form: i === 0 ? 'plain_past' : 'plain_present',
       blankHasParticle: s.particle,
       attempts: 0,
       answered: false,
@@ -41,6 +41,8 @@ describe('mobile Practice: Speed-Run', () => {
   let session: PracticeSession;
   let posts: { path: string; body: unknown }[];
   let failRefresh: boolean;
+  // The server takes the next answer, but its reply never arrives.
+  let loseReply: boolean;
   let failAnswer: boolean;
   let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -49,6 +51,7 @@ describe('mobile Practice: Speed-Run', () => {
     posts = [];
     failRefresh = false;
     failAnswer = false;
+    loseReply = false;
     fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
       const path = new URL(request.url).pathname;
@@ -73,6 +76,10 @@ describe('mobile Practice: Speed-Run', () => {
         body.text === scene.answer ? 'correct' : body.text === scene.partner ? 'partner' : 'unrecognised';
       if (verdict === 'unrecognised' && !body.giveUp && ex.attempts === 0) {
         ex.attempts = 1;
+        if (loseReply) {
+          loseReply = false;
+          throw new Error('offline');
+        }
         return json({ correct: false, verdict, retry: true, state: session.state });
       }
       Object.assign(ex, {
@@ -83,6 +90,9 @@ describe('mobile Practice: Speed-Run', () => {
         answerText: scene.answer,
         partnerText: scene.partner,
         reason: 'Only one of them fits here.',
+        // Both Scenes are from one pair.
+        intransitiveWord: '開く',
+        transitiveWord: '開ける',
       });
       if (session.exercises.every((e) => e.answered)) {
         session.state = 'complete';
@@ -91,6 +101,10 @@ describe('mobile Practice: Speed-Run', () => {
           correct: session.exercises.filter((e) => e.correct).length,
           items: [],
         };
+      }
+      if (loseReply) {
+        loseReply = false;
+        throw new Error('offline');
       }
       return json({ correct: ex.correct, verdict, retry: false, state: session.state });
     });
@@ -325,13 +339,50 @@ describe('mobile Practice: Speed-Run', () => {
     expect(screen.getByText('Time: 1:05')).toBeTruthy();
     expect(screen.getByText('Longest streak: 1')).toBeTruthy();
     expect(screen.getByText('Missed Verb Pairs')).toBeTruthy();
-    expect(screen.getByText('私は窓を開ける。')).toBeTruthy();
-    expect(screen.getByText('Right verb: 開ける · Other verb: 開く')).toBeTruthy();
-    expect(screen.queryByText('風が強くて、ドアが開いた。')).toBeNull();
+    expect(screen.getByText('開く / 開ける')).toBeTruthy();
+    expect(screen.queryByText('私は窓を開ける。')).toBeNull();
 
     await press('Go again');
     await waitFor(() => expect(screen.getByText('Exercise 1 of 2')).toBeTruthy());
     expect(posts.at(-1)?.body).toEqual({ mode: 'verb_pairs' });
+  });
+
+  it('Retry after a lost reply does not use up the free retry', async () => {
+    renderPractice();
+    await start();
+    loseReply = true;
+    type('あ');
+    enter();
+    await waitFor(() => expect(button('Retry')).toBeTruthy());
+    await press('Retry');
+    await waitFor(() => expect(verdict()).toContain('Check the form or spelling'));
+    expect(answers()).toHaveLength(1);
+  });
+
+  it('Retry after a lost reply shows the finished Scene', async () => {
+    renderPractice();
+    await start();
+    loseReply = true;
+    type('が開いた');
+    enter();
+    await waitFor(() => expect(button('Retry')).toBeTruthy());
+    await press('Retry');
+    await settled();
+    expect(verdict()).toContain('Correct');
+    expect(answers()).toHaveLength(1);
+  });
+
+  it('lists a pair missed twice once', async () => {
+    renderPractice();
+    await start();
+    for (const position of [1, 2]) {
+      await waitFor(() => expect(screen.getByText(`Exercise ${position} of 2`)).toBeTruthy());
+      await press('Show answer');
+      await settled();
+      await press('Continue');
+    }
+    await screen.findByRole('heading', { name: 'Speed-Run complete' });
+    expect(screen.getAllByText('開く / 開ける')).toHaveLength(1);
   });
 
   it('in ja-furigana translates the chrome, leaving cue and reason in English', async () => {

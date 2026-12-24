@@ -46,7 +46,7 @@ func TestNormaliseAnswer(t *testing.T) {
 func fixturePairs() []VerbPair {
 	scene := func(id, answer string) Scene {
 		return Scene{
-			ID: id, Answer: answer, Text: "ドア＿＿＿。", Cue: "cue", Form: "plain past",
+			ID: id, Answer: answer, Text: "ドア＿＿＿。", Cue: "cue", Form: FormPlainPast,
 			BlankHasParticle: true, Accept: []string{"が開いた"}, Partner: []string{"を開けた"}, Reason: "reason",
 		}
 	}
@@ -81,6 +81,7 @@ func TestParseVerbPairsRejects(t *testing.T) {
 		"empty partner":               {func(p []VerbPair) []VerbPair { p[0].Scenes[0].Partner = nil; return p }, "partner"},
 		"empty cue":                   {func(p []VerbPair) []VerbPair { p[0].Scenes[0].Cue = " "; return p }, "cue"},
 		"empty form":                  {func(p []VerbPair) []VerbPair { p[0].Scenes[0].Form = ""; return p }, "form"},
+		"unknown form":                {func(p []VerbPair) []VerbPair { p[0].Scenes[0].Form = "plain past"; return p }, "unknown form"},
 		"empty reason":                {func(p []VerbPair) []VerbPair { p[0].Scenes[0].Reason = ""; return p }, "reason"},
 		"unknown side":                {func(p []VerbPair) []VerbPair { p[0].Scenes[0].Answer = "both"; return p }, "answer side"},
 		"entSeq used twice":           {func(p []VerbPair) []VerbPair { p[0].Transitive.EntSeq = 1; return p }, "entSeq"},

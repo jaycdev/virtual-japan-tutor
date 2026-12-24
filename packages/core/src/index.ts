@@ -16,7 +16,8 @@ export type {
   PracticeView,
   SceneView,
 } from "./usePractice.ts";
-export { fillScene, formatRunTime, longestStreak } from "./speedRun.ts";
+export { fillScene, formatRunTime, longestStreak, missedPairs, sceneVerdictLine } from "./speedRun.ts";
+export type { VerbPairWords } from "./speedRun.ts";
 export { displayPrompt, practiceSeedForStory } from "./practiceText.ts";
 export { fetchTodaysStory, useStory, useStorySettings, useTodaysStory } from "./useStory.ts";
 export type { TodaysStoryState, TodaysStoryView } from "./useStory.ts";
@@ -80,7 +81,7 @@ export {
   failureText,
   httpFailureText,
 } from "./i18n/errorMessages.ts";
-export type { ExerciseKind, ServerErrorCode } from "./i18n/errorMessages.ts";
+export type { ExerciseKind, ServerErrorCode, VerbForm } from "./i18n/errorMessages.ts";
 export {
   InterfaceLanguageContext,
   InterfaceLanguageProvider,

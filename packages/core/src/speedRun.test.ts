@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillScene, formatRunTime, longestStreak } from "./speedRun.ts";
+import { fillScene, formatRunTime, longestStreak, missedPairs, sceneVerdictLine } from "./speedRun.ts";
 import { verbFormKey } from "./i18n/errorMessages.ts";
 
 const marks = (...values: (boolean | null)[]) =>
@@ -23,8 +23,31 @@ describe("Speed-Run helpers", () => {
   });
 
   it("names the string for a verb form", () => {
-    expect(verbFormKey("plain past")).toBe("practice.formPlainPast");
-    expect(verbFormKey("plain present")).toBe("practice.formPlainPresent");
-    expect(verbFormKey("constructor")).toBeNull();
+    expect(verbFormKey("plain_past")).toBe("practice.formPlainPast");
+    expect(verbFormKey("plain_present")).toBe("practice.formPlainPresent");
+  });
+
+  it("lists each missed Verb Pair once, by dictionary words", () => {
+    const open = { intransitive: "開く", transitive: "開ける" };
+    const close = { intransitive: "閉まる", transitive: "閉める" };
+    const start = { intransitive: "始まる", transitive: "始める" };
+    const ex = (correct: boolean, pair?: typeof open) => ({ feedback: { correct, pair } });
+    expect(
+      missedPairs([ex(false, open), ex(true, start), ex(false, close), ex(false, open), { feedback: null }]),
+    ).toEqual([open, close]);
+    expect(missedPairs([ex(true, open)])).toEqual([]);
+  });
+
+  it("chooses the verdict line", () => {
+    const base = { correct: false, givenText: "x", answerText: "が開いた" };
+    expect(sceneVerdictLine({ ...base, correct: true })).toEqual({ k: "practice.correct" });
+    expect(sceneVerdictLine({ ...base, verdict: "partner" })).toEqual({ k: "practice.partnerVerb" });
+    expect(sceneVerdictLine({ ...base, answerText: undefined })).toEqual({ k: "practice.notQuite" });
+    expect(sceneVerdictLine(base)).toEqual({ k: "practice.notQuiteAnswer", params: { answer: "が開いた" } });
+    // No typed text means the Learner asked to see the answer.
+    expect(sceneVerdictLine({ ...base, givenText: undefined })).toEqual({
+      k: "practice.correctAnswer",
+      params: { answer: "が開いた" },
+    });
   });
 });

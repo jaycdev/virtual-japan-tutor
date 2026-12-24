@@ -8,6 +8,7 @@
 // Scene moves focus to Continue.
 import {
   fillScene,
+  sceneVerdictLine,
   useT,
   verbFormKey,
   type AnswerFeedback,
@@ -104,8 +105,6 @@ export function SceneCard({
     if (!event.repeat && !blocked) onSubmit(text);
   }
 
-  const formKey = verbFormKey(scene.form);
-
   return (
     <div ref={cardRef} className="flex flex-col gap-4">
       <SessionProgress practice={practice} current={current} />
@@ -121,7 +120,9 @@ export function SceneCard({
             {scene.cue}
           </p>
           <p id={formId} className="flex flex-wrap gap-x-2 text-small text-muted-foreground">
-            <span>{formKey ? <T k={formKey} /> : scene.form}</span>
+            <span>
+              <T k={verbFormKey(scene.form)} />
+            </span>
             {scene.blankHasParticle ? (
               <>
                 <span aria-hidden="true">·</span>
@@ -195,28 +196,17 @@ export function SceneCard({
  * reason arrive with the refreshed session, so they can be briefly missing.
  */
 function SceneFeedback({ prompt, feedback }: { prompt: string; feedback: AnswerFeedback }) {
-  const { correct, verdict, givenText, answerText, partnerText, reason } = feedback;
+  const { correct, verdict, answerText, partnerText, reason } = feedback;
   const Icon = correct ? CircleCheck : CircleX;
   const tone = correct ? "text-success" : "text-destructive";
-
-  let line;
-  if (correct) line = <T k="practice.correct" />;
-  else if (verdict === "partner") line = <T k="practice.partnerVerb" />;
-  else if (answerText === undefined) line = <T k="practice.notQuite" />;
-  else
-    // No typed text means the Learner asked to see the answer.
-    line = (
-      <T
-        k={givenText === undefined ? "practice.correctAnswer" : "practice.notQuiteAnswer"}
-        params={{ answer: answerText }}
-      />
-    );
 
   return (
     <>
       <Icon aria-hidden="true" className={cn("mt-0.5 size-5 shrink-0", tone)} />
       <div className="flex min-w-0 flex-col gap-2">
-        <span className={cn("text-body font-semibold", tone)}>{line}</span>
+        <span className={cn("text-body font-semibold", tone)}>
+          <T {...sceneVerdictLine(feedback)} />
+        </span>
         {answerText === undefined ? null : (
           <span lang="ja" className="font-serif text-body text-foreground">
             {fillScene(prompt, answerText)}
