@@ -13,6 +13,7 @@ export type {
   AnswerFeedback,
   ExerciseView,
   KanjiWordView,
+  ConfusableView,
   PracticeMode,
   PracticeView,
   SceneView,
@@ -22,6 +23,7 @@ export { PRACTICE_MODES } from "./practiceModes.ts";
 export type { MissedRow, RunMode } from "./practiceModes.ts";
 export { readingVerdictLine } from "./kanjiDetective.ts";
 export type { PracticeStep } from "./kanjiDetective.ts";
+export { missedExpressions } from "./synonymShowdown.ts";
 export { fillScene, missedPairs, sceneVerdictLine } from "./speedRun.ts";
 export type { VerbPairWords } from "./speedRun.ts";
 export { displayPrompt, practiceSeedForStory } from "./practiceText.ts";

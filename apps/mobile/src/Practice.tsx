@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "./components/ui/icon.tsx";
 import { T } from "./components/Text.tsx";
 import { ChoiceCard } from "./practice/ChoiceCard.tsx";
+import { ConfusableCard } from "./practice/ConfusableCard.tsx";
 import { KanjiWordCard } from "./practice/KanjiWordCard.tsx";
 import { RunResults } from "./practice/RunResults.tsx";
 import { SceneCard } from "./practice/SceneCard.tsx";
@@ -170,6 +171,15 @@ export function Practice({
               word={card.kanji}
               onAnswer={pick}
               {...typed!}
+            />
+          ) : card?.confusable ? (
+            <ConfusableCard
+              practice={practice}
+              current={card}
+              sentence={card.confusable}
+              onContinue={onContinue}
+              onRetry={() => void practice.retry()}
+              onAnswer={pick}
             />
           ) : card ? (
             // The final answer's feedback stays on screen until Continue, so the

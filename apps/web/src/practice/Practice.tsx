@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { T } from "@/components/Text.tsx";
 import { EmptyState, ErrorState, SkeletonLines } from "@/components/states";
 import { ChoiceCard } from "./ChoiceCard.tsx";
+import { ConfusableCard } from "./ConfusableCard.tsx";
 import { KanjiWordCard } from "./KanjiWordCard.tsx";
 import { RunResults } from "./RunResults.tsx";
 import { SceneCard } from "./SceneCard.tsx";
@@ -117,6 +118,17 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
     body = <SceneCard practice={practice} current={card} scene={card.scene} {...typed!} />;
   } else if (card?.kanji) {
     body = <KanjiWordCard practice={practice} current={card} word={card.kanji} onAnswer={answerShown} {...typed!} />;
+  } else if (card?.confusable) {
+    body = (
+      <ConfusableCard
+        practice={practice}
+        current={card}
+        sentence={card.confusable}
+        onContinue={onContinue}
+        onRetry={() => void retry()}
+        onAnswer={answerShown}
+      />
+    );
   } else if (card) {
     body = (
       <ChoiceCard

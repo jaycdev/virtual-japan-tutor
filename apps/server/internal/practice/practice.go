@@ -41,6 +41,7 @@ const (
 	ExerciseGrammarCloze = "grammar_cloze"
 	ExerciseVerbPair     = "verb_pair"
 	ExerciseKanjiWord    = "kanji_word"
+	ExerciseConfusable   = "confusable"
 
 	StateInProgress = "in_progress"
 	StateComplete   = "complete"
@@ -157,6 +158,9 @@ type Content interface {
 	// BeginnerKanji the N5 and N4 kanji (Kanji Detective).
 	N3Words(ctx context.Context) ([]DetectiveWord, error)
 	BeginnerKanji(ctx context.Context) ([]string, error)
+
+	// GrammarPointID finds the Grammar Point curated content names.
+	GrammarPointID(ctx context.Context, ref GrammarRef) (int64, bool, error)
 }
 
 // ResultWriter appends one Exercise result to the Practice Record. The
@@ -192,6 +196,9 @@ type Exercise struct {
 	// Detective is set for kanji_word only; its Options are sent from the
 	// meaning step on.
 	Detective *DetectiveAnswer
+	// Confusable is set for confusable only; Answer and Reason are
+	// server-side until the exercise is finished.
+	Confusable *ConfusableAnswer
 }
 
 // Answer records a finished exercise.
