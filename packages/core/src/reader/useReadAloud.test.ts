@@ -315,27 +315,30 @@ describe("useReadAloud: the whole Story", () => {
   });
 
   it("waits the gap between clips", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      const { view, player } = await mountReadAloud({ gapMs: 300, story: UNTITLED });
-      await act(async () => view().playStory());
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0);
-      });
-      expect(player.loaded).toEqual(["0"]);
+    const { view, player } = await mountReadAloud({ gapMs: 300, story: UNTITLED });
+    await act(async () => view().playStory());
+    await waitFor(() => expect(view().state).toEqual({ status: "playing", mode: "story", index: 0 }));
 
+    // Only the gap runs on the fake clock, without shouldAdvanceTime, so real time cannot move it.
+    vi.useFakeTimers();
+    try {
       await finishClip(player);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(299);
       });
+      // The state too: `loaded` alone would miss a clip that started but is still being fetched.
+      expect(view().state).toEqual({ status: "playing", mode: "story", index: 0 });
       expect(player.loaded).toEqual(["0"]);
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(2);
+        await vi.advanceTimersByTimeAsync(1);
       });
-      expect(player.loaded).toEqual(["0", "1"]);
+      // Starting a clip selects its sentence synchronously.
+      expect(view().selected).toBe(1);
     } finally {
       vi.useRealTimers();
     }
+    // Clip 1's fetch may need real I/O turns.
+    await waitFor(() => expect(player.loaded).toEqual(["0", "1"]));
   });
 
   it("fetches the next clip while the current one plays, and keeps no more than that", async () => {
