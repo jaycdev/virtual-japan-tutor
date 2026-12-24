@@ -630,7 +630,7 @@ describe("Story reader layout and Story text size (issue #45)", () => {
     expect(screen.getByTestId("reading-panel").style.height).toBe("147px");
   });
 
-  it("scales the column, the panel and the furigana with the saved Story text size", async () => {
+  it("scales the column and the panel with the saved Story text size", async () => {
     const { client } = fakeApi();
     await openStory(client);
     await screen.findByTestId("story-column");
@@ -641,7 +641,6 @@ describe("Story reader layout and Story text size (issue #45)", () => {
     expect(screen.getByTestId("story-column").style.width).toBe("1120px"); // 40 x 28
     expect(screen.getByTestId("reading-panel").style.height).toBe("196px"); // 7 x 28
     expect(screen.getByTestId("reading-panel").style.width).toBe("1120px");
-    expect(hasClass("furigana-1-2", "text-furigana-xl")).toBe(true);
 
     act(() => {
       setSizeFn?.("S");
@@ -649,7 +648,26 @@ describe("Story reader layout and Story text size (issue #45)", () => {
     expect(screen.getByTestId("story-column").style.width).toBe("720px"); // 40 x 18
     expect(screen.getByTestId("reading-panel").style.height).toBe("126px"); // 7 x 18
     expect(screen.getByTestId("reading-panel").style.width).toBe("720px");
-    expect(hasClass("furigana-1-2", "text-furigana-s")).toBe(true);
+  });
+
+  // jsdom ignores className, so the reading's size is read off its real style.
+  it("sizes the furigana from the Story text size, in a line tall enough not to clip", async () => {
+    const { client } = fakeApi();
+    await openStory(client);
+    await screen.findByTestId("story-column");
+
+    for (const [size, fontPx] of [["S", 9], ["M", 10.5], ["L", 12], ["XL", 14]] as const) {
+      act(() => {
+        setSizeFn?.(size);
+      });
+      const reading = screen.getByTestId("furigana-1-2");
+      expect.soft(reading.style.fontSize, `${size} font size`).toBe(`${fontPx}px`);
+      const linePx = parseFloat(reading.style.lineHeight);
+      expect.soft(linePx, `${size} line height over font size`).toBeGreaterThan(fontPx);
+      // A word without furigana reserves the same height, so baselines stay level.
+      const slot = token(1, 0).firstElementChild as HTMLElement;
+      expect.soft(parseFloat(slot.style.height), `${size} empty slot`).toBeCloseTo(linePx);
+    }
   });
 
   it("remembers the Story text size on this device", async () => {

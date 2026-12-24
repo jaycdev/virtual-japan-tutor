@@ -1,5 +1,6 @@
 import type { StorySentence, StoryToken } from "@vjt/api-client";
 import {
+  furiganaLinePx,
   furiganaPxFor,
   isPunctuation,
   sentenceSegments,
@@ -14,6 +15,7 @@ import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useStoryTextSize } from "../storysize/index.tsx";
+import { STORY_TEXT_SIZE_PX } from "../storysize/store.ts";
 import type { MeasurableNode } from "./measure.ts";
 
 /**
@@ -58,11 +60,6 @@ function markClasses(marks: TokenMarks, pinned: boolean): string[] {
   return classes;
 }
 
-/** Furigana classes: the base size always, the size step away from the default. */
-export function furiganaClasses(size: "S" | "M" | "L" | "XL"): string {
-  return size === "M" ? "text-furigana" : `text-furigana text-furigana-${size.toLowerCase()}`;
-}
-
 /**
  * A token as the panel renders it: reading stacked over surface in one inline
  * Text, for flows that stay plain text (the panel's sentence mode). The story
@@ -73,7 +70,12 @@ export function TokenWords({ token, size }: { token: StoryToken; size?: "S" | "M
   const ruby = showsFurigana(token);
   return (
     <Text>
-      {ruby ? <Text className={furiganaClasses(size ?? storySize)}>{token.reading}</Text> : null}
+      {ruby ? (
+        // text-furigana is the colour; the size has to be inline.
+        <Text className="text-furigana" style={{ fontSize: furiganaPxFor(STORY_TEXT_SIZE_PX[size ?? storySize]) }}>
+          {token.reading}
+        </Text>
+      ) : null}
       {ruby ? "\n" : null}
       {token.surface}
     </Text>
@@ -120,7 +122,8 @@ function StoryToken({
   // a View border paints on Android, where nested-Text borders do not.
   const wordClasses = classes.filter((c) => c !== "border-lookup-mark");
   const ruby = showsFurigana(token);
-  const furiganaSlotPx = furiganaPxFor(fontSizePx);
+  const furiganaPx = furiganaPxFor(fontSizePx);
+  const furiganaSlotPx = furiganaLinePx(furiganaPx);
   const underlined = marks.underline !== "none";
   // An opaque mark behind the word hides the pressed tint, so dim the word too.
   const opaque = pinned || marks.grammar !== "none";
@@ -139,14 +142,14 @@ function StoryToken({
       className={opaque ? "rounded-sm active:bg-muted active:opacity-80" : "rounded-sm active:bg-muted"}
     >
       {/* The reading slot: always the same height, furigana or not, so every
-          word on the line shares its baseline. leading-none keeps the reading
-          Text exactly `furiganaSlotPx` tall on both platforms. */}
+          word on the line shares its baseline. The reading's line height is
+          the slot's height; text-furigana is only its colour. */}
       {ruby ? (
         <Text
           key={"ruby-" + size}
           testID={`furigana-${sentenceIndex}-${index}`}
-          className={furiganaClasses(size) + " text-center leading-none"}
-          style={{ lineHeight: furiganaSlotPx }}
+          className="text-furigana text-center"
+          style={{ fontSize: furiganaPx, lineHeight: furiganaSlotPx }}
         >
           {token.reading}
         </Text>

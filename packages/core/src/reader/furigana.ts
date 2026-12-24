@@ -20,3 +20,11 @@ export function showsFurigana(token: StoryToken): boolean {
 export function furiganaPxFor(fontSizePx: number): number {
   return fontSizePx / 2;
 }
+
+/**
+ * The line box for a reading of that font size. Android clips the bottom of the
+ * kana in a 1em line box, so leave some room for other devices' fonts too.
+ */
+export function furiganaLinePx(furiganaPx: number): number {
+  return furiganaPx * 1.2;
+}

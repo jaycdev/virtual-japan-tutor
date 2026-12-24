@@ -24,7 +24,7 @@
 // that already names itself (the `Labeled` wrapper below) the row hides from
 // assistive tech instead, so the control stays one element with one name.
 
-import { useT, type RubyText, type StringKey, type TranslateParams } from "@vjt/core";
+import { furiganaLinePx, useT, type RubyText, type StringKey, type TranslateParams } from "@vjt/core";
 import { createContext, isValidElement, useContext, type ReactNode } from "react";
 import { Text, View, type StyleProp, type TextStyle } from "react-native";
 
@@ -221,8 +221,8 @@ export function TableText({
           >
             <Text
               testID="furigana-reading"
-              className="text-furigana text-center leading-none"
-              style={{ fontSize: readingPx, lineHeight: readingPx }}
+              className="text-furigana text-center"
+              style={{ fontSize: readingPx, lineHeight: furiganaLinePx(readingPx) }}
             >
               {segment.ruby}
             </Text>
