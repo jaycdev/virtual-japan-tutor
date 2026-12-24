@@ -183,6 +183,14 @@ A typed answer uses one text box on the card. Enter (or the send key) submits, t
 - The missed list is each word in its sentence, with its meaning.
 - With nothing to ask, starting says to mine a sentence.
 
+**Particle Sprint.** A run of 15 short sentences.
+
+- The card shows the sentence with one particle blanked, the English meaning and one text box.
+- A particle that could also fit says "That can fit too, but another particle is wanted", selects the text and asks again. It records nothing and keeps the free retry.
+- Any other particle is a miss. Text that is not a particle gets the usual free retry.
+- Then: the verdict, the full sentence, the reason and, when there are several, the other accepted particles.
+- The missed list is each particle in its sentence, with the reason.
+
 ### 4.4 Today
 
 Top to bottom:

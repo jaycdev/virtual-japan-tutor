@@ -6,6 +6,7 @@ import type { StringKey } from "./i18n/strings.ts";
 import { missedKanjiWords } from "./kanjiDetective.ts";
 import { missedDictation } from "./listeningDictation.ts";
 import { missedMinedWords } from "./minedRecall.ts";
+import { missedParticles } from "./particleSprint.ts";
 import { missedPairs } from "./speedRun.ts";
 import { missedExpressions } from "./synonymShowdown.ts";
 import type { ExerciseView, PracticeMode } from "./usePractice.ts";
@@ -77,5 +78,14 @@ export const PRACTICE_MODES: readonly RunMode[] = [
     complete: "practice.minedRecallComplete",
     missedHeading: "practice.minedRecallMissed",
     missed: missedMinedWords,
+  },
+  {
+    mode: "particle_sprint",
+    name: "practice.particleSprint",
+    intro: "practice.particleSprintIntro",
+    building: "practice.particleSprintBuilding",
+    complete: "practice.particleSprintComplete",
+    missedHeading: "practice.particleSprintMissed",
+    missed: missedParticles,
   },
 ];

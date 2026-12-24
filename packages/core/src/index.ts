@@ -13,6 +13,7 @@ export type {
   AnswerFeedback,
   DictationView,
   MinedView,
+  ParticleView,
   ExerciseView,
   KanjiWordView,
   ConfusableView,
@@ -28,6 +29,7 @@ export type { PracticeStep } from "./kanjiDetective.ts";
 export { missedExpressions } from "./synonymShowdown.ts";
 export { dictationVerdictLine, missedDictation } from "./listeningDictation.ts";
 export { missedMinedWords } from "./minedRecall.ts";
+export { missedParticles } from "./particleSprint.ts";
 export { useDictationAudio } from "./useDictationAudio.ts";
 export type { DictationAudio, DictationClip } from "./useDictationAudio.ts";
 export { fillScene, missedPairs, sceneVerdictLine } from "./speedRun.ts";

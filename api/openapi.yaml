@@ -1307,6 +1307,11 @@ paths:
         Exercises, each one of the Learner's own Mined Sentences with a Target Word blanked, the
         words they know least first. A Target Word whose whole inflected form can't be located
         exactly once is skipped. No AI Provider is involved.
+
+        With `mode: particle_sprint` it is a Particle Sprint run: 15 `particle` Exercises, curated
+        sentences each missing one particle the Learner types, the weakest particles first and no
+        particle more than 4 times. A sentence whose Grammar Point isn't in the catalogue is
+        skipped. No AI Provider is involved.
       requestBody:
         required: false
         content:
@@ -1333,8 +1338,9 @@ paths:
             (code `kanji_detective_no_items`), the Grammar Catalogue isn't imported
             (code `synonym_showdown_no_items`), no opened Story has a usable sentence
             (code `listening_dictation_no_items`), no AI Provider is assigned to speech
-            (code `speech_not_assigned`, `listening_dictation` only), or no Mined Sentence has a
-            Target Word that can be blanked (code `mined_recall_no_items`)
+            (code `speech_not_assigned`, `listening_dictation` only), no Mined Sentence has a
+            Target Word that can be blanked (code `mined_recall_no_items`), or no Particle Sprint
+            sentence's Grammar Point is in the catalogue (code `particle_sprint_no_items`)
           content:
             application/json:
               schema:
@@ -1370,8 +1376,10 @@ paths:
       summary: Answer one exercise of a Practice Session
       description: >
         Records the answer, appends the result to the Practice Record, and reports whether it
-        was right. An option Exercise is answered with `optionId`; a `verb_pair` one with
-        `text`, or `giveUp` to see the answer. A `dictation` one also takes `skip`, which
+        was right. An option Exercise is answered with `optionId`; a `verb_pair` or `particle` one
+        with `text`, or `giveUp` to see the answer. A `particle` that could also fit returns
+        `also_fits` with `retry`: it records nothing and uses no try. Particle results are written
+        once per Grammar Point, when the last of its sentences in the run is finished. A `dictation` one also takes `skip`, which
         finishes it without recording anything. A `kanji_word` takes `text` or `giveUp` at its
         `reading` step and `optionId` at its `meaning` step; settling the reading records
         nothing and the result's `step` says the Exercise is still open. The first
@@ -3112,14 +3120,15 @@ components:
       properties:
         mode:
           type: string
-          enum: [focus, verb_pairs, kanji_detective, synonym_showdown, listening_dictation, mined_recall]
+          enum: [focus, verb_pairs, kanji_detective, synonym_showdown, listening_dictation, mined_recall, particle_sprint]
           description: >
             `focus` (the default) is the usual Practice Session from the Focus Set; `verb_pairs`
             is a Speed-Run of transitive and intransitive Verb Pairs; `kanji_detective` is a run
             of unknown N3 words made of known kanji; `synonym_showdown` is a run of sentences,
             each picking between the expressions of a Confusable Set; `listening_dictation` is a
             run of Story sentences heard with one word missing from the text; `mined_recall` is
-            a run of the Learner's Mined Sentences with a Target Word missing.
+            a run of the Learner's Mined Sentences with a Target Word missing; `particle_sprint` is
+            a run of sentences each missing a particle.
         seed:
           type: integer
           format: int64
@@ -3172,6 +3181,8 @@ components:
         (`storyId`, `sentenceIndex`) and typed; once finished it has `answerText` and
         `translation`. `mined_word` shows a Mined Sentence with a Target Word replaced by ＿＿＿,
         its `source` and a `cue`, to be typed; once finished it has `answerText` and `meaning`.
+        `particle` shows a sentence with a particle replaced by ＿＿＿ and a `cue`, to be typed;
+        once finished it has `answerText`, `reason` and, when there are several, `otherAnswers`.
       required: [id, kind, itemKind, itemRef, prompt, answered]
       properties:
         id:
@@ -3179,24 +3190,24 @@ components:
           description: The exercise id within its session, used when answering.
         kind:
           type: string
-          enum: [recognition, grammar_cloze, verb_pair, kanji_word, confusable, dictation, mined_word]
+          enum: [recognition, grammar_cloze, verb_pair, kanji_word, confusable, dictation, mined_word, particle]
         itemKind:
           $ref: "#/components/schemas/ItemKind"
         itemRef:
           type: string
           description: >
             The Focus Set item ref this exercise practises (same addressing as the Practice Record).
-            Empty on a `dictation` or `mined_word` Exercise until it is finished, as it would name the word.
+            Empty on a `dictation`, `mined_word` or `particle` Exercise until it is finished, as it would give the answer away.
         prompt:
           type: string
           description: >
             The Japanese side: the vocabulary's kanji form (reading when it has none), the
             kanji, the example sentence with the grammar pattern replaced by ＿＿＿, the
             Scene with the verb replaced by ＿＿＿, or the Story or Mined Sentence with the word
-            replaced by ＿＿＿.
+            replaced by ＿＿＿, or a sentence with a particle replaced by ＿＿＿.
         instruction:
           type: string
-          description: What to do, in English ("What does this mean?" / "Which pattern completes the sentence?" / "Type the missing verb." / "Type the reading." / "Pick the meaning." / "Pick the expression that fits." / "Type the missing word.").
+          description: What to do, in English ("What does this mean?" / "Which pattern completes the sentence?" / "Type the missing verb." / "Type the reading." / "Pick the meaning." / "Pick the expression that fits." / "Type the missing word." / "Type the missing particle.").
         options:
           description: Absent for `verb_pair`, and for `kanji_word` until its `meaning` step.
           type: array
@@ -3215,7 +3226,7 @@ components:
           description: Present once answered — the option that holds the right answer.
         cue:
           type: string
-          description: "`verb_pair` and `confusable` — the English meaning of the sentence. `mined_word` — the sentence's translation, or the word's first dictionary meaning."
+          description: "`verb_pair` and `confusable` — the English meaning of the sentence. `mined_word` — the sentence's translation, or the word's first dictionary meaning. `particle` — the English meaning."
         source:
           type: string
           description: "`mined_word` only — the Mined Sentence's Source. Absent when it has none, or would name the word."
@@ -3232,17 +3243,22 @@ components:
         givenText:
           type: string
           description: >
-            `verb_pair`, `dictation` and `mined_word`, once answered — what the Learner typed. Absent after
+            `verb_pair`, `dictation`, `mined_word` and `particle`, once answered — what the Learner typed. Absent after
             `giveUp` and `skip`.
         answerText:
           type: string
-          description: "`verb_pair`, `confusable`, `dictation` and `mined_word`, once answered — the answer to fill the blank with. `kanji_word`, from the `meaning` step on or once answered — the reading."
+          description: "`verb_pair`, `confusable`, `dictation`, `mined_word` and `particle`, once answered — the answer to fill the blank with. `kanji_word`, from the `meaning` step on or once answered — the reading."
         partnerText:
           type: string
           description: "`verb_pair` only, once answered — the same blank with the other verb of the pair."
         reason:
           type: string
-          description: "`verb_pair` and `confusable`, once answered — why only that answer fits, in English."
+          description: "`verb_pair`, `confusable` and `particle`, once answered — why the answer fits, in English."
+        otherAnswers:
+          type: array
+          description: "`particle` only, once answered — the other accepted particles. Absent when there is only one."
+          items:
+            type: string
         verdict:
           $ref: "#/components/schemas/PracticeVerdict"
         step:
@@ -3293,7 +3309,7 @@ components:
       description: >
         Exactly one of `optionId`, `text`, `giveUp` (true) and `skip` (true) must be sent, and it must suit
         the exercise kind and step: `optionId` for `recognition`, `grammar_cloze`, `confusable`
-        and the `meaning` step of `kanji_word`; `text` or `giveUp` for `verb_pair` and the `reading`
+        and the `meaning` step of `kanji_word`; `text` or `giveUp` for `verb_pair`, `particle` and the `reading`
         step of `kanji_word`; `text`, `giveUp` or `skip` for `dictation`.
       required: [exerciseId]
       properties:
@@ -3330,8 +3346,8 @@ components:
         retry:
           type: boolean
           description: >
-            Typed answers only — true when the text was not recognised and the exercise is still
-            open: nothing was recorded and the Learner may try again.
+            Typed answers only — true when the text was not recognised, or is a particle that also
+            fits, and the exercise is still open: nothing was recorded and the Learner may try again.
         step:
           description: >
             `kanji_word` only, present while the Exercise is still open — the step it now
@@ -3343,9 +3359,10 @@ components:
     PracticeVerdict:
       type: string
       description: >
-        How a typed answer was marked: right, the other verb of the pair (`verb_pair` only), or
-        neither. `giveUp` finishes as `unrecognised`.
-      enum: [correct, partner, unrecognised]
+        How a typed answer was marked: right, the other verb of the pair (`verb_pair` only), a
+        particle that could also fit but isn't wanted or any other particle (both `particle`
+        only), or none of these. `giveUp` finishes as `unrecognised`.
+      enum: [correct, partner, unrecognised, also_fits, other_particle]
     PracticeState:
       type: string
       enum: [in_progress, complete]

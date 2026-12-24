@@ -44,6 +44,7 @@ const (
 	ExerciseConfusable   = "confusable"
 	ExerciseDictation    = "dictation"
 	ExerciseMinedWord    = "mined_word"
+	ExerciseParticle     = "particle"
 
 	StateInProgress = "in_progress"
 	StateComplete   = "complete"
@@ -218,6 +219,10 @@ type Exercise struct {
 	// Mined is set for mined_word only; all but its cue and Source are
 	// server-side until the exercise is finished.
 	Mined *MinedAnswer
+	// Particle is set for particle only; all but its cue is server-side until
+	// the exercise is finished. It points into the embedded data and is never
+	// modified.
+	Particle *ParticleSentence
 }
 
 // Answer records a finished exercise.
@@ -535,6 +540,8 @@ func (s *Service) Submit(ctx context.Context, userID uuid.UUID, sessionID, exerc
 		return AnswerResult{}, BadRequestError("exercise %q cannot be skipped", exerciseID)
 	}
 	switch ex.Kind {
+	case ExerciseParticle:
+		return s.submitParticle(ctx, sess, idx, in)
 	case ExerciseMinedWord:
 		return s.submitMined(ctx, sess, idx, in)
 	case ExerciseDictation:
@@ -557,7 +564,8 @@ func hasOption(ex Exercise, id string) bool {
 	return slices.ContainsFunc(ex.Options, func(o Option) bool { return o.ID == id })
 }
 
-// finish closes exercise idx with its answer and records the result.
+// finish closes exercise idx with its answer and records the result. A
+// particle's is recorded per Grammar Point (particlesprint.go).
 func (s *Service) finish(ctx context.Context, sess *Session, idx int, answer Answer) (AnswerResult, error) {
 	ex := sess.Exercises[idx]
 	answer.AnsweredAt = s.opts.Now()
@@ -572,8 +580,12 @@ func (s *Service) finish(ctx context.Context, sess *Session, idx int, answer Ans
 	// answered while its result never landed — and a Postgres-backed store
 	// needs the same order (one transaction: record insert + session update)
 	// to keep the at-most-once rule idempotent.
-	if !answer.Skipped {
-		if err := s.results.AppendResult(ctx, sess.UserID, ex.Item, answer.Correct, answer.AnsweredAt); err != nil {
+	record, correct := !answer.Skipped, answer.Correct
+	if ex.Kind == ExerciseParticle {
+		record, correct = grammarPointResult(sess, ex.Item)
+	}
+	if record {
+		if err := s.results.AppendResult(ctx, sess.UserID, ex.Item, correct, answer.AnsweredAt); err != nil {
 			return AnswerResult{}, err
 		}
 	}

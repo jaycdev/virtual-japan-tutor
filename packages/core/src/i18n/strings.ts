@@ -76,6 +76,10 @@ export const strings = {
     en: "Mined Sentence Recall needs a Mined Sentence with a word it can blank. Mine a sentence, then try again",
     ja: "採集文《さいしゅうぶん》の穴埋《あなう》めには、言葉《ことば》を抜《ぬ》ける採集《さいしゅう》した文《ぶん》が必要《ひつよう》です。文《ぶん》を採集《さいしゅう》してから、もう一度《いちど》試《ため》してください",
   },
+  "errors.particle_sprint_no_items": {
+    en: "Particle Sprint needs the Grammar Catalogue, which isn't imported yet",
+    ja: "助詞《じょし》スプリントには文法《ぶんぽう》カタログが必要《ひつよう》ですが、まだ取《と》り込《こ》まれていません",
+  },
   "errors.already_answered": { en: "Already answered", ja: "すでに回答《かいとう》しました" },
   "errors.duplicate_name": { en: "Duplicate name", ja: "同《おな》じ名前《なまえ》がすでに使《つか》われています" },
   "errors.reserved_list": { en: "Reserved list name", ja: "この名前《なまえ》は使《つか》えません" },
@@ -432,6 +436,10 @@ export const strings = {
   "exercise.mined_word": {
     en: "Type the missing word.",
     ja: "抜《ぬ》けている言葉《ことば》を入力《にゅうりょく》してください。",
+  },
+  "exercise.particle": {
+    en: "Type the missing particle.",
+    ja: "抜《ぬ》けている助詞《じょし》を入力《にゅうりょく》してください。",
   },
   "exercise.kanji_word": { en: "Type the reading.", ja: "読《よ》みを入力《にゅうりょく》してください。" },
   "exercise.kanji_word_meaning": { en: "Pick the meaning.", ja: "意味《いみ》を選《えら》んでください。" },
@@ -1129,6 +1137,22 @@ export const strings = {
   },
   "practice.minedRecallMissed": { en: "Missed words", ja: "間違《まちが》えた言葉《ことば》" },
   "practice.minedSource": { en: "Source: {source}", ja: "出典《しゅってん》: {source}" },
+  "practice.particleSprint": { en: "Particle Sprint", ja: "助詞《じょし》スプリント" },
+  "practice.particleSprintIntro": {
+    en: "Type the particle missing from a short sentence.",
+    ja: "短《みじか》い文《ぶん》の抜《ぬ》けている助詞《じょし》を入力《にゅうりょく》します。",
+  },
+  "practice.particleSprintBuilding": {
+    en: "Building your Particle Sprint…",
+    ja: "助詞《じょし》スプリントを作《つく》っています…",
+  },
+  "practice.particleSprintComplete": { en: "Particle Sprint complete", ja: "助詞《じょし》スプリント完了《かんりょう》" },
+  "practice.particleSprintMissed": { en: "Missed particles", ja: "間違《まちが》えた助詞《じょし》" },
+  "practice.particleAlsoFits": {
+    en: "That can fit too, but another particle is wanted",
+    ja: "それも使《つか》えますが、ここでは別《べつ》の助詞《じょし》です",
+  },
+  "practice.particleOthers": { en: "Also accepted: {particles}", ja: "ほかの正解《せいかい》: {particles}" },
   "practice.playAgain": { en: "Play again", ja: "もう一度《いちど》聞《き》く" },
   "practice.playSlower": { en: "Slower", ja: "ゆっくり" },
   "practice.audioLoading": { en: "Loading the audio…", ja: "音声《おんせい》を読《よ》み込《こ》んでいます…" },

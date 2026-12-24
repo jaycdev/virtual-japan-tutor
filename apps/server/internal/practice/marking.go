@@ -11,6 +11,9 @@ const (
 	VerdictCorrect      = "correct"
 	VerdictPartner      = "partner" // verb_pair only: the other verb of the pair
 	VerdictUnrecognised = "unrecognised"
+	// particle only: one that could also fit, and any other particle.
+	VerdictAlsoFits      = "also_fits"
+	VerdictOtherParticle = "other_particle"
 )
 
 const (

@@ -1,0 +1,554 @@
+[
+  {
+    "id": "p01",
+    "text": "私は毎朝六時＿＿＿起きます。",
+    "cue": "I get up at six every morning.",
+    "accept": [
+      "に"
+    ],
+    "alsoFits": [],
+    "reason": "に marks a clock time.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p02",
+    "text": "友だちは銀行＿＿＿勤めています。",
+    "cue": "My friend works for a bank.",
+    "accept": [
+      "に"
+    ],
+    "alsoFits": [],
+    "reason": "勤める takes に for the workplace. 働く would take で.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p03",
+    "text": "電車の中で、先生＿＿＿会いました。",
+    "cue": "I met my teacher on the train.",
+    "accept": [
+      "に",
+      "と"
+    ],
+    "alsoFits": [],
+    "reason": "会う takes に or と.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p04",
+    "text": "駅の前で、バス＿＿＿乗りました。",
+    "cue": "I got on the bus in front of the station.",
+    "accept": [
+      "に"
+    ],
+    "alsoFits": [],
+    "reason": "乗る takes に for what you get on.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p05",
+    "text": "この道を右＿＿＿曲がってください。",
+    "cue": "Please turn right on this road.",
+    "accept": [
+      "に",
+      "へ"
+    ],
+    "alsoFits": [],
+    "reason": "に or へ gives the direction.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p06",
+    "text": "妹は来年、医者＿＿＿なります。",
+    "cue": "My little sister will become a doctor next year.",
+    "accept": [
+      "に"
+    ],
+    "alsoFits": [],
+    "reason": "になる means 'to become'.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p07",
+    "text": "この薬は一日＿＿＿三回飲みます。",
+    "cue": "You take this medicine three times a day.",
+    "accept": [
+      "に"
+    ],
+    "alsoFits": [
+      "で"
+    ],
+    "reason": "に means 'per' in 'three times a day'.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p08",
+    "text": "子どものころ、よく母＿＿＿しかられました。",
+    "cue": "As a child, I was often scolded by my mother.",
+    "accept": [
+      "に",
+      "から"
+    ],
+    "alsoFits": [],
+    "reason": "In the passive, に marks who did it.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p09",
+    "text": "私は毎日、図書館＿＿＿勉強します。",
+    "cue": "I study at the library every day.",
+    "accept": [
+      "で"
+    ],
+    "alsoFits": [],
+    "reason": "で marks the place where an action happens.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "で",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p10",
+    "text": "兄は自転車＿＿＿学校に通っています。",
+    "cue": "My older brother goes to school by bicycle.",
+    "accept": [
+      "で"
+    ],
+    "alsoFits": [],
+    "reason": "で marks how you travel.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "で",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p11",
+    "text": "ひどいかぜ＿＿＿学校を休みました。",
+    "cue": "I missed school because of a bad cold.",
+    "accept": [
+      "で"
+    ],
+    "alsoFits": [],
+    "reason": "で can mark a cause.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "で",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p12",
+    "text": "このりんごは、三つ＿＿＿五百円です。",
+    "cue": "These apples are three for five hundred yen.",
+    "accept": [
+      "で"
+    ],
+    "alsoFits": [],
+    "reason": "で marks a total.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "で",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p13",
+    "text": "ペン＿＿＿名前を書いてください。",
+    "cue": "Please write your name with a pen.",
+    "accept": [
+      "で"
+    ],
+    "alsoFits": [],
+    "reason": "で marks the tool you use.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "で",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p14",
+    "text": "あと十分＿＿＿駅に着きます。",
+    "cue": "We'll reach the station in ten minutes.",
+    "accept": [
+      "で"
+    ],
+    "alsoFits": [],
+    "reason": "で marks the time something takes to be done.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "で",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p15",
+    "text": "弟はまだ小さいので、一人＿＿＿旅行できません。",
+    "cue": "My little brother is still small, so he can't travel alone.",
+    "accept": [
+      "で"
+    ],
+    "alsoFits": [],
+    "reason": "一人で means 'alone'.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "で",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p16",
+    "text": "毎朝、公園＿＿＿散歩します。",
+    "cue": "I take a walk in the park every morning.",
+    "accept": [
+      "を",
+      "で"
+    ],
+    "alsoFits": [],
+    "reason": "を marks the place you move through. で works too.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "を",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p17",
+    "text": "次の駅で電車＿＿＿降ります。",
+    "cue": "I get off the train at the next station.",
+    "accept": [
+      "を",
+      "から"
+    ],
+    "alsoFits": [],
+    "reason": "降りる takes を for what you get off.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "を",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p18",
+    "text": "兄は去年、大学＿＿＿卒業しました。",
+    "cue": "My older brother graduated from university last year.",
+    "accept": [
+      "を"
+    ],
+    "alsoFits": [],
+    "reason": "卒業する takes を.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "を",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p19",
+    "text": "この橋＿＿＿渡ると、駅があります。",
+    "cue": "Cross this bridge and you'll find the station.",
+    "accept": [
+      "を"
+    ],
+    "alsoFits": [],
+    "reason": "を marks what you cross.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "を",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p20",
+    "text": "次の角＿＿＿右に曲がってください。",
+    "cue": "Please turn right at the next corner.",
+    "accept": [
+      "を",
+      "で"
+    ],
+    "alsoFits": [],
+    "reason": "を marks the point you turn at. で works too.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "を",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p21",
+    "text": "私はピアノ＿＿＿ひけます。",
+    "cue": "I can play the piano.",
+    "accept": [
+      "が",
+      "を"
+    ],
+    "alsoFits": [],
+    "reason": "The 'can' form usually takes が. を is also used.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "が",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p22",
+    "text": "この窓から、富士山＿＿＿見えます。",
+    "cue": "You can see Mount Fuji from this window.",
+    "accept": [
+      "が"
+    ],
+    "alsoFits": [],
+    "reason": "見える takes が for what can be seen.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "が",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p23",
+    "text": "私は猫＿＿＿好きです。",
+    "cue": "I like cats.",
+    "accept": [
+      "が"
+    ],
+    "alsoFits": [],
+    "reason": "好き takes が for what you like.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "が",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p24",
+    "text": "となりの部屋で、変な音＿＿＿しました。",
+    "cue": "There was a strange sound in the next room.",
+    "accept": [
+      "が"
+    ],
+    "alsoFits": [],
+    "reason": "音がする means 'there is a sound'.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "が",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p25",
+    "text": "のど＿＿＿かわいたので、水を飲みました。",
+    "cue": "I was thirsty, so I drank some water.",
+    "accept": [
+      "が"
+    ],
+    "alsoFits": [],
+    "reason": "のどがかわく means 'to be thirsty'.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "が",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p26",
+    "text": "私は新しいカメラ＿＿＿ほしいです。",
+    "cue": "I want a new camera.",
+    "accept": [
+      "が"
+    ],
+    "alsoFits": [],
+    "reason": "ほしい takes が for what you want.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "が",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p27",
+    "text": "バスより電車のほう＿＿＿速いです。",
+    "cue": "The train is faster than the bus.",
+    "accept": [
+      "が"
+    ],
+    "alsoFits": [],
+    "reason": "のほうが marks the one that is more.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "が",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p28",
+    "text": "昨日、友だち＿＿＿けんかしました。",
+    "cue": "I had a fight with a friend yesterday.",
+    "accept": [
+      "と"
+    ],
+    "alsoFits": [],
+    "reason": "と marks the person you do something with or against.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "と",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p29",
+    "text": "姉は去年、アメリカ人＿＿＿結婚しました。",
+    "cue": "My older sister married an American last year.",
+    "accept": [
+      "と"
+    ],
+    "alsoFits": [],
+    "reason": "結婚する takes と.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "と",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p30",
+    "text": "私の答えは、先生の答え＿＿＿違います。",
+    "cue": "My answer is different from the teacher's.",
+    "accept": [
+      "と"
+    ],
+    "alsoFits": [],
+    "reason": "違う takes と for what you compare with.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "と",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p31",
+    "text": "会議は九時＿＿＿始まります。",
+    "cue": "The meeting starts at nine.",
+    "accept": [
+      "から",
+      "に"
+    ],
+    "alsoFits": [],
+    "reason": "から or に can mark a starting time.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "から",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p32",
+    "text": "ワインはぶどう＿＿＿作られます。",
+    "cue": "Wine is made from grapes.",
+    "accept": [
+      "から"
+    ],
+    "alsoFits": [
+      "で"
+    ],
+    "reason": "から marks a material that changes completely.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "から",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p33",
+    "text": "宿題が終わる＿＿＿、テレビを見てはいけません。",
+    "cue": "You mustn't watch TV until your homework is finished.",
+    "accept": [
+      "まで"
+    ],
+    "alsoFits": [],
+    "reason": "まで means 'until'.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "まで",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p34",
+    "text": "明日から八月三十一日＿＿＿、夏休みです。",
+    "cue": "The summer holidays are from tomorrow until 31 August.",
+    "accept": [
+      "まで"
+    ],
+    "alsoFits": [],
+    "reason": "から...まで means 'from ... until'.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "まで",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p35",
+    "text": "この仕事は金曜日＿＿＿に終わらせてください。",
+    "cue": "Please finish this work by Friday.",
+    "accept": [
+      "まで"
+    ],
+    "alsoFits": [],
+    "reason": "までに means 'by' a deadline.",
+    "grammar": {
+      "level": "N5",
+      "pattern": "まで",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "p36",
+    "text": "今年の冬は、去年＿＿＿寒いです。",
+    "cue": "This winter is colder than last year.",
+    "accept": [
+      "より"
+    ],
+    "alsoFits": [],
+    "reason": "より marks what you compare with.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "より",
+      "ordinal": 1
+    }
+  }
+]
