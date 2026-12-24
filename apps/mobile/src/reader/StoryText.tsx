@@ -3,19 +3,20 @@ import {
   furiganaLinePx,
   furiganaPxFor,
   isPunctuation,
+  lineBreakGroups,
   sentenceSegments,
   sentencePhraseMarks,
   showsFurigana,
   tokenMarks,
   useT,
   withPhraseMark,
+  type SentenceSegment,
   type TokenMarks,
 } from "@vjt/core";
 import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useStoryTextSize } from "../storysize/index.tsx";
-import { STORY_TEXT_SIZE_PX } from "../storysize/store.ts";
 import type { MeasurableNode } from "./measure.ts";
 
 /**
@@ -60,28 +61,6 @@ function markClasses(marks: TokenMarks, pinned: boolean): string[] {
   return classes;
 }
 
-/**
- * A token as the panel renders it: reading stacked over surface in one inline
- * Text, for flows that stay plain text (the panel's sentence mode). The story
- * body uses the token-column layout below instead.
- */
-export function TokenWords({ token, size }: { token: StoryToken; size?: "S" | "M" | "L" | "XL" }) {
-  const { size: storySize } = useStoryTextSize();
-  const ruby = showsFurigana(token);
-  return (
-    <Text>
-      {ruby ? (
-        // text-furigana is the colour; the size has to be inline.
-        <Text className="text-furigana" style={{ fontSize: furiganaPxFor(STORY_TEXT_SIZE_PX[size ?? storySize]) }}>
-          {token.reading}
-        </Text>
-      ) : null}
-      {ruby ? "\n" : null}
-      {token.surface}
-    </Text>
-  );
-}
-
 interface StoryTokenProps {
   token: StoryToken;
   sentenceIndex: number;
@@ -96,6 +75,29 @@ interface StoryTokenProps {
   fontSizePx: number;
   /** The line height matching that size (mirrors the CSS token, not a magic 1.4). */
   lineHeightPx: number;
+}
+
+/**
+ * The slot above a word: its reading, or an empty View of the same height, so
+ * every word on a line shares its baseline. The reading's line height is the
+ * slot's height; text-furigana is only its colour, so the size is inline.
+ */
+function ReadingSlot({ token, fontSizePx, testID }: { token: StoryToken; fontSizePx: number; testID: string }) {
+  const { size } = useStoryTextSize();
+  const furiganaPx = furiganaPxFor(fontSizePx);
+  const slotPx = furiganaLinePx(furiganaPx);
+  return showsFurigana(token) ? (
+    <Text
+      key={"ruby-" + size}
+      testID={testID}
+      className="text-furigana text-center"
+      style={{ fontSize: furiganaPx, lineHeight: slotPx }}
+    >
+      {token.reading}
+    </Text>
+  ) : (
+    <View style={{ height: slotPx }} />
+  );
 }
 
 /**
@@ -114,16 +116,12 @@ function StoryToken({
   fontSizePx,
   lineHeightPx,
 }: StoryTokenProps) {
-  const { size } = useStoryTextSize();
-
   const classes = markClasses(marks, pinned);
   // The highlighter marks belong to the WORD (the reading above stays clear of
   // them); the lookup underline is its own element at the column's bottom —
   // a View border paints on Android, where nested-Text borders do not.
   const wordClasses = classes.filter((c) => c !== "border-lookup-mark");
   const ruby = showsFurigana(token);
-  const furiganaPx = furiganaPxFor(fontSizePx);
-  const furiganaSlotPx = furiganaLinePx(furiganaPx);
   const underlined = marks.underline !== "none";
   // An opaque mark behind the word hides the pressed tint, so dim the word too.
   const opaque = pinned || marks.grammar !== "none";
@@ -141,21 +139,7 @@ function StoryToken({
       // The light tint under the finger.
       className={opaque ? "rounded-sm active:bg-muted active:opacity-80" : "rounded-sm active:bg-muted"}
     >
-      {/* The reading slot: always the same height, furigana or not, so every
-          word on the line shares its baseline. The reading's line height is
-          the slot's height; text-furigana is only its colour. */}
-      {ruby ? (
-        <Text
-          key={"ruby-" + size}
-          testID={`furigana-${sentenceIndex}-${index}`}
-          className="text-furigana text-center"
-          style={{ fontSize: furiganaPx, lineHeight: furiganaSlotPx }}
-        >
-          {token.reading}
-        </Text>
-      ) : (
-        <View style={{ height: furiganaSlotPx }} />
-      )}
+      <ReadingSlot token={token} fontSizePx={fontSizePx} testID={`furigana-${sentenceIndex}-${index}`} />
       <Text
         // Fiber-visible marks (see the test suite's fiberClassTokens helper)
         // read the element's props; RN's Text can retain its first-pass props
@@ -179,6 +163,52 @@ function StoryToken({
         />
       ) : null}
     </Pressable>
+  );
+}
+
+/**
+ * A sentence as the Reading Panel quotes it: the story's token columns in a
+ * left-aligned wrapping row, without marks or taps. To a screen reader it is
+ * one element reading the plain sentence.
+ */
+export function SentenceWords({ sentence }: { sentence: StorySentence }) {
+  const { fontSizePx, lineHeightPx } = useStoryTextSize();
+  const textStyle = { fontSize: fontSizePx, lineHeight: lineHeightPx, textAlign: "center" } as const;
+  // The row carries the name, so its children stay out of the accessibility tree.
+  const hidden = { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const;
+  const draw = (segment: SentenceSegment) =>
+    segment.kind === "gap" ? (
+      <Text key={segment.key} className="text-foreground" style={textStyle} {...hidden}>
+        {segment.text}
+      </Text>
+    ) : (
+      <View key={segment.index} {...hidden}>
+        <ReadingSlot token={segment.token} fontSizePx={fontSizePx} testID={`panel-furigana-${segment.index}`} />
+        <Text className="text-foreground" style={textStyle}>
+          {segment.token.surface}
+        </Text>
+      </View>
+    );
+  return (
+    <View
+      testID="panel-sentence"
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={sentence.ja}
+      style={styles.sentence}
+    >
+      {/* The row wraps between groups only, so 。 never starts a line (lineBreakGroups). */}
+      {lineBreakGroups(sentenceSegments(sentence)).map((group) => {
+        const [first] = group;
+        return group.length === 1 ? (
+          draw(first!)
+        ) : (
+          <View key={first!.kind === "gap" ? first!.key : first!.index} style={styles.unbroken} {...hidden}>
+            {group.map(draw)}
+          </View>
+        );
+      })}
+    </View>
   );
 }
 
@@ -277,6 +307,14 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     paddingVertical: 4,
   },
+  sentence: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-end",
+    padding: 8,
+    paddingBottom: 4,
+  },
+  unbroken: { flexDirection: "row", alignItems: "flex-end" },
   lookupUnderline: {
     // The lookup mark is its own element spanning the column, not a text
     // decoration: View borders paint reliably on Android.
