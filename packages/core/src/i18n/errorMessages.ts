@@ -216,12 +216,23 @@ export function httpFailureText(lang: InterfaceLanguage, status: number): string
  */
 export type ExerciseKind = PracticeExercise["kind"];
 
-export const EXERCISE_KINDS: readonly ExerciseKind[] = ["recognition", "grammar_cloze"];
+export const EXERCISE_KINDS: readonly ExerciseKind[] = ["recognition", "grammar_cloze", "verb_pair"];
 
 const EXERCISE_STRINGS: Record<ExerciseKind, StringKey> = {
   recognition: "exercise.recognition",
   grammar_cloze: "exercise.grammar_cloze",
+  verb_pair: "exercise.verb_pair",
 };
+
+const VERB_FORM_STRINGS: Record<string, StringKey | undefined> = {
+  "plain past": "practice.formPlainPast",
+  "plain present": "practice.formPlainPresent",
+};
+
+/** The table entry for a Scene's verb form, or null for one this client has never seen. */
+export function verbFormKey(form: string): StringKey | null {
+  return (Object.hasOwn(VERB_FORM_STRINGS, form) ? VERB_FORM_STRINGS[form] : undefined) ?? null;
+}
 
 /**
  * The table entry for an exercise kind, or null when the server sent a kind

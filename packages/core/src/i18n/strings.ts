@@ -401,6 +401,10 @@ export const strings = {
     en: "Which pattern completes the sentence?",
     ja: "文《ぶん》を完成《かんせい》させるのはどのパターンですか？",
   },
+  "exercise.verb_pair": {
+    en: "Type the missing verb.",
+    ja: "抜《ぬ》けている動詞《どうし》を入力《にゅうりょく》してください。",
+  },
 
   // — Nav, page titles, and shell chrome (issue #125 Part 2) —
   // The brand is the product name: same text in both columns on purpose.
@@ -993,6 +997,44 @@ export const strings = {
     ja: "今回《こんかい》、見直《みなお》す項目《こうもく》はありません。",
   },
   "practice.again": { en: "Practice again", ja: "もう一度《いちど》練習《れんしゅう》" },
+
+  // — The Speed-Run, web and mobile —
+  "practice.speedRunStart": { en: "Speed-Run", ja: "スピードラン" },
+  "practice.speedRunIntro": {
+    en: "Type the right verb of a transitive and intransitive pair, one short scene at a time.",
+    ja: "短《みじか》い場面《ばめん》を読《よ》んで、自他動詞《じたどうし》ペアの正《ただ》しい動詞《どうし》を入力《にゅうりょく》します。",
+  },
+  "practice.speedRunBuilding": {
+    en: "Building your Speed-Run…",
+    ja: "スピードランを作《つく》っています…",
+  },
+  "practice.formPlainPast": { en: "plain past", ja: "普通形《ふつうけい》・過去《かこ》" },
+  "practice.formPlainPresent": { en: "plain present", ja: "普通形《ふつうけい》・現在《げんざい》" },
+  "practice.includeParticle": { en: "include the particle", ja: "助詞《じょし》も入《い》れる" },
+  "practice.answerLabel": { en: "Your answer", ja: "答《こた》え" },
+  "practice.submit": { en: "Submit", ja: "送信《そうしん》" },
+  "practice.showAnswer": { en: "Show answer", ja: "答《こた》えを見《み》る" },
+  "practice.checkSpelling": {
+    en: "Check the form or spelling",
+    ja: "形《かたち》か表記《ひょうき》を確《たし》かめてください",
+  },
+  "practice.partnerVerb": {
+    en: "That is the other verb of the pair",
+    ja: "それはペアのもう一方《いっぽう》の動詞《どうし》です",
+  },
+  "practice.bothForms": {
+    en: "Right verb: {answer} · Other verb: {partner}",
+    ja: "正《ただ》しい動詞《どうし》: {answer} · もう一方《いっぽう》: {partner}",
+  },
+  "practice.speedRunComplete": { en: "Speed-Run complete", ja: "スピードラン完了《かんりょう》" },
+  "practice.speedRunScore": {
+    en: "{correct} of {total} correct",
+    ja: "{total}問《もん》中《ちゅう》{correct}問《もん》正解《せいかい》",
+  },
+  "practice.speedRunTime": { en: "Time: {time}", ja: "時間《じかん》: {time}" },
+  "practice.speedRunStreak": { en: "Longest streak: {count}", ja: "最長《さいちょう》連続《れんぞく》正解《せいかい》: {count}" },
+  "practice.speedRunMissed": { en: "Missed Verb Pairs", ja: "間違《まちが》えた自他動詞《じたどうし》ペア" },
+  "practice.goAgain": { en: "Go again", ja: "もう一回《いっかい》" },
   "item.kana": { en: "Kana", ja: "仮名《かな》" },
   "item.phrase": { en: "Phrase", ja: "フレーズ" },
 

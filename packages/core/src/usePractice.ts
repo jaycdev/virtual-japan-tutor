@@ -3,6 +3,7 @@ import type {
   PracticeExercise,
   PracticeResults,
   PracticeSession,
+  PracticeSessionStart,
 } from "@vjt/api-client";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useInterfaceLanguage } from "./i18n/context.ts";
@@ -18,6 +19,10 @@ import { apiFailure, renderFailure, UNREACHABLE_FAILURE, type Failure } from "./
  * also reveals them per exercise, so a reloaded Learner sees the same
  * feedback — the view never sends the correct answer before the Learner has
  * answered.
+ *
+ * A Speed-Run is the same session with `verb_pair` exercises: the Learner types
+ * the answer (or gives up), and a first unrecognised text leaves the Scene open
+ * for one retry.
  *
  * Like the other hooks this never rejects: failures land in `error` and the
  * session stays usable. An answer request is one at a time (`pending`); a
@@ -36,7 +41,33 @@ export interface AnswerFeedback {
   chosenOptionId: string;
   correctOptionId: string;
   correct: boolean;
+  /**
+   * Scenes only, as is everything below; both ids above are then "". The texts
+   * come with the refetched session, so they are absent if that refetch failed.
+   */
+  verdict?: PracticeExercise["verdict"];
+  /** What the Learner typed; absent after giving up. */
+  givenText?: string;
+  /** Fills the blank. */
+  answerText?: string;
+  /** Fills the blank with the other verb of the pair. */
+  partnerText?: string;
+  /** In English, never translated. */
+  reason?: string;
 }
+
+/** What a Scene adds to its exercise. */
+export interface SceneView {
+  /** The English meaning, never translated. */
+  cue: string;
+  /** The verb form wanted, as the server names it ("plain past"); see verbFormKey. */
+  form: string;
+  blankHasParticle: boolean;
+  /** The free retry is used and the Scene is still open. */
+  retry: boolean;
+}
+
+export type PracticeMode = NonNullable<PracticeSessionStart["mode"]>;
 
 /** One exercise as the screen sees it. */
 export interface ExerciseView {
@@ -48,6 +79,8 @@ export interface ExerciseView {
   options: NonNullable<PracticeExercise["options"]>;
   answered: boolean;
   feedback: AnswerFeedback | null;
+  /** Null except for `verb_pair`. */
+  scene: SceneView | null;
 }
 
 export interface PracticeView {
@@ -66,6 +99,10 @@ export interface PracticeView {
   /** True while an answer request is in flight: the option buttons are locked. */
   pending: boolean;
   error: string | null;
+  /** The kind of session last asked for, so "Go again" can repeat it. */
+  mode: PracticeMode;
+  /** From the session arriving to its last answer landing; null until then. */
+  elapsedMs: number | null;
   /**
    * Asks the server for a session. `seed` makes the session deterministic for
    * the Learner's current Focus Set (the Story deep link starts one seeded
@@ -73,6 +110,16 @@ export interface PracticeView {
    */
   start(seed?: number): Promise<void>;
   answer(exerciseId: string, optionId: string): Promise<void>;
+  /** Starts a Speed-Run. */
+  startSpeedRun(seed?: number): Promise<void>;
+  /**
+   * Sends the typed answer to a Scene. Empty text is not sent. Resolves true
+   * when the server took it: a later Retry must then refresh(), not re-send,
+   * or it would use up the free retry.
+   */
+  submitText(exerciseId: string, text: string): Promise<boolean>;
+  /** Shows the answer and records the Scene as incorrect. Resolves like submitText. */
+  giveUp(exerciseId: string): Promise<boolean>;
   /**
    * Re-fetches the session (used when an answer landed but the automatic
    * refresh after it failed). Resolves true when the session view is back in
@@ -90,24 +137,29 @@ export function usePractice(client: ApiClient): PracticeView {
   const [state, setState] = useState<PracticeView["state"]>("idle");
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [mode, setMode] = useState<PracticeMode>("focus");
+  // Scenes whose retry the server granted, until the session view says so.
+  const [retried, setRetried] = useState<ReadonlySet<string>>(() => new Set());
+  const [timing, setTiming] = useState<{ start: number; end: number | null } | null>(null);
   // Ref, not state: answer() must see the in-flight flag synchronously,
   // before React re-renders. It stops a double-click posting the same answer
   // twice (the second POST would 409 already_answered).
   const inFlight = useRef(false);
 
-  const start = useCallback(async (seed?: number) => {
+  const create = useCallback(async (body: PracticeSessionStart) => {
+    setMode(body.mode ?? "focus");
     setState("starting");
     setFailure(null);
     try {
-      const { data, error: err, response } = await client.POST("/practice/sessions", {
-        body: seed === undefined ? {} : { seed },
-      });
+      const { data, error: err, response } = await client.POST("/practice/sessions", { body });
       if (!data) {
         setFailure(apiFailure(err, response.status));
         setState("error");
         return;
       }
       setAnswers(new Map());
+      setRetried(new Set());
+      setTiming({ start: Date.now(), end: null });
       setSession(data);
       setState(data.state === "complete" ? "done" : "active");
     } catch {
@@ -115,6 +167,22 @@ export function usePractice(client: ApiClient): PracticeView {
       setState("error");
     }
   }, [client]);
+
+  const start = useCallback(
+    (seed?: number) => create(seed === undefined ? {} : { seed }),
+    [create],
+  );
+
+  const startSpeedRun = useCallback(
+    (seed?: number) => create({ mode: "verb_pairs", ...(seed === undefined ? {} : { seed }) }),
+    [create],
+  );
+
+  // Stops the clock once; later calls keep the first time.
+  const finish = useCallback(() => {
+    const now = Date.now();
+    setTiming((prev) => (prev && prev.end === null ? { ...prev, end: now } : prev));
+  }, []);
 
   const refetch = useCallback(async (): Promise<boolean> => {
     if (!session) return false;
@@ -126,6 +194,7 @@ export function usePractice(client: ApiClient): PracticeView {
         setSession(refreshed.data);
         setState(refreshed.data.state === "complete" ? "done" : "active");
         setFailure(null);
+        if (refreshed.data.state === "complete") finish();
         return true;
       }
       setFailure(apiFailure(refreshed.error, refreshed.response.status));
@@ -138,11 +207,15 @@ export function usePractice(client: ApiClient): PracticeView {
       setFailure(UNREACHABLE_FAILURE);
       return false;
     }
-  }, [client, session]);
+  }, [client, finish, session]);
 
-  const answer = useCallback(
-    async (exerciseId: string, optionId: string) => {
-      if (!session || inFlight.current) return;
+  // One answer of any shape: post it, mark it, refetch. True once the server has it.
+  const post = useCallback(
+    async (
+      exerciseId: string,
+      body: { optionId: string } | { text: string } | { giveUp: true },
+    ): Promise<boolean> => {
+      if (!session || inFlight.current) return false;
       inFlight.current = true;
       setPending(true);
       setFailure(null);
@@ -151,7 +224,7 @@ export function usePractice(client: ApiClient): PracticeView {
           "/practice/sessions/{sessionId}/answers",
           {
             params: { path: { sessionId: session.id } },
-            body: { exerciseId, optionId },
+            body: { exerciseId, ...body },
           },
         );
         if (!data) {
@@ -161,26 +234,49 @@ export function usePractice(client: ApiClient): PracticeView {
             setSession(null);
             setState("error");
           }
-          return;
+          return false;
         }
         // Mark it before refetching, so a failing refresh still shows feedback.
-        setAnswers((prev) =>
-          new Map(prev).set(exerciseId, {
-            chosenOptionId: optionId,
-            correctOptionId: data.correctOptionId,
-            correct: data.correct,
-          }),
-        );
+        if (data.retry) {
+          setRetried((prev) => new Set(prev).add(exerciseId));
+        } else {
+          if (data.state === "complete") finish();
+          setAnswers((prev) =>
+            new Map(prev).set(exerciseId, {
+              chosenOptionId: "optionId" in body ? body.optionId : "",
+              correctOptionId: data.correctOptionId ?? "",
+              correct: data.correct,
+              ...(data.verdict ? { verdict: data.verdict } : {}),
+            }),
+          );
+        }
         await refetch();
+        return true;
       } catch {
         setFailure(UNREACHABLE_FAILURE);
+        return false;
       } finally {
         inFlight.current = false;
         setPending(false);
       }
     },
-    [client, refetch, session],
+    [client, finish, refetch, session],
   );
+
+  const answer = useCallback(
+    async (exerciseId: string, optionId: string) => {
+      await post(exerciseId, { optionId });
+    },
+    [post],
+  );
+
+  const submitText = useCallback(
+    async (exerciseId: string, text: string) =>
+      text.trim() === "" ? false : post(exerciseId, { text }),
+    [post],
+  );
+
+  const giveUp = useCallback((exerciseId: string) => post(exerciseId, { giveUp: true }), [post]);
 
   const exercises = useMemo<ExerciseView[]>(() => {
     if (!session) return [];
@@ -189,13 +285,32 @@ export function usePractice(client: ApiClient): PracticeView {
       // fall back to what the session view reveals for answered exercises —
       // that is all a reloaded Learner has.
       const local = answers.get(ex.id);
-      const feedback: AnswerFeedback | null = local
-        ? local
-        : ex.answered
+      // A Scene's texts are only in the session view, so keep them under the
+      // locally recorded verdict.
+      const revealed: AnswerFeedback | null = ex.answered
+        ? {
+            chosenOptionId: ex.chosenOptionId ?? "",
+            correctOptionId: ex.correctOptionId ?? "",
+            correct: ex.correct === true,
+            ...(ex.kind === "verb_pair"
+              ? {
+                  verdict: ex.verdict,
+                  givenText: ex.givenText,
+                  answerText: ex.answerText,
+                  partnerText: ex.partnerText,
+                  reason: ex.reason,
+                }
+              : {}),
+          }
+        : null;
+      const feedback: AnswerFeedback | null = local ? { ...revealed, ...local } : revealed;
+      const scene: SceneView | null =
+        ex.kind === "verb_pair"
           ? {
-              chosenOptionId: ex.chosenOptionId ?? "",
-              correctOptionId: ex.correctOptionId ?? "",
-              correct: ex.correct === true,
+              cue: ex.cue ?? "",
+              form: ex.form ?? "",
+              blankHasParticle: ex.blankHasParticle === true,
+              retry: feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
             }
           : null;
       return {
@@ -210,9 +325,10 @@ export function usePractice(client: ApiClient): PracticeView {
         options: ex.options ?? [],
         answered: ex.answered,
         feedback,
+        scene,
       };
     });
-  }, [session, answers, language]);
+  }, [session, answers, retried, language]);
 
   const current = useMemo(() => exercises.find((ex) => !ex.answered) ?? null, [exercises]);
 
@@ -231,8 +347,13 @@ export function usePractice(client: ApiClient): PracticeView {
     target: session?.targetSize ?? session?.exercises.length ?? 0,
     pending,
     error,
+    mode,
+    elapsedMs: timing && timing.end !== null ? timing.end - timing.start : null,
     start,
+    startSpeedRun,
     answer,
+    submitText,
+    giveUp,
     refresh: refetch,
   };
 }

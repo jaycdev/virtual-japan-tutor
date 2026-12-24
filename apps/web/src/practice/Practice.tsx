@@ -8,13 +8,14 @@
 //   Enter     submit the focused option, or Continue once an answer has landed
 //   Arrows    move between options (Home and End jump to the ends)
 //
+// A Speed-Run Scene is typed instead (SceneCard.tsx), with its own keys.
+//
 // Each new Exercise puts focus on its first option, and an answer that lands
 // moves focus to Continue, so the next key always does something useful. The
 // feedback line is a polite live region that is always in the DOM, so a screen
 // reader announces the verdict as it appears.
 import type { ApiClient } from "@vjt/api-client";
 import {
-  displayPrompt,
   exerciseInstructionKey,
   pluralEn,
   translatePlain,
@@ -32,17 +33,20 @@ import { Button } from "@/components/ui/button";
 import { T } from "@/components/Text.tsx";
 import { EmptyState, ErrorState, SkeletonLines } from "@/components/states";
 import { cn } from "@/lib/utils";
+import { SceneCard } from "./SceneCard.tsx";
+import { PracticeCard, PromptText, SessionProgress } from "./shared.tsx";
+import { SpeedRunResults } from "./SpeedRunResults.tsx";
 
 export function Practice({ client, seed }: { client: ApiClient; seed?: number }) {
   const practice = usePractice(client);
-  const { start, answer, refresh } = practice;
+  const { start, startSpeedRun, answer, submitText, giveUp, refresh } = practice;
   // The exercise on screen. It stays up after answering so the Learner sees
   // what was right, even when the last answer has finished the session;
   // Continue is what moves on to the results.
   const [shownId, setShownId] = useState<string | null>(null);
-  // The answer the Learner last tried, so Retry can re-post it when the POST
-  // failed rather than the follow-up refresh.
-  const lastAttempt = useRef<{ exerciseId: string; optionId: string } | null>(null);
+  // Re-posts the answer the Learner last tried, for when the POST failed rather
+  // than the follow-up refresh.
+  const lastAttempt = useRef<(() => void) | null>(null);
   // Deep link (/practice?storyId=): the session starts on arrival, keyed on the
   // seed so a different Story's link restarts the session too. The ref swallows
   // Strict Mode's double effect.
@@ -61,6 +65,12 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
     [start],
   );
 
+  const startRun = () => {
+    lastAttempt.current = null;
+    setShownId(null);
+    void startSpeedRun();
+  };
+
   useEffect(() => {
     if (seed === undefined || startedSeed.current === seed) return;
     startedSeed.current = seed;
@@ -76,7 +86,7 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
     if (answered || !attempt) {
       void refresh();
     } else {
-      void answer(attempt.exerciseId, attempt.optionId);
+      attempt();
     }
   };
 
@@ -94,11 +104,24 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
 
   const answerShown = (exerciseId: string, optionId: string) => {
     setShownId(exerciseId);
-    lastAttempt.current = { exerciseId, optionId };
-    void answer(exerciseId, optionId);
+    lastAttempt.current = () => void answer(exerciseId, optionId);
+    lastAttempt.current();
   };
 
-  const practiceAgain = () => startSession(sessionSeed.current);
+  // A typed answer or a give up. Once the server has it, Retry only refreshes:
+  // re-posting would use up a Scene's free retry.
+  const sendScene = (exerciseId: string, send: () => Promise<boolean>) => {
+    setShownId(exerciseId);
+    const attempt = () =>
+      void send().then((landed) => {
+        if (landed && lastAttempt.current === attempt) lastAttempt.current = null;
+      });
+    lastAttempt.current = attempt;
+    attempt();
+  };
+
+  const speedRun = practice.mode === "verb_pairs";
+  const practiceAgain = () => (speedRun ? startRun() : startSession(sessionSeed.current));
 
   const shown = shownId ? practice.exercises.find((ex) => ex.id === shownId) : undefined;
   // After the session completes, the card stays up only while the last answer's
@@ -107,9 +130,28 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
 
   let body: ReactNode;
   if (practice.state === "idle" || practice.state === "error") {
-    body = <StartPractice error={practice.error} onStart={() => startSession(seed)} />;
+    body = (
+      <StartPractice
+        error={practice.error}
+        onRetry={() => (speedRun ? startRun() : startSession(seed))}
+        onStart={() => startSession(seed)}
+        onStartSpeedRun={startRun}
+      />
+    );
   } else if (practice.state === "starting") {
     body = <StartingCard />;
+  } else if (card?.scene) {
+    body = (
+      <SceneCard
+        practice={practice}
+        current={card}
+        scene={card.scene}
+        onContinue={onContinue}
+        onRetry={() => retryActive(card.id)}
+        onSubmit={(text) => sendScene(card.id, () => submitText(card.id, text))}
+        onGiveUp={() => sendScene(card.id, () => giveUp(card.id))}
+      />
+    );
   } else if (card) {
     body = (
       <ActivePractice
@@ -125,7 +167,11 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
     // Learner never played.
     body = <NothingToPractise />;
   } else if (practice.state === "done") {
-    body = <PracticeResults practice={practice} onAgain={practiceAgain} />;
+    body = speedRun ? (
+      <SpeedRunResults practice={practice} onAgain={practiceAgain} />
+    ) : (
+      <PracticeResults practice={practice} onAgain={practiceAgain} />
+    );
   } else {
     body = (
       <p className="text-body text-muted-foreground">
@@ -144,40 +190,11 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
           here: the app shell's route announcer is one, and the two must not be
           confused (aria-live alone is enough for a persistent region). */}
       <p data-testid="practice-status" aria-live="polite" className="text-body text-muted-foreground">
-        {practice.state === "starting" ? <T k="practice.building" /> : ""}
+        {practice.state === "starting" ? <T k={speedRun ? "practice.speedRunBuilding" : "practice.building"} /> : ""}
       </p>
       {body}
     </section>
   );
-}
-
-/**
- * A prompt with its cloze blank kept whole. displayPrompt glues the blank to
- * its punctuation; here each run of blanks is also a nowrap span, because a
- * browser may otherwise break a long blank between two underscores at narrow
- * widths (checked at 390 px).
- */
-function PromptText({ text }: { text: string }) {
-  return (
-    <>
-      {displayPrompt(text)
-        .split(/([＿_]+)/u)
-        .map((part, index) =>
-          index % 2 === 1 ? (
-            <span key={index} className="whitespace-nowrap">
-              {part}
-            </span>
-          ) : (
-            part
-          ),
-        )}
-    </>
-  );
-}
-
-/** The one card shape shared by the start, exercise, empty and results states (ui-plan 4.3). */
-function PracticeCard({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-5 rounded-lg border border-border bg-card p-6">{children}</div>;
 }
 
 /**
@@ -187,16 +204,34 @@ function PracticeCard({ children }: { children: ReactNode }) {
 const BLOCKED_KEY_TARGETS =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
-function StartPractice({ error, onStart }: { error: string | null; onStart: () => void }) {
+function StartPractice({
+  error,
+  onRetry,
+  onStart,
+  onStartSpeedRun,
+}: {
+  error: string | null;
+  onRetry: () => void;
+  onStart: () => void;
+  onStartSpeedRun: () => void;
+}) {
   return (
     <PracticeCard>
-      {error ? <ErrorState message={error} onRetry={onStart} /> : null}
+      {error ? <ErrorState message={error} onRetry={onRetry} /> : null}
       <p className="text-body text-muted-foreground">
         <T k="practice.intro" />
       </p>
       <div>
         <Button onClick={onStart}>
           <T k="practice.start" />
+        </Button>
+      </div>
+      <div className="flex flex-col items-start gap-2 border-t border-border pt-5">
+        <p className="text-body text-muted-foreground">
+          <T k="practice.speedRunIntro" />
+        </p>
+        <Button variant="secondary" onClick={onStartSpeedRun}>
+          <T k="practice.speedRunStart" />
         </Button>
       </div>
     </PracticeCard>
@@ -248,25 +283,12 @@ function ActivePractice({
   onRetry: () => void;
   onAnswer: (exerciseId: string, optionId: string) => void;
 }) {
-  const { language, tp } = useT();
-  const answeredCount = practice.exercises.filter((ex) => ex.answered).length;
-  const skipped = practice.session?.skipped ?? 0;
+  const { language } = useT();
   const feedback = current.feedback;
-  // Named from the exercise on screen, not the answered count: the card keeps
-  // showing an answered exercise while its feedback is up.
-  const position = practice.exercises.findIndex((ex) => ex.id === current.id) + 1;
   // Settled once the answer landed; pending covers the request in flight, so a
   // double press cannot post the same answer twice.
   const settled = feedback !== null;
   const locked = settled || practice.pending;
-  const percent = practice.target ? Math.round((answeredCount / practice.target) * 100) : 0;
-  // aria-valuetext needs plain text, so the visible line below renders <T>
-  // elements and this stays a resolved string (issue #125).
-  const progressText =
-    tp("practice.exerciseOf", { n: Math.max(1, position), total: practice.target }) +
-    (skipped > 0
-      ? ` ${tp("practice.skipped", { count: skipped, plural: pluralEn(language, skipped) })}`
-      : "");
 
   const continueRef = useRef<HTMLButtonElement | null>(null);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -362,31 +384,7 @@ function ActivePractice({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <p className="text-caption text-muted-foreground">
-          <T k="practice.exerciseOf" params={{ n: Math.max(1, position), total: practice.target }} />
-          {skipped > 0 ? (
-            <>
-              {" "}
-              <T k="practice.skipped" params={{ count: skipped, plural: pluralEn(language, skipped) }} />
-            </>
-          ) : null}
-        </p>
-        <div
-          role="progressbar"
-          aria-label={tp("practice.progressAria")}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          aria-valuetext={progressText}
-          className="h-1 w-full overflow-hidden rounded-full bg-muted"
-        >
-          <div
-            className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none"
-            style={{ width: `${percent}%` }}
-          />
-        </div>
-      </div>
+      <SessionProgress practice={practice} current={current} />
       <PracticeCard>
         <div className="flex flex-col gap-3">
           <p id={instructionId} className="text-small text-muted-foreground">
