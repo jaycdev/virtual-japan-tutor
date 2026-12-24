@@ -14,9 +14,8 @@
 //
 // Weak Signals (issue #12's second half) land in the weak_signals table
 // exactly as mastery reads it: kind, ref, free-text reason, occurred_at.
-// Reader-originated signals (a dictionary lookup held past the threshold,
-// an opened token menu, unblurring a Sentence Translation) arrive over the
-// API; the service validates every item is the Learner's own Known Item
+// Reader-originated signals (a Lookup pinned or opened, the web Lookup Menu
+// opened, unblurring a Sentence Translation) arrive over the API; the service validates every item is the Learner's own Known Item
 // before storing it, so a crafted client cannot signal arbitrary keys.
 package itemlist
 
@@ -49,8 +48,8 @@ const MinedListName = "Mined"
 // ReaderWeakSignal reasons the story reader reports (issue #12). Stored
 // verbatim in weak_signals.signal; mastery's cost does not care which.
 const (
-	SignalLookup            = "lookup"             // a dictionary lookup held past the Learner's threshold
-	SignalMenuOpen          = "menu_open"          // the token menu opened — uncertainty, even if brief
+	SignalLookup            = "lookup"             // a Lookup: pinned or opened (Android), menu opened (web)
+	SignalMenuOpen          = "menu_open"          // accepted, but no current client sends it
 	SignalTranslationUnblur = "translation_unblur" // a blurred Sentence Translation revealed
 	// SignalBoostingList is server-side: a Known Item saved into a Boosting
 	// List is the Learner flagging it as shaky.
@@ -403,7 +402,7 @@ func (s *Service) Members(ctx context.Context, userID, listID uuid.UUID) ([]Memb
 }
 
 // WriteReaderSignals stores Weak Signals the story reader reported (issue
-// #12): a lookup held past the Learner's threshold, an opened token menu, or
+// #12): a Lookup pinned or opened, the web Lookup Menu opened, or
 // an unblurred Sentence Translation. Trust decision (documented for the
 // ticket): these arrive from the client, which knows only what the server
 // already showed it — but a malicious client could invent keys. The gate is

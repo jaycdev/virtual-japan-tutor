@@ -8,8 +8,8 @@ import { apiFailure, renderFailure, UNREACHABLE_FAILURE, type Failure } from "./
  * The Learner's reader preferences (issue #11, extended by issue #12), kept
  * on the server so the reading experience is the same in every session and on
  * every device — the Reading Panel's translation starts blurred or not
- * exactly as the Learner left it, and the Lookup Menu's hold threshold is the
- * one the Learner configured. Separate from the Story settings on purpose:
+ * exactly as the Learner left it, and Read Aloud speaks in the chosen voice.
+ * Separate from the Story settings on purpose:
  * those steer future generation; these steer how a story is read right now.
  *
  * The PUT body always carries the blur preference (the spec requires it); the
@@ -34,11 +34,6 @@ export interface ReadingSettingsView {
   state: ReadingSettingsState;
   /** Persist the blur preference; the server's answer becomes the new state. */
   setBlurTranslation(blur: boolean): Promise<ActionResult>;
-  /**
-   * Persist the lookup-hold threshold in ms (0 signals every lookup; the
-   * server default is 800); the server's answer becomes the new state.
-   */
-  setLookupHoldMs(ms: number): Promise<ActionResult>;
   /** Persist the Read Aloud voice (free text, e.g. `alloy`); the server's answer becomes the new state. */
   setSpeechVoice(voice: string): Promise<ActionResult>;
   /** Re-fetch after an error. */
@@ -91,17 +86,10 @@ export function useReadingSettings(client: ApiClient): ReadingSettingsView {
   );
 
   // Only a loaded settings panel can call a setter, so nothing is stored
-  // before the first load; a field the client does not know is left out and
+  // before the first load; a field the client does not send is left out and
   // the server keeps the stored value (the single source of defaults).
   const setBlurTranslation = useCallback(
-    async (blurTranslation: boolean): Promise<ActionResult> =>
-      put({ blurTranslation, lookupHoldMs: last.current?.lookupHoldMs }),
-    [put],
-  );
-
-  const setLookupHoldMs = useCallback(
-    async (lookupHoldMs: number): Promise<ActionResult> =>
-      put({ blurTranslation: last.current?.blurTranslation ?? true, lookupHoldMs }),
+    async (blurTranslation: boolean): Promise<ActionResult> => put({ blurTranslation }),
     [put],
   );
 
@@ -118,5 +106,5 @@ export function useReadingSettings(client: ApiClient): ReadingSettingsView {
     return { status: "error", message: renderFailure(language, held.failure) };
   }, [held, language]);
 
-  return { state, setBlurTranslation, setLookupHoldMs, setSpeechVoice, reload };
+  return { state, setBlurTranslation, setSpeechVoice, reload };
 }

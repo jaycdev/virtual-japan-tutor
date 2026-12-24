@@ -46,7 +46,7 @@ export function Shell({ children }: { children: ReactNode }) {
     >
       <View className="flex-1">{children}</View>
       {!isReaderRoute(pathname) && <TabBar active={active} onSelect={select} />}
-      {/* the reader's Lookup menu and windows portal here (RN Primitives) */}
+      {/* the reader's windows and sheets portal here (RN Primitives) */}
       <PortalHost />
     </View>
   );

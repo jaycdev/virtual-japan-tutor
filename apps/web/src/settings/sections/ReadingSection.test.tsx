@@ -14,14 +14,12 @@ function renderReading(overrides: Partial<FakeState> = {}) {
   return state;
 }
 
-const HOLD_LABEL = "Lookup hold before a Weak Signal (ms, 0–10000)";
-
 describe("Settings › Reading", () => {
   it("prefills the stored settings", async () => {
     renderReading({ reading: { blurTranslation: true, lookupHoldMs: 350, speechVoice: "alloy" } });
     const blur = await screen.findByRole("switch", { name: "Blur the translation behind Weak Signals" });
     expect((blur as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByLabelText(HOLD_LABEL) as HTMLInputElement).value).toBe("350");
+    expect((screen.getByLabelText("Read Aloud voice") as HTMLInputElement).value).toBe("alloy");
   });
 
   it("saves the blur switch on its own, and announces it", async () => {
@@ -32,43 +30,19 @@ describe("Settings › Reading", () => {
     await waitFor(() => {
       const put = state.writes.find((w) => w.path === "/reading-settings");
       expect(put?.method).toBe("PUT");
-      expect(put?.body).toEqual({ blurTranslation: false, lookupHoldMs: 800 });
+      expect(put?.body).toEqual({ blurTranslation: false });
     });
     expect(await screen.findByText("Saved.")).toBeTruthy();
   });
 
-  it("rejects a hold that is not a whole number of milliseconds", async () => {
-    const state = renderReading();
-    await screen.findByRole("switch", { name: "Blur the translation behind Weak Signals" });
-    fireEvent.change(screen.getByLabelText(HOLD_LABEL), { target: { value: "12.5" } });
-
-    expect(await screen.findByText("The hold is a whole number of milliseconds from 0 to 10000.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Save reading settings" }).hasAttribute("disabled")).toBe(true);
-    expect(state.writes.find((w) => w.path === "/reading-settings")).toBeUndefined();
-  });
-
-  it("saves a new hold, and the field goes back to the stored value", async () => {
-    const state = renderReading({ reading: { blurTranslation: false, lookupHoldMs: 800, speechVoice: "alloy" } });
-    await screen.findByRole("switch", { name: "Blur the translation behind Weak Signals" });
-    fireEvent.change(screen.getByLabelText(HOLD_LABEL), { target: { value: "250" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save reading settings" }));
-
-    await waitFor(() => {
-      const put = state.writes.find((w) => w.path === "/reading-settings");
-      expect(put?.body).toEqual({ blurTranslation: false, lookupHoldMs: 250 });
-    });
-    expect(await screen.findByText("Saved. The reader uses this from the next lookup on.")).toBeTruthy();
-    expect((screen.getByLabelText(HOLD_LABEL) as HTMLInputElement).value).toBe("250");
-  });
-
   it("shows the server's message when the save fails", async () => {
     const state = renderReading();
-    state.failNext["PUT /reading-settings"] = "The hold must be 0 or more.";
+    state.failNext["PUT /reading-settings"] = "The database is read-only.";
     await screen.findByRole("switch", { name: "Blur the translation behind Weak Signals" });
     await userEvent.click(screen.getByRole("switch", { name: "Blur the translation behind Weak Signals" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("The hold must be 0 or more.");
+    expect(alert.textContent).toContain("The database is read-only.");
   });
 
   it("prefills the Read Aloud voice and saves a new one without touching the other settings", async () => {
@@ -82,7 +56,7 @@ describe("Settings › Reading", () => {
 
     await waitFor(() => {
       const put = state.writes.find((w) => w.path === "/reading-settings");
-      // Only the blur preference (required) and the voice: the hold stays as stored.
+      // Only the blur preference (required) and the voice: the hold older apps use stays as stored.
       expect(put?.body).toEqual({ blurTranslation: false, speechVoice: "jf_alpha" });
     });
     expect(await screen.findByText("Saved.")).toBeTruthy();

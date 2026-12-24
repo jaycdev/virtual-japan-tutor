@@ -53,10 +53,10 @@ export default defineConfig({
       "react-native-screens": fileURLToPath(new URL("./test/react-native-screens-stub.tsx", import.meta.url)),
       // --- #44: expo-router boots under jsdom; expo-modules-core needs the native host.
       "expo-modules-core": fileURLToPath(new URL("./test/cjs-stubs/expo-modules-core.cjs", import.meta.url)),
-      // --- #45: the reader's Lookup menu and windows use Popover/Dialog. Expo picks the
+      // --- #45: the reader's windows and sheets use Popover/Dialog. Expo picks the
       // primitives' .web build per platform and jsdom is "web", so tests follow web —
       // the native build gates its Portal on measure(), which jsdom does not implement:
-      // aliased to native, Popover/Dialog content never renders and the menu/window
+      // aliased to native, Popover/Dialog content never renders and the window
       // tests would pass (or fail) for the wrong reason. Expo really does resolve the
       // web files: the primitives resolve the same way, by platform extension.
       "@rn-primitives/popover": fileURLToPath(new URL("../../node_modules/@rn-primitives/popover/dist/popover.web.mjs", import.meta.url)),

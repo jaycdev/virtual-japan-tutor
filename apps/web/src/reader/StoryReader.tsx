@@ -39,10 +39,9 @@ import { DictionaryBody, GrammarBody, ReaderDialog, SaveBody } from "./Overlays.
 import { StoryText, type StoryTextHandlers } from "./StoryText.tsx";
 
 /**
- * The web Story reader (issue #77, ui-plan 4.1). It is the phone reader's
- * behaviour on a desktop page: the same Reading Panel rules, the same Lookup
- * copy and the same Weak Signals, with the input the browser has instead of a
- * touch hold:
+ * The web Story reader (issue #77, ui-plan 4.1). It shares the phone reader's
+ * Lookup copy and Weak Signal items, with the browser's own input (the phone
+ * selects by tapping, issue #171):
  *
  *   hover or focus a word   the Reading Panel shows its Lookup;
  *   click (or Enter) a word a Lookup Menu opens next to it: Dictionary Entry,

@@ -10,18 +10,24 @@ import { AppState, Text, View } from "react-native";
 import { fakeBackHandler, type FakeBackHandler } from "../../test/back-handler-fake.ts";
 import { flushPressConfig } from "../../test/press-config.ts";
 import { setBackHandlerForTests } from "../useHardwareBack.ts";
-import { reduceHold, type ReadAloudPlayer, type Rect } from "@vjt/core";
+import { PIN_SIGNAL_MS, translatePlain, type ReadAloudPlayer } from "@vjt/core";
+import type { Rect } from "./measure.ts";
 import { StoryReader } from "./StoryReader.tsx";
-import { StoryParagraph, type TokenHandlers } from "./StoryText.tsx";
+import { StoryParagraph } from "./StoryText.tsx";
 import { StoryTextSizeProvider, useStoryTextSize, type StoryTextSize } from "../storysize/index.tsx";
 
-// Pass the module through untouched except for wrapping reduceHold in a spy:
-// one test then proves the SHIPPED reader runs the pure machine (issue #14
-// review, major 2), while every other test behaves exactly as before. The
-// machine now lives in @vjt/core (issue #77), so that is the module to wrap.
+// Pass the module through, spying on the one call every paragraph render makes:
+// it proves which paragraphs React.memo skipped.
+const paragraphRenders = vi.hoisted(() => [] as string[]);
 vi.mock("@vjt/core", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@vjt/core")>();
-  return { ...mod, reduceHold: vi.fn(mod.reduceHold) };
+  return {
+    ...mod,
+    sentenceSegments: (sentence: Parameters<typeof mod.sentenceSegments>[0]) => {
+      paragraphRenders.push(sentence.ja);
+      return mod.sentenceSegments(sentence);
+    },
+  };
 });
 
 // Per-device settings persist in the Android secure store; the test host swaps it for
@@ -47,15 +53,14 @@ vi.mock("../mining/media.ts", async (importOriginal) => {
 afterEach(cleanup);
 
 /**
- * The Story Reader (issue #14, standalone since #48) driven through the real
- * gesture stack: react-native-web runs the RN responder system in jsdom, so
- * press / slide / release are mousedown / mousemove / mouseup on the token —
- * exactly the events the Lookup Menu machine sees on Android. Geometry (menu
- * rects, viewport) is injected through the props the `/stories/:id` route
- * would pass, because jsdom measures everything as zero.
+ * The Story Reader (issue #14, standalone since #48; tap-to-select since #171).
+ * A tap is a click on react-native-web's Pressable; a swipe the ScrollView takes
+ * over is a mouse-down, a scroll, then the click the browser would not turn into
+ * a press. Geometry is injected through `measure`, as jsdom measures zero.
  */
 
-const HOLD_MS = 30;
+/** The hold setting older app versions still read; this reader neither shows nor sends it. */
+const HOLD_MS = 800;
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -134,6 +139,19 @@ function fakeApi(
     allKnownPhrase?: boolean;
     /** The Learner's Mined Sentences (issue #151); a Dictionary Entry lists those that target its word. */
     mined?: MinedSentence[];
+    /** How many GETs of the で entry (990102) fail before it answers. */
+    deFails?: number;
+    /** `true` fails every add to an Item List with this id. */
+    failAdd?: string;
+    /** `true` fails every removal from a list. */
+    failRemove?: boolean;
+    /** Holds every add to a list until this resolves. */
+    addGate?: Promise<void>;
+    /** Holds an add to the list `l2`, or the creation of a list, until this resolves. */
+    moveGate?: Promise<void>;
+    createGate?: Promise<void>;
+    /** Gives べんきょう, which has no entry and no Grammar Span, a grammar hint. */
+    hint?: boolean;
   } = {},
 ) {
   const storyView = {
@@ -171,7 +189,15 @@ function fakeApi(
             tag: opts.allKnownPhrase ? "known" : "unknown",
             showFurigana: false,
           },
-          { surface: "べんきょう", start: 5, end: 9, reading: "勉強", tag: "unknown", showFurigana: true },
+          {
+            surface: "べんきょう",
+            start: 5,
+            end: 9,
+            reading: "勉強",
+            tag: "unknown",
+            showFurigana: true,
+            grammarHint: opts.hint ? { pattern: "～は", meaning: "marks the topic" } : undefined,
+          },
           { surface: "しました", start: 9, end: 13, reading: "しました", tag: "unknown", showFurigana: true },
         ],
         grammarSpans: [
@@ -193,7 +219,9 @@ function fakeApi(
         tokens: [
           { surface: "みせ", start: 0, end: 2, reading: "みせ", entSeq: 990103, tag: "unknown", showFurigana: false },
           { surface: "に", start: 2, end: 3, reading: "に", tag: "unknown", showFurigana: false },
-          { surface: "いきました", start: 3, end: 7, reading: "いきました", tag: "unknown", showFurigana: true },
+          { surface: "いきました", start: 3, end: 8, reading: "いきました", tag: "unknown", showFurigana: true },
+          // The server sends punctuation as a token too; the first sentence's 。 stays a gap.
+          { surface: "。", start: 8, end: 9, reading: "。", tag: "known", showFurigana: false },
         ],
         grammarSpans: [
           {
@@ -304,6 +332,8 @@ function fakeApi(
     if (/^\/mining\/sentences\/[^/]+\/voice-clip$/.test(pathname) && request.method === "GET") {
       return new Response(new TextEncoder().encode("voice-clip"), { status: 200, headers: { "Content-Type": "audio/ogg" } });
     }
+    if (pathname === "/dictionary/entries/990102" && (opts.deFails ?? 0) < requests.filter((r) => r.path === pathname).length)
+      return json(200, { ...MISE_ENTRY, entSeq: 990102, headword: "で", reading: "で", senses: [{ glosses: ["at"], partsOfSpeech: [] }] });
     const entry = pathname.match(/^\/dictionary\/entries\/(\d+)$/)?.[1];
     if (entry === "990101") return json(200, SCHOOL_ENTRY);
     if (entry === "990103") return json(200, MISE_ENTRY);
@@ -313,6 +343,7 @@ function fakeApi(
       return json(200, { items: itemLists, defaultListId: "l1" });
     }
     if (pathname === "/item-lists" && request.method === "POST") {
+      if (opts.createGate) await opts.createGate;
       const name = String((body as { name?: string }).name ?? "");
       if (itemLists.some((l) => l.name.toLowerCase() === name.toLowerCase())) {
         return json(409, { code: "duplicate_name", message: "Another list already has that name." });
@@ -323,6 +354,13 @@ function fakeApi(
     }
     const listMatch = pathname.match(/^\/item-lists\/([^/]+)\/items$/);
     if (listMatch && itemLists.some((l) => l.id === listMatch[1]) && request.method === "POST") {
+      if (opts.addGate) await opts.addGate;
+      if (opts.moveGate && listMatch[1] === "l2") await opts.moveGate;
+      if (opts.failAdd === listMatch[1]) return json(500, { code: "internal", message: "add exploded" });
+      return new Response(null, { status: 204 });
+    }
+    if (listMatch && request.method === "DELETE") {
+      if (opts.failRemove) return json(500, { code: "internal", message: "remove exploded" });
       return new Response(null, { status: 204 });
     }
     if (pathname === "/weak-signals" && request.method === "POST") return new Response(null, { status: 204 });
@@ -346,20 +384,8 @@ function fakeApi(
   return { client, requests };
 }
 
-/**
- * Menu geometry the release hit-test reads: press point (300, 300), option
- * rows stacked below it. (300, 337) sits over Dictionary, (300, 387) Grammar,
- * (300, 437) Save, (300, 487) Save to…; (5, 5) is over nothing.
- */
-const RECTS: Record<string, Rect> = {
-  "token-menu": { x: 220, y: 312, width: 160, height: 200 },
-  "menu-option-dictionary": { x: 220, y: 312, width: 160, height: 50 },
-  // The Phrase row takes the grammar row's place in a phrase word's menu (no Grammar row there).
-  "menu-option-phraseDictionary": { x: 220, y: 362, width: 160, height: 50 },
-  "menu-option-grammar": { x: 220, y: 362, width: 160, height: 50 },
-  "menu-option-save": { x: 220, y: 412, width: 160, height: 50 },
-  "menu-option-saveTo": { x: 220, y: 462, width: 160, height: 50 },
-};
+/** Window rectangles `measure` answers with, by testID; a test sets what it needs. */
+let rects: Record<string, Rect> = {};
 
 /** What the next ReaderHarness passes the reader for Read Aloud (#143): a fake player, and focus. */
 let readerExtras: { createPlayer?: () => ReadAloudPlayer; active?: boolean } = {};
@@ -421,7 +447,7 @@ function ReaderHarness({ client }: { client: ApiClient }) {
       story={story}
       onBack={() => setBackToHost(true)}
       onPractice={(id) => practiceCalls.push(id)}
-      measure={(testID) => RECTS[testID] ?? null}
+      measure={(testID) => rects[testID] ?? null}
       {...readerExtras}
     />
   );
@@ -431,7 +457,7 @@ async function openStory(client: ApiClient, language: InterfaceLanguage = "en") 
   renderReader(client, language);
   await screen.findByTestId("back-to-stories");
   // The reader fetches reading settings + Item Lists on mount; give their
-  // mocked responses time to land before any gesture reads them.
+  // mocked responses time to land before any tap reads them.
   await act(async () => {
     await new Promise((r) => setTimeout(r, 30));
   });
@@ -445,11 +471,32 @@ const token = (sentence: number, index: number) => screen.getByTestId(`token-${s
  * cascade) tests walk the fiber from a rendered element. RN attaches the
  * fiber to each host element under a `__reactFiber$…` key.
  */
-type Fiber = { memoizedProps: Record<string, unknown> | null; return: Fiber | null };
+type Fiber = {
+  memoizedProps: Record<string, unknown> | null;
+  return: Fiber | null;
+  child: Fiber | null;
+  sibling: Fiber | null;
+  stateNode: unknown;
+};
 
+/**
+ * The key on a DOM node can point at the previous render's fiber, whose props
+ * are stale after a class-only update, so this finds the node in the tree the
+ * root currently shows.
+ */
 function fiberFrom(el: Element): Fiber | null {
   const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
-  return key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null;
+  let top = key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null;
+  if (!top) return null;
+  while (top.return) top = top.return;
+  const stack: Fiber[] = [(top.stateNode as { current: Fiber }).current];
+  while (stack.length > 0) {
+    const f = stack.pop()!;
+    if (f.stateNode === el) return f;
+    if (f.child) stack.push(f.child);
+    if (f.sibling) stack.push(f.sibling);
+  }
+  return null;
 }
 
 /**
@@ -465,6 +512,22 @@ function fiberClassTokens(el: Element): string[] {
     f = f.return;
   }
   return out;
+}
+
+/** Report a layout to the nearest `onLayout` above a testID'd element (jsdom lays nothing out). */
+function layout(testID: string, height: number) {
+  let f = fiberFrom(screen.getByTestId(testID));
+  while (f && typeof f.memoizedProps?.onLayout !== "function") f = f.return;
+  act(() => (f!.memoizedProps!.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { height } } }));
+}
+
+/** A promise a test releases by hand. */
+function gate() {
+  let release = () => {};
+  const promise = new Promise<void>((r) => {
+    release = r;
+  });
+  return { promise, release: () => act(async () => release()) };
 }
 
 /** True when the testID'd element or an ancestor/descendant carries the class. */
@@ -492,19 +555,36 @@ function cssValue(el: HTMLElement, classPrefix: string, property: string): strin
   return null;
 }
 
-/** Finger down at (x, y) and held past the Lookup threshold. */
-async function pressAndHold(sentence: number, index: number, x = 300, y = 300) {
-  fireEvent.mouseDown(token(sentence, index), { clientX: x, clientY: y });
-  await act(async () => {
-    await new Promise((r) => setTimeout(r, HOLD_MS + 30));
-  });
-}
+/** A finger down and up on a token. */
+const tap = (sentence: number, index: number) => fireEvent.click(token(sentence, index));
+/** A tap on a sentence's punctuation. */
+const tapPunctuation = (sentence: number) =>
+  fireEvent.click(screen.getByRole("button", { name: `Sentence ${sentence + 1}` }));
 
-/** Slide to (x, y) and lift there — the release point picks the option. */
-function releaseAt(sentence: number, index: number, x: number, y: number) {
-  fireEvent.mouseMove(token(sentence, index), { clientX: x, clientY: y });
-  fireEvent.mouseUp(token(sentence, index), { clientX: x, clientY: y });
+/** The panel's pinned-row button, or null when the row does not offer it. */
+const pinButton = (name: string) =>
+  within(screen.getByTestId("reading-panel")).queryByRole("button", { name }) as HTMLElement | null;
+const disabled = (el: HTMLElement | null) => el?.getAttribute("aria-disabled") === "true";
+/** Press a panel button once it is enabled. */
+async function pressPin(name: string) {
+  await waitFor(() => {
+    expect(pinButton(name)).not.toBeNull();
+    expect(disabled(pinButton(name))).toBe(false);
+  });
+  await flushPressConfig();
+  fireEvent.click(pinButton(name)!);
 }
+/** The indexes of the pinned tokens of a sentence. */
+const pinned = (sentence: number) =>
+  Array.from(document.querySelectorAll(`[data-testid^="token-${sentence}-"][aria-selected="true"]`)).map((el) =>
+    Number(el.getAttribute("data-testid")!.split("-")[2]),
+  );
+const selectedSentences = () => [0, 1].filter((i) => fiberClassTokens(screen.getByTestId(`paragraph-${i}`)).includes("bg-selected-sentence"));
+const lookupText = () => screen.queryByTestId("panel-lookup")?.textContent ?? "";
+const wait = (ms: number) =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, ms));
+  });
 
 const weakSignals = (requests: { path: string; body: unknown }[]) =>
   requests.filter((r) => r.path === "/weak-signals").flatMap((r) => (r.body as { signals: unknown[] }).signals);
@@ -525,6 +605,8 @@ afterEach(() => {
 beforeEach(() => {
   practiceCalls.length = 0;
   readerExtras = {};
+  rects = {};
+  paragraphRenders.length = 0;
   if (setSizeFn) act(() => setSizeFn!("M"));
 });
 
@@ -544,9 +626,8 @@ describe("Story reader layout and Story text size (issue #45)", () => {
     expect(panel.style.height).toBe("147px");
     expect(panel.style.width).toBe("840px");
 
-    fireEvent.mouseDown(token(0, 0), { clientX: 300, clientY: 300 });
+    tap(0, 0);
     expect(screen.getByTestId("reading-panel").style.height).toBe("147px");
-    fireEvent.mouseUp(token(0, 0), { clientX: 300, clientY: 300 });
   });
 
   it("scales the column, the panel and the furigana with the saved Story text size", async () => {
@@ -629,277 +710,341 @@ describe("Story reader layout and Story text size (issue #45)", () => {
   });
 });
 
-describe("Story reader gestures (mobile)", () => {
+describe("Story reader tap to select (mobile)", () => {
+  const PHRASE = [{ start: 0, end: 5, entSeq: 1234567, ja: "がっこうで", en: "at school" }];
+  const count = (requests: { path: string }[], path: string) => requests.filter((r) => r.path === path).length;
+
   it("in ja-furigana the Word meaning row shows the Japanese Part of Speech, its reading over the word", async () => {
     const { client } = fakeApi();
     await openStory(client, "ja-furigana");
 
-    fireEvent.mouseDown(token(0, 0), { clientX: 300, clientY: 300 });
-    const lookup = await screen.findByTestId("panel-lookup");
-    const partOfSpeech = within(lookup).getByTestId("panel-part-of-speech");
+    tap(0, 0);
+    const partOfSpeech = await screen.findByTestId("panel-part-of-speech");
     // The furigana row hands assistive tech the plain word, and draws the reading over it.
     expect(partOfSpeech.getAttribute("aria-label")).toBe("名詞");
     expect(within(partOfSpeech).getByTestId("furigana-reading").textContent).toBe("めいし");
-    fireEvent.mouseUp(token(0, 0), { clientX: 300, clientY: 300 });
   });
 
-  it("a quick tap selects the sentence, primes the Lookup row, and hands the panel back to sentence-mode", async () => {
-    const { client, requests } = fakeApi();
-    await openStory(client);
-    const panel = await screen.findByLabelText("Reading Panel");
-
-    fireEvent.mouseDown(token(0, 0), { clientX: 300, clientY: 300 });
-    // While the finger is down the panel is in word-mode: the word's Lookup
-    // details replace the sentence in the same fixed box, and the entry fetch
-    // is already primed.
-    expect(within(panel).getByText("Word meaning")).toBeTruthy();
-    // The new panel keeps the Sentence Translation row while the Lookup is open.
-    expect(within(panel).getByLabelText("Sentence Translation")).toBeTruthy();
-    // Release synchronously: HOLD_MS is tiny, so awaiting anything between press
-    // and release lets a slow runner cross the threshold and turn the tap into a
-    // hold (flaky on CI). The fetch assertion therefore comes after the release.
-    fireEvent.mouseUp(token(0, 0), { clientX: 300, clientY: 300 });
-    await waitFor(() => expect(requests.some((r) => r.path === "/dictionary/entries/990101")).toBe(true));
-
-    // Released before the threshold: no menu, no Weak Signal — and the panel
-    // is back to sentence-mode, not showing the stale word.
-    expect(screen.queryByLabelText("Lookup menu")).toBeNull();
-    expect(await within(panel).findByLabelText("Sentence Translation")).toBeTruthy();
-    expect(within(panel).queryByText("Word meaning")).toBeNull();
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, HOLD_MS + 40));
-    });
-    expect(requests.some((r) => r.path === "/weak-signals")).toBe(false);
-  });
-
-  it("the Lookup row shows the word's current SRS Level", async () => {
+  it("a tap pins the word: its Lookup and the button row stay after the finger lifts", async () => {
     const { client } = fakeApi();
     await openStory(client);
-    const panel = await screen.findByLabelText("Reading Panel");
+    const panel = screen.getByTestId("reading-panel");
 
-    fireEvent.mouseDown(token(0, 0), { clientX: 300, clientY: 300 });
-    expect(await within(panel).findByText("SRS 4")).toBeTruthy();
-    fireEvent.mouseUp(token(0, 0), { clientX: 300, clientY: 300 });
+    fireEvent.mouseDown(token(0, 0));
+    // Nothing is selected until the finger lifts.
+    expect(within(panel).queryByText("Word meaning")).toBeNull();
+    fireEvent.mouseUp(token(0, 0));
+    tap(0, 0);
+
+    expect(within(panel).getByText("Word meaning")).toBeTruthy();
+    await waitFor(() => expect(within(panel).getByTestId("pitch-graph")).toBeTruthy());
+    expect(within(panel).getByTestId("panel-part-of-speech").textContent).toBe("Noun");
+    expect(within(panel).getByText("SRS 4")).toBeTruthy();
+    expect(pinned(0)).toEqual([0]);
+    expect(token(0, 0).getAttribute("aria-label")).toBe("がっこう");
+    expect(token(0, 0).getAttribute("role") ?? token(0, 0).tagName.toLowerCase()).toBe("button");
+    // The row takes the Sentence Translation's place, outside the scroll container.
+    expect(within(panel).queryByRole("button", { name: "Sentence Translation" })).toBeNull();
+    expect(within(screen.getByTestId("panel-scroll")).queryByRole("button", { name: "Save" })).toBeNull();
+    expect(pinButton("Save")).not.toBeNull();
+    expect(pinButton("Grammar")).toBeNull();
   });
 
-  it("holding a word inside a Phrase loads its own entry and the phrase's, each once (issue #97)", async () => {
-    // がっこうで (runes 0-5) is a Phrase over the first two tokens, entry 1234567.
-    const { client, requests } = fakeApi({
-      phrases: [{ start: 0, end: 5, entSeq: 1234567, ja: "がっこうで", en: "at school" }],
-    });
+  it("tapping again steps from the Phrase to the word and then to the sentence", async () => {
+    const { client, requests } = fakeApi({ phrases: PHRASE });
     await openStory(client);
 
-    await pressAndHold(0, 0); // がっこう, whose own entry is 990101
-    await waitFor(() => expect(requests.some((r) => r.path === "/dictionary/entries/1234567")).toBe(true));
-    await waitFor(() => expect(requests.some((r) => r.path === "/dictionary/entries/990101")).toBe(true));
-    expect(requests.filter((r) => r.path === "/dictionary/entries/1234567")).toHaveLength(1);
-    expect(requests.filter((r) => r.path === "/dictionary/entries/990101")).toHaveLength(1);
-    releaseAt(0, 0, 5, 5);
+    tap(0, 0);
+    expect(pinned(0)).toEqual([0, 1]);
+    await waitFor(() => expect(lookupText()).toContain("がっこうで"));
+    tap(0, 0);
+    expect(pinned(0)).toEqual([0]);
+    await waitFor(() => expect(lookupText()).toContain("school"));
+    expect(lookupText()).not.toContain("がっこうで");
+    tap(0, 0);
+    expect(pinned(0)).toEqual([]);
+    expect(screen.queryByTestId("panel-lookup")).toBeNull();
+    expect(selectedSentences()).toEqual([0]);
+    // Each entry was asked for once.
+    expect(count(requests, "/dictionary/entries/1234567")).toBe(1);
+    expect(count(requests, "/dictionary/entries/990101")).toBe(1);
   });
 
-  it("releasing on the menu's Phrase Dictionary row opens the Phrase's entry, not the word's own (issue #97)", async () => {
-    const { client, requests } = fakeApi({
-      phrases: [{ start: 0, end: 5, entSeq: 1234567, ja: "がっこうで", en: "at school" }],
-    });
+  it("a Phrase whose tokens are all Known still shows the Phrase's Lookup (issue #97)", async () => {
+    const { client } = fakeApi({ phrases: PHRASE, allKnownPhrase: true });
     await openStory(client);
 
-    await pressAndHold(0, 0); // がっこう inside がっこうで, whose own entry is 990101
-    // The Lookup row shows the Phrase, and its entry is cached, so the menu's Phrase row is live.
-    await waitFor(() => expect(within(screen.getByTestId("panel-lookup")).getByText("がっこうで")).toBeTruthy());
-    expect(requests.some((r) => r.path === "/dictionary/entries/1234567")).toBe(true);
-
-    releaseAt(0, 0, 300, 387); // over the menu's Phrase Dictionary row
-    const win = await screen.findByTestId("dictionary-window");
-    expect(win.textContent).toContain("がっこうで");
-    expect(requests.filter((r) => r.path === "/dictionary/entries/1234567")).toHaveLength(1);
-    expect(requests.filter((r) => r.path === "/dictionary/entries/990101")).toHaveLength(1);
+    tap(0, 1); // で: a Known token of the Phrase
+    await waitFor(() => expect(lookupText()).toContain("がっこうで"));
   });
 
-  it("hold on a Phrase whose tokens are all Known still shows the phrase's Lookup (issue #97)", async () => {
-    const { client, requests } = fakeApi({
-      phrases: [{ start: 0, end: 5, entSeq: 1234567, ja: "がっこうで", en: "at school" }],
-      allKnownPhrase: true,
-    });
+  it("× and punctuation drop the pin and keep or take the sentence", async () => {
+    const { client } = fakeApi();
     await openStory(client);
 
-    await pressAndHold(0, 1); // で: a Known token of the Phrase
-    expect(within(await screen.findByTestId("panel-lookup")).getByText("がっこうで")).toBeTruthy();
-    expect(requests.some((r) => r.path === "/dictionary/entries/1234567")).toBe(true);
-    releaseAt(0, 1, 5, 5);
+    tap(0, 0);
+    await pressPin("Close lookup");
+    expect(pinned(0)).toEqual([]);
+    expect(selectedSentences()).toEqual([0]);
+    expect(screen.getByRole("button", { name: "Sentence Translation" })).toBeTruthy();
+
+    tap(0, 0);
+    tapPunctuation(1);
+    expect(pinned(0)).toEqual([]);
+    expect(selectedSentences()).toEqual([1]);
+    expect(screen.getByTestId("panel-scroll").textContent).toContain("I went to the shop.");
+
+    // The paragraph's own space does the same.
+    tap(1, 0);
+    fireEvent.click(screen.getByTestId("paragraph-0"));
+    expect(pinned(1)).toEqual([]);
+    expect(selectedSentences()).toEqual([0]);
   });
 
-  it("a linked phrase word offers its own Dictionary row and a Phrase Dictionary row (issue #97)", async () => {
-    // がっこう has its own entry (990101) and sits inside the Phrase がっこうで (1234567).
-    const { client, requests } = fakeApi({
-      phrases: [{ start: 0, end: 5, entSeq: 1234567, ja: "がっこうで", en: "at school" }],
-    });
+  it("a swipe the ScrollView takes over selects nothing", async () => {
+    const { client } = fakeApi();
     await openStory(client);
 
-    await pressAndHold(0, 0);
-    const menu = screen.getByLabelText("Lookup menu");
-    expect(within(menu).getByTestId("menu-option-dictionary").textContent).toContain("Dictionary");
-    expect(within(menu).getByTestId("menu-option-phraseDictionary").textContent).toContain("Phrase Dictionary");
-    await waitFor(() => expect(requests.some((r) => r.path === "/dictionary/entries/990101")).toBe(true));
-    await waitFor(() => expect(requests.some((r) => r.path === "/dictionary/entries/1234567")).toBe(true));
-    releaseAt(0, 0, 5, 5);
+    // A browser sends no click after a scroll, and the finger-down alone does nothing.
+    fireEvent.mouseDown(token(0, 0));
+    fireEvent.scroll(screen.getByTestId("story-scroll"));
+    fireEvent.mouseUp(token(0, 0));
+    expect(pinned(0)).toEqual([]);
+
+    // A terminated responder swallows even a click that does arrive; in
+    // react-native-web a text selection is the termination that does this.
+    fireEvent.mouseDown(token(0, 0));
+    const range = document.createRange();
+    range.selectNodeContents(token(0, 0).children[1].firstChild as Node);
+    window.getSelection()!.addRange(range);
+    fireEvent(document, new Event("selectionchange"));
+    fireEvent.mouseUp(token(0, 0));
+    fireEvent.click(token(0, 0));
+    window.getSelection()!.removeAllRanges();
+    expect(pinned(0)).toEqual([]);
+    expect(selectedSentences()).toEqual([]);
   });
 
-  it("the Dictionary row opens the word's own entry, each request once, not the Phrase's (issue #97)", async () => {
-    const { client, requests } = fakeApi({
-      phrases: [{ start: 0, end: 5, entSeq: 1234567, ja: "がっこうで", en: "at school" }],
-    });
+  it("‹ › move a unit at a time, cross sentences and stop at the Story's ends", async () => {
+    const { client } = fakeApi();
     await openStory(client);
 
-    await pressAndHold(0, 0);
-    await waitFor(() => expect(requests.some((r) => r.path === "/dictionary/entries/990101")).toBe(true));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20)); // let the own entry land in the cache
-    });
-    releaseAt(0, 0, 300, 337); // over the menu's Dictionary row
-    const win = await screen.findByTestId("dictionary-window");
-    expect(win.textContent).toContain("学校");
-    expect(win.textContent).not.toContain("がっこうで");
-    expect(requests.filter((r) => r.path === "/dictionary/entries/990101")).toHaveLength(1);
-    expect(requests.filter((r) => r.path === "/dictionary/entries/1234567")).toHaveLength(1);
+    tap(0, 0);
+    expect(disabled(pinButton("Previous word"))).toBe(true);
+    await pressPin("Next word"); // で
+    expect(pinned(0)).toEqual([1]);
+    await pressPin("Next word"); // しました, under the Grammar Span; べんきょう has nothing to show
+    expect(pinned(0)).toEqual([3]);
+    await pressPin("Next word");
+    expect(pinned(1)).toEqual([0]);
+    expect(selectedSentences()).toEqual([1]);
+    await pressPin("Next word"); // に いきました, one Grammar Span
+    expect(pinned(1)).toEqual([1, 2]);
+    expect(disabled(pinButton("Next word"))).toBe(true);
+    await pressPin("Previous word");
+    await pressPin("Previous word");
+    expect(pinned(0)).toEqual([3]);
+    expect(selectedSentences()).toEqual([0]);
   });
 
-  it("a hold opens the Lookup menu at the finger and reports one Weak Signal per word", async () => {
+  it("stepping scrolls the word into view only when it is outside the story area", async () => {
+    const { client } = fakeApi();
+    await openStory(client);
+    const scroller = screen.getByTestId("story-scroll");
+    const scroll = vi.fn();
+    Object.assign(scroller, { scroll });
+    Object.defineProperty(scroller, "scrollTop", { value: 50, configurable: true });
+    fireEvent.scroll(scroller);
+    rects = {
+      "story-scroll": { x: 0, y: 100, width: 400, height: 300 },
+      "token-0-1": { x: 0, y: 200, width: 20, height: 40 },
+      "token-0-3": { x: 0, y: 500, width: 20, height: 40 },
+      "token-0-0": { x: 0, y: 90, width: 20, height: 40 },
+    };
+
+    tap(0, 0);
+    await pressPin("Next word"); // visible
+    expect(scroll).not.toHaveBeenCalled();
+    await pressPin("Next word"); // below: 540 is 164 past 400 - 24
+    expect(scroll.mock.calls.at(-1)?.[0]).toMatchObject({ top: 214 });
+    await pressPin("Previous word");
+    await pressPin("Previous word"); // above: 90 is 34 short of 100 + 24
+    expect(scroll.mock.calls.at(-1)?.[0]).toMatchObject({ top: 16 });
+  });
+
+  it("a punctuation token selects its sentence, as a gap does", async () => {
+    const { client } = fakeApi();
+    await openStory(client);
+    const stop = token(1, 3);
+    expect(stop.getAttribute("aria-label")).toBe("Sentence 2");
+
+    tap(0, 0);
+    fireEvent.click(stop);
+    expect(pinned(1)).toEqual([]);
+    expect(pinned(0)).toEqual([]);
+    expect(selectedSentences()).toEqual([1]);
+    expect(screen.queryByTestId("panel-lookup")).toBeNull();
+  });
+
+  it("a word with nothing to show selects its sentence", async () => {
+    const { client } = fakeApi();
+    await openStory(client);
+
+    tap(1, 0);
+    tap(0, 2); // べんきょう
+    expect(pinned(0)).toEqual([]);
+    expect(pinned(1)).toEqual([]);
+    expect(selectedSentences()).toEqual([0]);
+    expect(screen.queryByTestId("panel-lookup")).toBeNull();
+  });
+
+  it("a hint-only particle shows its hint, with nothing to open, save or signal", async () => {
+    const { client, requests } = fakeApi({ hint: true });
+    await openStory(client);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      tap(0, 2);
+      expect(pinned(0)).toEqual([2]);
+      expect(lookupText()).toContain("marks the topic");
+      expect(disabled(pinButton("Dictionary"))).toBe(true);
+      expect(disabled(pinButton("Save"))).toBe(true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PIN_SIGNAL_MS + 100);
+      });
+      expect(weakSignals(requests)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("pinning a word whose Lookup failed fetches it again", async () => {
+    const { client, requests } = fakeApi({ deFails: 1 });
+    await openStory(client);
+
+    tap(0, 1);
+    await waitFor(() => expect(lookupText()).toContain("Could not look that up."));
+    tap(0, 0);
+    tap(0, 1);
+    await waitFor(() => expect(lookupText()).toContain("at"));
+    expect(lookupText()).not.toContain("Could not");
+    expect(count(requests, "/dictionary/entries/990102")).toBe(2);
+  });
+
+  it("the Lookup's Retry is a full-size target whose drawn label is not read twice", async () => {
+    const { client } = fakeApi({ deFails: 1 });
+    await openStory(client, "ja-furigana");
+
+    tap(0, 1);
+    const retry = await screen.findByRole("button", { name: translatePlain("ja-furigana", "common.retry") });
+    expect(getComputedStyle(retry).minHeight).toBe("44px");
+    expect(getComputedStyle(retry).minWidth).toBe("44px");
+    expect(getComputedStyle(retry).alignItems).toBe("center");
+    expect(getComputedStyle(retry).justifyContent).toBe("center");
+    expect(retry.querySelector('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it("tints a pressed word, and dims one whose own background hides the tint", async () => {
+    const { client } = fakeApi();
+    await openStory(client);
+    const classes = (s: number, i: number) => fiberClassTokens(token(s, i));
+
+    expect(classes(0, 0)).toContain("active:bg-muted");
+    expect(classes(0, 0)).not.toContain("active:opacity-80");
+    expect(classes(1, 1)).toContain("active:bg-muted"); // under a Grammar Span
+    expect(classes(1, 1)).toContain("active:opacity-80");
+    tap(0, 0);
+    expect(classes(0, 0)).toContain("active:opacity-80");
+  });
+
+  it("another Story opens at its top", async () => {
+    const { client } = fakeApi();
+    await openStory(client);
+    const scroll = vi.fn();
+    Object.assign(screen.getByTestId("story-scroll"), { scroll });
+
+    await flushPressConfig();
+    fireEvent.click(screen.getByRole("button", { name: "Next story" }));
+    expect(scroll.mock.calls.at(-1)?.[0]).toMatchObject({ top: 0, behavior: "auto" });
+  });
+
+  it("stepping keeps the word clear of the Save bar while it shows", async () => {
+    const { client } = fakeApi();
+    await openStory(client);
+    const scroller = screen.getByTestId("story-scroll");
+    // The last lines can always scroll clear of the bar.
+    expect(getComputedStyle(scroller.firstElementChild!).paddingBottom).toBe("80px");
+    const scroll = vi.fn();
+    Object.assign(scroller, { scroll });
+    rects = {
+      "story-scroll": { x: 0, y: 100, width: 400, height: 300 },
+      "token-0-1": { x: 0, y: 300, width: 20, height: 40 },
+    };
+
+    tap(0, 0);
+    await pressPin("Save");
+    await screen.findByTestId("save-note");
+    layout("save-bar", 60);
+    await pressPin("Next word"); // 340 is 32 past 400 - 68 - 24
+    expect(scroll.mock.calls.at(-1)?.[0]).toMatchObject({ top: 32 });
+  });
+
+  it("highlights the selected paragraph, and marks the pinned words over their grammar highlighter", async () => {
+    const { client } = fakeApi();
+    await openStory(client);
+    const word = () => token(1, 1).children[1] as Element;
+
+    expect(selectedSentences()).toEqual([]);
+    expect(fiberClassTokens(word())).toContain("bg-grammar");
+    tap(1, 1);
+    expect(selectedSentences()).toEqual([1]);
+    for (const index of [1, 2]) {
+      expect(hasClass(`token-1-${index}`, "bg-primary")).toBe(true);
+      expect(hasClass(`token-1-${index}`, "text-primary-foreground")).toBe(true);
+      expect(hasClass(`token-1-${index}`, "bg-grammar")).toBe(false);
+    }
+    // The reading stays clear of the block.
+    expect(fiberClassTokens(screen.getByTestId("furigana-1-2"))).not.toContain("bg-primary");
+    const own = ownClassTokens(token(1, 1).children[1] as Element, isTokenColumn);
+    expect(own.filter((c) => c === "text-foreground" || c === "text-primary-foreground")).toEqual([
+      "text-primary-foreground",
+    ]);
+    expect(hasClass("token-1-0", "bg-primary")).toBe(false);
+  });
+
+  it("re-renders only the paragraphs whose selection or pin changed", async () => {
+    const { client } = fakeApi();
+    await openStory(client);
+    tap(0, 0);
+    await waitFor(() => expect(lookupText()).toContain("school"));
+
+    paragraphRenders.length = 0;
+    tap(0, 1);
+    await wait(30);
+    expect(new Set(paragraphRenders)).toEqual(new Set(["がっこうでべんきょうしました。"]));
+  });
+
+  it("Grammar opens the Grammar Span window without any fetch and signals its Grammar Point at once", async () => {
     const { client, requests } = fakeApi();
     await openStory(client);
 
-    await pressAndHold(0, 0);
-    const menu = screen.getByLabelText("Lookup menu");
-    expect(within(menu).getByTestId("menu-option-dictionary").textContent).toContain("Dictionary");
-    expect(within(menu).getByTestId("menu-option-save").textContent).toContain("Save");
-    expect(within(menu).getByTestId("menu-option-saveTo").textContent).toContain("Save to…");
-    // がっこう sits in no Grammar Span, so there is no Grammar row.
-    expect(within(menu).queryByTestId("menu-option-grammar")).toBeNull();
-    // The reading panel's word-mode row carries the word's pitch graph.
-    await waitFor(() => expect(within(screen.getByTestId("panel-lookup")).getByTestId("pitch-graph")).toBeTruthy());
-    // The first sense's Part of Speech, short form, in the Lookup row (issue #132).
-    expect(within(screen.getByTestId("panel-lookup")).getByTestId("panel-part-of-speech").textContent).toBe("Noun");
-
-    await waitFor(() => expect(requests.some((r) => r.path === "/weak-signals")).toBe(true));
-    expect(weakSignals(requests)).toEqual([{ itemKind: "vocabulary", itemRef: "990101", reason: "lookup" }]);
-
-    // Holding the same word again must not signal it a second time.
-    releaseAt(0, 0, 5, 5); // lift outside: the menu just closes
-    await pressAndHold(0, 0);
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-    });
-    expect(weakSignals(requests).filter((s) => (s as { reason: string }).reason === "lookup").length).toBe(1);
-  });
-
-  it("lifting outside every option just closes the menu", async () => {
-    const { client, requests } = fakeApi();
-    await openStory(client);
-
-    await pressAndHold(0, 0);
-    releaseAt(0, 0, 5, 5);
-    await waitFor(() => expect(screen.queryByLabelText("Lookup menu")).toBeNull());
-    expect(screen.queryByTestId("dictionary-window")).toBeNull();
-    expect(requests.some((r) => r.method === "POST" && r.path.startsWith("/item-lists/"))).toBe(false);
-  });
-
-  it("slide-release on Save writes to the Default List and notes it in the header", async () => {
-    const { client, requests } = fakeApi();
-    await openStory(client);
-
-    await pressAndHold(0, 0);
-    releaseAt(0, 0, 300, 437); // over the Save row
-
-    await waitFor(() => expect(requests.some((r) => r.method === "POST" && r.path === "/item-lists/l1/items")).toBe(true));
-    expect(requests.find((r) => r.path === "/item-lists/l1/items")?.body).toEqual({
-      itemKind: "vocabulary",
-      itemRef: "990101",
-    });
-    expect((await screen.findByTestId("save-note")).textContent).toBe("Saved to Saved.");
-  });
-
-  it("Save to… opens the sheet over the finger's word; another list saves into it", async () => {
-    const { client, requests } = fakeApi();
-    await openStory(client);
-
-    await pressAndHold(0, 0);
-    releaseAt(0, 0, 300, 487); // over the Save to… row
-
-    const sheet = await screen.findByTestId("save-list-l1");
-    expect(within(sheet).getByText("default")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("save-list-l2"));
-
-    await waitFor(() => expect(requests.some((r) => r.method === "POST" && r.path === "/item-lists/l2/items")).toBe(true));
-    expect(requests.find((r) => r.path === "/item-lists/l2/items")?.body).toEqual({
-      itemKind: "vocabulary",
-      itemRef: "990101",
-    });
-    expect(await screen.findByTestId("save-note")).toBeTruthy();
-    expect(await screen.findByText("Saved to Travel.")).toBeTruthy();
-    // A successful save dismisses the sheet.
-    await waitFor(() => expect(screen.queryByTestId("save-list-l1")).toBeNull());
-  });
-
-  it("the sheet creates a new list and only then saves into it", async () => {
-    const { client, requests } = fakeApi();
-    await openStory(client);
-
-    await pressAndHold(0, 0);
-    releaseAt(0, 0, 300, 487);
-    await screen.findByTestId("create-list");
-
-    fireEvent.change(screen.getByPlaceholderText("New list name"), { target: { value: "Food" } });
-    fireEvent.click(screen.getByTestId("create-list"));
-
-    await waitFor(() =>
-      expect(
-        requests.some((r) => r.method === "POST" && r.path === "/item-lists" && (r.body as { name?: string }).name === "Food"),
-      ).toBe(true),
-    );
-    // The item goes to the created list's own id — l3, the create's answer.
-    await waitFor(() => expect(requests.some((r) => r.method === "POST" && r.path === "/item-lists/l3/items")).toBe(true));
-    expect(await screen.findByText("Saved to Food.")).toBeTruthy();
-  });
-
-  it("a Grammar Span token signals the span, and release on Grammar opens the span window without any fetch", async () => {
-    const { client, requests } = fakeApi();
-    await openStory(client);
-
-    await pressAndHold(0, 3); // しました — inside ～てしまう, no dictionary link
-    const menu = screen.getByLabelText("Lookup menu");
-    // しました itself has no entry, so Dictionary is dimmed…
-    expect(menu.querySelector('[data-testid="menu-option-dictionary"][aria-disabled="true"]')).toBeTruthy();
-    // …while Grammar is live.
-    releaseAt(0, 3, 300, 387); // over the Grammar row
+    tap(0, 3); // しました — inside ～てしまう, no dictionary link
+    expect(lookupText()).toContain("～てしまう");
+    expect(disabled(pinButton("Dictionary"))).toBe(true);
+    await pressPin("Grammar");
 
     const win = await screen.findByTestId("grammar-window");
-    expect(within(win).getByText("～てしまう")).toBeTruthy();
     expect(within(win).getByText("completing something; unfortunately doing")).toBeTruthy();
-    // The span data rides the Story payload: no grammar-point request, and
-    // an unlinked token primes no dictionary fetch either.
     expect(requests.some((r) => r.path.startsWith("/grammar/points/"))).toBe(false);
-    expect(requests.some((r) => r.path === "/dictionary/entries/990101")).toBe(false);
-
-    expect(weakSignals(requests)).toEqual([{ itemKind: "grammar", itemRef: "12", reason: "lookup" }]);
+    expect(requests.some((r) => r.path.startsWith("/dictionary/"))).toBe(false);
+    await waitFor(() => expect(weakSignals(requests)).toEqual([{ itemKind: "grammar", itemRef: "12", reason: "lookup" }]));
   });
 
-  it("lifting over the dimmed Dictionary row takes nothing", async () => {
+  it("Dictionary opens the entry window with senses, JLPT and the pitch caption", async () => {
     const { client } = fakeApi();
     await openStory(client);
 
-    await pressAndHold(0, 3); // しました: Dictionary disabled
-    releaseAt(0, 3, 300, 337); // over the (dimmed) Dictionary row
-
-    await waitFor(() => expect(screen.queryByLabelText("Lookup menu")).toBeNull());
-    expect(screen.queryByTestId("dictionary-window")).toBeNull();
-    expect(screen.queryByTestId("grammar-window")).toBeNull();
-  });
-
-  it("release on Dictionary opens the entry window with senses, JLPT and the pitch caption", async () => {
-    const { client } = fakeApi();
-    await openStory(client);
-
-    await pressAndHold(1, 0); // みせ
-    releaseAt(1, 0, 300, 337); // over Dictionary
+    tap(1, 0); // みせ
+    await pressPin("Dictionary");
 
     const win = await screen.findByTestId("dictionary-window");
     expect(within(win).getByText("店")).toBeTruthy();
@@ -911,12 +1056,63 @@ describe("Story reader gestures (mobile)", () => {
     expect(within(win).getByTestId("pitch-graph")).toBeTruthy();
   });
 
+  it("Dictionary opens the Phrase's entry from a pinned Phrase, the word's own from a pinned word (issue #97)", async () => {
+    const { client } = fakeApi({ phrases: PHRASE });
+    await openStory(client);
+
+    tap(0, 0);
+    await pressPin("Dictionary");
+    expect((await screen.findByTestId("dictionary-window")).textContent).toContain("がっこうで");
+    fireEvent.click(screen.getByLabelText("Close"));
+    await waitFor(() => expect(screen.queryByTestId("dictionary-window")).toBeNull());
+
+    tap(0, 0);
+    await pressPin("Dictionary");
+    const own = await screen.findByTestId("dictionary-window");
+    expect(own.textContent).toContain("学校");
+    expect(own.textContent).not.toContain("がっこうで");
+  });
+
+  it("shows loading, then the failure with a Retry that fetches again", async () => {
+    const { client, requests } = fakeApi({ deFails: 1 });
+    await openStory(client);
+
+    tap(0, 1);
+    expect(lookupText()).toBe("Looking up…");
+    expect(disabled(pinButton("Dictionary"))).toBe(true);
+    await waitFor(() => expect(lookupText()).toContain("Could not look that up."));
+    expect(disabled(pinButton("Dictionary"))).toBe(true);
+    expect(count(requests, "/dictionary/entries/990102")).toBe(1);
+
+    fireEvent.click(within(screen.getByTestId("panel-lookup")).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(lookupText()).toContain("at"));
+    expect(lookupText()).not.toContain("Could not");
+    expect(count(requests, "/dictionary/entries/990102")).toBe(2);
+    expect(disabled(pinButton("Dictionary"))).toBe(false);
+  });
+
+  it("closing a Dictionary window keeps the entry cached — × and Back alike", async () => {
+    const { client, requests } = fakeApi();
+    await openStory(client);
+
+    tap(0, 0);
+    await pressPin("Dictionary");
+    fireEvent.click(await screen.findByLabelText("Close"));
+    await waitFor(() => expect(screen.queryByTestId("dictionary-window")).toBeNull());
+    await pressPin("Dictionary");
+    await screen.findByTestId("dictionary-window");
+    back.press();
+    await waitFor(() => expect(screen.queryByTestId("dictionary-window")).toBeNull());
+    expect(count(requests, "/dictionary/entries/990101")).toBe(1);
+    expect(pinned(0)).toEqual([0]);
+  });
+
   it("the Dictionary Entry window lists the word's Mined Sentences with the Target Word highlighted (issue 151)", async () => {
     const { client } = fakeApi({ mined: [MINED_MISE] });
     await openStory(client);
 
-    await pressAndHold(1, 0); // みせ
-    releaseAt(1, 0, 300, 337); // over Dictionary
+    tap(1, 0); // みせ
+    await pressPin("Dictionary");
 
     const win = await screen.findByTestId("dictionary-window");
     const section = await within(win).findByTestId("mined-sentences");
@@ -929,9 +1125,9 @@ describe("Story reader gestures (mobile)", () => {
     const { client, requests } = fakeApi({ mined: [] });
     await openStory(client);
 
-    await pressAndHold(1, 0); // みせ
+    tap(1, 0); // みせ
     expect(requests.some((r) => r.path === "/mining/sentences")).toBe(false);
-    releaseAt(1, 0, 300, 337); // over Dictionary
+    await pressPin("Dictionary");
 
     const win = await screen.findByTestId("dictionary-window");
     await waitFor(() => expect(requests.filter((r) => r.path === "/mining/sentences")).toHaveLength(1));
@@ -956,24 +1152,306 @@ describe("Story reader gestures (mobile)", () => {
   });
 });
 
+describe("Story reader Save and Change list (mobile)", () => {
+  const writes = (requests: { method: string; path: string; body: unknown }[]) =>
+    requests.filter((r) => r.path.startsWith("/item-lists") && r.method !== "GET").map((r) => `${r.method} ${r.path}`);
+  const note = () => screen.findByTestId("save-note");
+
+  async function saveWord(opts: Parameters<typeof fakeApi>[0] = {}, language: InterfaceLanguage = "en") {
+    const api = fakeApi(opts);
+    await openStory(api.client, language);
+    tap(0, 0);
+    await pressPin("Save");
+    return api;
+  }
+  async function changeList() {
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change list" })).toBeTruthy());
+    await flushPressConfig();
+    fireEvent.click(screen.getByRole("button", { name: "Change list" }));
+    await screen.findByTestId("create-list");
+    await flushPressConfig();
+  }
+
+  it("Save files the word into the Default List and says so in a bar with Change list", async () => {
+    const { requests } = await saveWord();
+
+    expect((await note()).textContent).toBe("Saved to Saved.Change list");
+    expect((await note()).closest('[role="status"]')).not.toBeNull();
+    expect(requests.find((r) => r.path === "/item-lists/l1/items")?.body).toEqual({
+      itemKind: "vocabulary",
+      itemRef: "990101",
+    });
+  });
+
+  it("Save files a pinned Grammar Span's Grammar Point and a pinned Phrase's entry", async () => {
+    const { client, requests } = fakeApi({
+      phrases: [{ start: 0, end: 5, entSeq: 1234567, ja: "がっこうで", en: "at school" }],
+    });
+    await openStory(client);
+    const bodies = () => requests.filter((r) => r.method === "POST" && r.path === "/item-lists/l1/items").map((r) => r.body);
+
+    tap(0, 3);
+    await pressPin("Save");
+    await waitFor(() => expect(bodies()).toEqual([{ itemKind: "grammar", itemRef: "12" }]));
+    tap(0, 0);
+    await pressPin("Save");
+    await waitFor(() => expect(bodies()[1]).toEqual({ itemKind: "vocabulary", itemRef: "1234567" }));
+  });
+
+  it("Change list moves the saved item, not whatever is pinned later: add first, then remove", async () => {
+    const { requests } = await saveWord();
+    await note();
+    tap(1, 0);
+    await changeList();
+    // Every list but the one it is in.
+    expect(screen.queryByTestId("save-list-l1")).toBeNull();
+    fireEvent.click(screen.getByTestId("save-list-l2"));
+
+    await waitFor(() => expect(screen.queryByTestId("create-list")).toBeNull());
+    expect(writes(requests)).toEqual([
+      "POST /item-lists/l1/items",
+      "POST /item-lists/l2/items",
+      "DELETE /item-lists/l1/items",
+    ]);
+    expect(requests.find((r) => r.path === "/item-lists/l2/items")?.body).toEqual({
+      itemKind: "vocabulary",
+      itemRef: "990101",
+    });
+    expect((await note()).textContent).toBe("Saved to Travel.Change list");
+  });
+
+  it("creates a new list and only then moves into it", async () => {
+    const { requests } = await saveWord();
+    await note();
+    await changeList();
+    fireEvent.change(screen.getByPlaceholderText("New list name"), { target: { value: "Food" } });
+    await flushPressConfig();
+    fireEvent.click(screen.getByRole("button", { name: "Create a new list and move" }));
+
+    await waitFor(() => expect(screen.getByTestId("save-note").textContent).toBe("Saved to Food.Change list"));
+    expect(writes(requests)).toEqual([
+      "POST /item-lists/l1/items",
+      "POST /item-lists",
+      "POST /item-lists/l3/items",
+      "DELETE /item-lists/l1/items",
+    ]);
+  });
+
+  it("a failed add removes nothing and the sheet says why", async () => {
+    const { requests } = await saveWord({ failAdd: "l2" });
+    await note();
+    await changeList();
+    fireEvent.click(screen.getByTestId("save-list-l2"));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("add exploded");
+    expect(screen.getByTestId("create-list")).toBeTruthy();
+    expect(requests.some((r) => r.method === "DELETE")).toBe(false);
+  });
+
+  async function closeSheet() {
+    fireEvent.click(screen.getByTestId("sheet-close"));
+    await waitFor(() => expect(screen.queryByTestId("create-list")).toBeNull());
+  }
+  async function createList(name: string) {
+    fireEvent.change(screen.getByPlaceholderText("New list name"), { target: { value: name } });
+    await flushPressConfig();
+    fireEvent.click(screen.getByRole("button", { name: "Create a new list and move" }));
+  }
+
+  it("a move that fails after the sheet was closed says so in the bar", async () => {
+    const move = gate();
+    await saveWord({ failAdd: "l2", moveGate: move.promise });
+    await note();
+    await changeList();
+    fireEvent.click(screen.getByTestId("save-list-l2"));
+    await closeSheet();
+    await move.release();
+
+    await waitFor(() => expect(screen.getByTestId("save-note").textContent).toContain("add exploded"));
+  });
+
+  it("a move that succeeds closes a sheet reopened meanwhile, which still names the old list", async () => {
+    const move = gate();
+    const { requests } = await saveWord({ moveGate: move.promise });
+    await note();
+    await changeList();
+    fireEvent.click(screen.getByTestId("save-list-l2"));
+    await closeSheet();
+    await changeList();
+    await move.release();
+
+    await waitFor(() => expect(screen.queryByTestId("create-list")).toBeNull());
+    expect((await note()).textContent).toBe("Saved to Travel.Change list");
+    // Opened afresh, the sheet moves the item out of the list it is now in.
+    await changeList();
+    expect(screen.queryByTestId("save-list-l2")).toBeNull();
+    fireEvent.click(screen.getByTestId("save-list-l1"));
+    await waitFor(() => expect(screen.getByTestId("save-note").textContent).toBe("Saved to Saved.Change list"));
+    expect(writes(requests).at(-1)).toBe("DELETE /item-lists/l2/items");
+  });
+
+  it("a create that fails after the sheet was closed says so in the bar", async () => {
+    const create = gate();
+    await saveWord({ createGate: create.promise });
+    await note();
+    await changeList();
+    await createList("Travel"); // taken
+    await closeSheet();
+    await create.release();
+
+    await waitFor(() => expect(screen.getByTestId("save-note").textContent).toContain("Another list already has that name."));
+  });
+
+  it("a Story change while the new list is created offers no Change list", async () => {
+    const create = gate();
+    const { requests } = await saveWord({ createGate: create.promise });
+    await note();
+    await changeList();
+    await createList("Food");
+    await closeSheet();
+    fireEvent.click(screen.getByRole("button", { name: "Next story" }));
+    await create.release();
+
+    await waitFor(() => expect(screen.getByTestId("save-note").textContent).toBe("Saved to Food."));
+    expect(screen.queryByRole("button", { name: "Change list" })).toBeNull();
+    expect(writes(requests)).toContain("DELETE /item-lists/l1/items");
+  });
+
+  it("marks the Default List in the sheet", async () => {
+    await saveWord();
+    await note();
+    await changeList();
+    expect(screen.getByTestId("save-list-l2").textContent).toBe("Travel");
+    fireEvent.click(screen.getByTestId("save-list-l2"));
+    await waitFor(() => expect(screen.getByTestId("save-note").textContent).toBe("Saved to Travel.Change list"));
+    await changeList();
+    expect(screen.getByTestId("save-list-l1").textContent).toBe("Saveddefault");
+  });
+
+  it("the drawn Change list label is not read twice", async () => {
+    const { client } = fakeApi();
+    await openStory(client, "ja-furigana");
+    tap(0, 0);
+    await pressPin(translatePlain("ja-furigana", "reader.menu.save"));
+
+    const change = await screen.findByRole("button", { name: translatePlain("ja-furigana", "mobile.readerChangeList") });
+    expect(change.querySelector('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it("a failed removal says the item is now in both lists", async () => {
+    await saveWord({ failRemove: true });
+    await note();
+    await changeList();
+    fireEvent.click(screen.getByTestId("save-list-l2"));
+
+    await waitFor(() => expect(screen.getByTestId("save-note").textContent).toContain("now in both Saved and Travel"));
+    expect(screen.getByTestId("save-note").textContent).toContain("remove exploded");
+    expect(screen.queryByRole("button", { name: "Change list" })).toBeNull();
+    expect(screen.queryByTestId("create-list")).toBeNull();
+  });
+
+  it("a failed Save shows in the bar without Change list, and the bar fades", async () => {
+    const timeouts = vi.spyOn(globalThis, "setTimeout");
+    try {
+      await saveWord({ failAdd: "l1" });
+      expect((await note()).textContent).toContain("add exploded");
+      expect(screen.queryByRole("button", { name: "Change list" })).toBeNull();
+      const fade = timeouts.mock.calls.find(([, ms]) => ms === 8000);
+      expect(fade).toBeDefined();
+      act(() => (fade![0] as () => void)());
+      expect(screen.queryByTestId("save-note")).toBeNull();
+    } finally {
+      timeouts.mockRestore();
+    }
+  });
+
+  it("a Save finishing after the Story changed offers no Change list", async () => {
+    let release = () => {};
+    const addGate = new Promise<void>((r) => {
+      release = r;
+    });
+    await saveWord({ addGate });
+    await flushPressConfig();
+    fireEvent.click(screen.getByRole("button", { name: "Next story" }));
+    expect(screen.queryByTestId("save-note")).toBeNull();
+    act(() => release());
+
+    expect((await note()).textContent).toBe("Saved to Saved.");
+    expect(screen.queryByRole("button", { name: "Change list" })).toBeNull();
+  });
+});
+
+describe("Story reader Weak Signals (mobile)", () => {
+  const lookups = (requests: { path: string; body: unknown }[]) =>
+    (weakSignals(requests) as { itemRef: string; reason: string }[]).filter((s) => s.reason === "lookup").map((s) => s.itemRef);
+
+  async function open() {
+    const api = fakeApi();
+    await openStory(api.client);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    return api;
+  }
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  afterEach(() => vi.useRealTimers());
+
+  it("signals a unit that stayed pinned, not one that was re-pinned in time", async () => {
+    const { requests } = await open();
+
+    tap(0, 0);
+    await advance(PIN_SIGNAL_MS - 200);
+    expect(lookups(requests)).toEqual([]);
+    tap(1, 0);
+    await advance(PIN_SIGNAL_MS + 100);
+    await waitFor(() => expect(lookups(requests)).toEqual(["990103"]));
+  });
+
+  it("signals each Item once per opened Story, and again in the next Story", async () => {
+    const { requests } = await open();
+
+    tap(0, 0);
+    await advance(PIN_SIGNAL_MS + 100);
+    tap(1, 0);
+    await advance(PIN_SIGNAL_MS + 100);
+    tap(0, 0);
+    await advance(PIN_SIGNAL_MS + 100);
+    await waitFor(() => expect(lookups(requests)).toEqual(["990101", "990103"]));
+
+    await flushPressConfig();
+    fireEvent.click(screen.getByRole("button", { name: "Next story" }));
+    tap(0, 0);
+    await advance(PIN_SIGNAL_MS + 100);
+    await waitFor(() => expect(lookups(requests)).toEqual(["990101", "990103", "990101"]));
+  });
+
+  it("opening Dictionary signals at once", async () => {
+    const { requests } = await open();
+
+    tap(0, 0);
+    await pressPin("Dictionary");
+    await waitFor(() => expect(lookups(requests)).toEqual(["990101"]));
+    await advance(PIN_SIGNAL_MS + 100);
+    expect(lookups(requests)).toEqual(["990101"]);
+  });
+});
+
 describe("Reading Panel (mobile)", () => {
   it("revealing the blurred translation saves the preference and signals the Focus Set", async () => {
     const { client, requests } = fakeApi();
     await openStory(client);
 
-    // Select sentence 0 with a quick tap.
-    fireEvent.mouseDown(token(0, 0), { clientX: 300, clientY: 300 });
-    fireEvent.mouseUp(token(0, 0), { clientX: 300, clientY: 300 });
+    tapPunctuation(0);
     const translation = await screen.findByLabelText("Sentence Translation");
     expect(screen.getByText("Translation hidden — tap to show")).toBeTruthy();
 
     fireEvent.click(translation);
 
     await waitFor(() => expect(requests.some((r) => r.method === "PUT" && r.path === "/reading-settings")).toBe(true));
-    // The whole settings object travels, hold threshold included.
+    // The hold threshold is left out, so the server keeps the stored one.
     expect(requests.find((r) => r.method === "PUT" && r.path === "/reading-settings")?.body).toEqual({
       blurTranslation: false,
-      lookupHoldMs: HOLD_MS,
     });
     await waitFor(() => expect(screen.queryByText("Translation hidden — tap to show")).toBeNull());
     await waitFor(() => expect(weakSignals(requests)).toEqual([
@@ -986,8 +1464,7 @@ describe("Reading Panel (mobile)", () => {
     const { client } = fakeApi({ failReadingPut: true });
     await openStory(client);
 
-    fireEvent.mouseDown(token(0, 0), { clientX: 300, clientY: 300 });
-    fireEvent.mouseUp(token(0, 0), { clientX: 300, clientY: 300 });
+    tapPunctuation(0);
     fireEvent.click(await screen.findByLabelText("Sentence Translation"));
 
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -1001,8 +1478,7 @@ describe("Reading Panel (mobile)", () => {
     const { client, requests } = fakeApi({ failReadingPut: 1 });
     await openStory(client);
 
-    fireEvent.mouseDown(token(0, 0), { clientX: 300, clientY: 300 });
-    fireEvent.mouseUp(token(0, 0), { clientX: 300, clientY: 300 });
+    tapPunctuation(0);
     fireEvent.click(await screen.findByLabelText("Sentence Translation"));
     expect(await screen.findByRole("alert")).toBeTruthy();
 
@@ -1017,12 +1493,11 @@ describe("Reading Panel (mobile)", () => {
     await waitFor(() => expect(screen.queryByText("Translation hidden — tap to show")).toBeNull());
     expect(requests.filter((r) => r.method === "PUT" && r.path === "/reading-settings").at(-1)?.body).toEqual({
       blurTranslation: false,
-      lookupHoldMs: HOLD_MS,
     });
   });
 });
 
-describe("Reading Panel placement, modes and scroll lock (review fixes)", () => {
+describe("Reading Panel placement and modes (review fixes)", () => {
   it("renders the Reading Panel above the story, not below it", async () => {
     const { client } = fakeApi();
     await openStory(client);
@@ -1032,37 +1507,7 @@ describe("Reading Panel placement, modes and scroll lock (review fixes)", () => 
     // The story must come after the panel in document order: the panel is the
     // fixed area on top and the story scrolls under it.
     expect(panel.compareDocumentPosition(storyText) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("after a held press released outside every option, the panel shows the sentence, not the stale word", async () => {
-    const { client } = fakeApi();
-    await openStory(client);
-    const panel = await screen.findByLabelText("Reading Panel");
-
-    await pressAndHold(0, 0);
-    // Held: word-mode — the Lookup details live in the panel's one fixed box,
-    // and the sentence is not shown beside them.
-    expect(within(panel).getByText("Word meaning")).toBeTruthy();
-    // Coexistence design: the sentence row stays while the Lookup row is up.
-    expect(within(panel).getByLabelText("Sentence Translation")).toBeTruthy();
-
-    releaseAt(0, 0, 5, 5); // outside every option: the menu just closes
-    await waitFor(() => expect(screen.queryByLabelText("Lookup menu")).toBeNull());
-    expect(await within(panel).findByLabelText("Sentence Translation")).toBeTruthy();
-    expect(within(panel).queryByText("Word meaning")).toBeNull();
-  });
-
-  it("Back closing the menu also hands the panel back to sentence-mode", async () => {
-    const { client } = fakeApi();
-    await openStory(client);
-    const panel = await screen.findByLabelText("Reading Panel");
-
-    await pressAndHold(0, 0);
-    expect(within(panel).getByText("Word meaning")).toBeTruthy();
-    back.press();
-    await waitFor(() => expect(screen.queryByLabelText("Lookup menu")).toBeNull());
-    expect(await within(panel).findByLabelText("Sentence Translation")).toBeTruthy();
-    expect(within(panel).queryByText("Word meaning")).toBeNull();
+    expect(screen.getByText("Tap a word to look it up. Tap punctuation to select its sentence.")).toBeTruthy();
   });
 
   it("the panel is one fixed-size container in both modes, and its content scrolls", async () => {
@@ -1081,159 +1526,12 @@ describe("Reading Panel placement, modes and scroll lock (review fixes)", () => 
     // The panel is as wide as the column of story text it sits above.
     expect(sentenceMode.width).toBe(screen.getByTestId("story-column").style.width);
 
-    fireEvent.mouseDown(token(0, 0), { clientX: 300, clientY: 300 });
+    tap(0, 0);
     expect(box()).toEqual(sentenceMode); // word-mode: the same box
 
     // Nothing inside is clipped without a way to reach it: whatever the mode,
     // the panel's content sits in a scroll container.
-    const panelScroll = () => screen.getByTestId("panel-scroll");
-    expect(cssValue(panelScroll(), "r-overflowY", "overflow-y")).toBe("auto");
-    fireEvent.mouseUp(token(0, 0), { clientX: 300, clientY: 300 });
-
-    await pressAndHold(0, 0);
-    expect(cssValue(panelScroll(), "r-overflowY", "overflow-y")).toBe("auto");
-    releaseAt(0, 0, 5, 5);
-    await waitFor(() => expect(screen.queryByLabelText("Lookup menu")).toBeNull());
-  });
-
-  it("the story stays scrollable through a press-and-swipe, and freezes only once the menu is up", async () => {
-    const { client } = fakeApi();
-    await openStory(client);
-
-    // RNW implements scrollEnabled by flipping the scroll container's own
-    // overflow (auto ↔ hidden) — that is what the browser uses to decide who
-    // pans, so read it off the rendered CSS rather than component props.
-    const scrollable = () =>
-      cssValue(screen.getByTestId("story-scroll"), "r-overflowY", "overflow-y") === "auto";
-    expect(scrollable()).toBe(true);
-
-    // Pressing a token primes the hold but must NOT freeze the story
-    // (issue #14 review, major 1): a swipe that starts on text belongs to
-    // the ScrollView, not to the word under the finger.
-    fireEvent.mouseDown(token(0, 0), { clientX: 300, clientY: 300 });
-    expect(scrollable()).toBe(true);
-
-    // A pre-threshold drag — the beginning of a scroll — changes nothing.
-    fireEvent.mouseMove(token(0, 0), { clientX: 300, clientY: 240 });
-    expect(scrollable()).toBe(true);
-
-    // Only once the hold elapses and the Lookup Menu opens does the scroll
-    // freeze — that is what protects slide-and-release.
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, HOLD_MS + 30));
-    });
-    expect(screen.getByLabelText("Lookup menu")).toBeTruthy();
-    expect(scrollable()).toBe(false);
-
-    fireEvent.mouseUp(token(0, 0), { clientX: 5, clientY: 5 }); // released outside: cancel
-    expect(scrollable()).toBe(true);
-  });
-
-  it("a token hands the touch to a scrolling parent until its menu opens", async () => {
-    const { client } = fakeApi();
-    await openStory(client);
-
-    // The token's responder wiring is what a real host consults when the
-    // ScrollView wants to pan a swipe: true = "yes, steal it" (scrolling
-    // starting on text works), false = the menu gesture survives to the
-    // release. Walk the fiber from the rendered token to the handler the
-    // shipped reader passed down.
-    const terminationRequest = () => {
-      let f = fiberFrom(token(0, 1));
-      while (f) {
-        const h = f.memoizedProps?.onResponderTerminationRequest;
-        if (typeof h === "function") return (h as () => boolean)();
-        f = f.return;
-      }
-      throw new Error("token has no onResponderTerminationRequest wiring");
-    };
-
-    fireEvent.mouseDown(token(0, 1), { clientX: 300, clientY: 300 });
-    expect(terminationRequest()).toBe(true); // before the hold: a swipe may take over
-    fireEvent.mouseUp(token(0, 1), { clientX: 300, clientY: 300 });
-
-    await pressAndHold(0, 1);
-    expect(terminationRequest()).toBe(false); // menu up: nothing steals the gesture
-    releaseAt(0, 1, 5, 5);
-  });
-
-  it("the shipped reader runs the gesture through the pure reduceHold machine", async () => {
-    const { client } = fakeApi();
-    const machine = vi.mocked(reduceHold);
-    machine.mockClear();
-    await openStory(client);
-
-    // Press, hold and cancel all go through holdMenu.reduceHold — the
-    // machine's own unit tests therefore guard the shipped gesture, not a
-    // parallel copy of it (issue #14 review, major 2).
-    fireEvent.mouseDown(token(0, 0), { clientX: 300, clientY: 300 });
-    const press = machine.mock.calls.find(([, event]) => event.type === "press");
-    expect(press?.[1]).toMatchObject({ token: { sentence: 0, index: 0 }, x: 300, y: 300 });
-
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, HOLD_MS + 30));
-    });
-    const opened = machine.mock.calls.findIndex(([, event]) => event.type === "holdElapsed");
-    expect(opened).toBeGreaterThanOrEqual(0);
-    expect(machine.mock.results[opened].value.phase).toBe("menu");
-
-    releaseAt(0, 0, 5, 5); // released outside every option
-    expect(machine.mock.calls.some(([, event]) => event.type === "cancel")).toBe(true);
-  });
-
-  it("a failed dictionary lookup dims Dictionary, opens no window, and the next hold retries", async () => {
-    const { client, requests } = fakeApi();
-    await openStory(client);
-
-    // で has an entSeq, but the fake API 404s it — the lookup comes back cold.
-    await pressAndHold(0, 1);
-    const menu = screen.getByLabelText("Lookup menu");
-    expect(within(menu).getByTestId("menu-option-dictionary").getAttribute("aria-disabled")).toBe("true");
-    const fetches = () => requests.filter((r) => r.path === "/dictionary/entries/990102").length;
-    expect(fetches()).toBe(1);
-
-    // Hardware Back with the dimmed row: the menu is the ONLY layer to close.
-    // No phantom Dictionary window was pushed over a cold entry (issue #14
-    // review, major 3) — the reader is still the story, not an invisible card.
-    back.press();
-    await waitFor(() => expect(screen.queryByLabelText("Lookup menu")).toBeNull());
-    expect(screen.queryByTestId("dictionary-window")).toBeNull();
-    expect(screen.getByTestId("back-to-stories")).toBeTruthy();
-    fireEvent.mouseUp(token(0, 1), { clientX: 300, clientY: 300 }); // finger lifts after Back
-
-    // The failure is not remembered forever: the next press retries the fetch.
-    await pressAndHold(0, 1);
-    await waitFor(() => expect(fetches()).toBe(2));
-    releaseAt(0, 1, 5, 5);
-  });
-
-  it("closing a Dictionary window keeps a successful entry cached — × and Back alike", async () => {
-    const { client, requests } = fakeApi();
-    await openStory(client);
-    const fetches = () => requests.filter((r) => r.path === "/dictionary/entries/990101").length;
-
-    // Open the window (slide-release on Dictionary), close it with the ×.
-    await pressAndHold(0, 0);
-    releaseAt(0, 0, 300, 312);
-    await screen.findByTestId("dictionary-window");
-    fireEvent.click(screen.getByLabelText("Close"));
-    await waitFor(() => expect(screen.queryByTestId("dictionary-window")).toBeNull());
-    expect(fetches()).toBe(1); // primed once by the press
-
-    // Open it again and close with hardware Back: the same path, the same
-    // result — a good entry is NOT dropped (no refetch flicker).
-    await pressAndHold(0, 0);
-    releaseAt(0, 0, 300, 312);
-    await screen.findByTestId("dictionary-window");
-    back.press();
-    await waitFor(() => expect(screen.queryByTestId("dictionary-window")).toBeNull());
-
-    // A third hold reopens the window from the cache: still one fetch.
-    await pressAndHold(0, 0);
-    releaseAt(0, 0, 300, 312);
-    expect(await screen.findByTestId("dictionary-window")).toBeTruthy();
-    expect(fetches()).toBe(1);
-    fireEvent.click(screen.getByLabelText("Close"));
+    expect(cssValue(screen.getByTestId("panel-scroll"), "r-overflowY", "overflow-y")).toBe("auto");
   });
 
   it("marks tokens the new way: highlighter backgrounds, a dotted underline element, furigana", async () => {
@@ -1275,8 +1573,7 @@ describe("Reading Panel placement, modes and scroll lock (review fixes)", () => 
     expect(hasClass("furigana-1-2", "text-furigana")).toBe(true);
 
     // The selected sentence gets its own background.
-    fireEvent.mouseDown(token(0, 0), { clientX: 300, clientY: 300 });
-    fireEvent.mouseUp(token(0, 0), { clientX: 300, clientY: 300 });
+    tap(0, 0);
     await waitFor(() => expect(hasClass("token-0-0", "bg-selected-sentence")).toBe(true));
     expect(hasClass("token-1-0", "bg-selected-sentence")).toBe(false);
   });
@@ -1285,8 +1582,7 @@ describe("Reading Panel placement, modes and scroll lock (review fixes)", () => 
     const { client } = fakeApi();
     await openStory(client);
 
-    fireEvent.mouseDown(token(0, 0), { clientX: 300, clientY: 300 });
-    fireEvent.mouseUp(token(0, 0), { clientX: 300, clientY: 300 });
+    tapPunctuation(0);
     const translation = await screen.findByLabelText("Sentence Translation");
     // Android has no CSS filter: a hidden translation is transparent, not blurred.
     expect(translation.getAttribute("style")).toContain("opacity: 0");
@@ -1298,38 +1594,46 @@ describe("Reading Panel placement, modes and scroll lock (review fixes)", () => 
   });
 });
 describe("hardware Back in the reader (mobile)", () => {
-  it("closes the sheet, then the window, then the menu, then the story", async () => {
+  it("closes the sheet, then the window, then the story, without unpinning", async () => {
     const { client } = fakeApi();
     await openStory(client);
 
-    // Sheet.
-    await pressAndHold(0, 0);
-    releaseAt(0, 0, 300, 487);
-    await screen.findByTestId("save-list-l1");
+    tap(0, 0);
+    await pressPin("Save");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change list" })).toBeTruthy());
+    await flushPressConfig();
+    fireEvent.click(screen.getByRole("button", { name: "Change list" }));
+    await screen.findByTestId("save-list-l2");
     back.press();
-    await waitFor(() => expect(screen.queryByTestId("save-list-l1")).toBeNull());
-    expect(screen.getByTestId("back-to-stories")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("save-list-l2")).toBeNull());
 
-    // Window.
-    await pressAndHold(1, 0);
-    releaseAt(1, 0, 300, 337);
+    await pressPin("Dictionary");
     await screen.findByTestId("dictionary-window");
     back.press();
     await waitFor(() => expect(screen.queryByTestId("dictionary-window")).toBeNull());
+    expect(pinned(0)).toEqual([0]);
 
-    // Menu.
-    await pressAndHold(0, 1); // で
-    await screen.findByLabelText("Lookup menu");
-    back.press();
-    await waitFor(() => expect(screen.queryByLabelText("Lookup menu")).toBeNull());
-    expect(screen.getByTestId("back-to-stories")).toBeTruthy();
-
-    // Nothing open: Back leaves the reader for whatever screen opened it.
-    // Since #48 that destination is the route's business; this suite only
-    // proves the reader hands control back.
+    // Still pinned, nothing open: Back leaves the reader for whatever screen
+    // opened it. Since #48 that destination is the route's business; this suite
+    // only proves the reader hands control back.
     back.press();
     await waitFor(() => expect(screen.queryByTestId("back-to-stories")).toBeNull());
     expect(await screen.findByTestId("stories-host")).toBeTruthy();
+  });
+
+  it("Next and Previous story clear the pin and the selection", async () => {
+    const { client } = fakeApi();
+    await openStory(client);
+
+    for (const name of ["Next story", "Previous story"]) {
+      tap(0, 0);
+      expect(pinned(0)).toEqual([0]);
+      await flushPressConfig();
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(pinned(0)).toEqual([]);
+      expect(selectedSentences()).toEqual([]);
+      expect(screen.queryByTestId("panel-lookup")).toBeNull();
+    }
   });
 
   it("the header Back leaves the reader for the host", async () => {
@@ -1390,21 +1694,15 @@ describe("Reader text colour on the dark palette (Android paints a class-less Te
       grammarSpans: [],
       phrases: [],
     };
-    const handlers = (): TokenHandlers => ({
-      onStartShouldSetResponder: () => true,
-      onResponderGrant: () => {},
-      onResponderMove: () => {},
-      onResponderRelease: () => {},
-      onResponderTerminate: () => {},
-      onResponderTerminationRequest: () => true,
-    });
     render(
       <StoryTextSizeProvider>
         <StoryParagraph
           sentence={sentence}
           sentenceIndex={0}
-          selectedToken={null}
-          handlers={handlers}
+          selected={false}
+          pinFirst={-1}
+          pinLast={-1}
+          handlers={() => ({ onPress: () => {}, ref: () => {} })}
           onSelect={() => {}}
           fontSizePx={21}
           lineHeightPx={44}
@@ -1495,10 +1793,7 @@ describe("Story reader: Read Aloud (mobile)", () => {
     const panel = screen.queryByTestId("reading-panel");
     return panel ? within(panel).queryByRole("button", { name: "Replay this sentence" }) : null;
   };
-  const tapSentence = (sentence: number) => {
-    fireEvent.mouseDown(token(sentence, 0), { clientX: 300, clientY: 300 });
-    fireEvent.mouseUp(token(sentence, 0), { clientX: 300, clientY: 300 });
-  };
+  const tapSentence = (sentence: number) => tapPunctuation(sentence);
   const panelText = () => screen.getByTestId("panel-scroll").textContent ?? "";
   const open = async (opts: Parameters<typeof fakeApi>[0] = {}, language: InterfaceLanguage = "en") => {
     const api = fakeApi(opts);
@@ -1558,18 +1853,19 @@ describe("Story reader: Read Aloud (mobile)", () => {
     });
 
     async function openDictionary() {
-      await pressAndHold(1, 0); // みせ
-      releaseAt(1, 0, 300, 337); // over Dictionary
+      tap(1, 0); // みせ
+      await pressPin("Dictionary");
       const win = await screen.findByTestId("dictionary-window");
       return within(await within(win).findByTestId("mined-sentences"));
     }
 
     it("pauses Read Aloud when a Voice Clip is played", async () => {
       await open({ speech: true, mined: [WITH_CLIP] });
-      fireEvent.click(within(await bar()).getByRole("button", { name: "Play" }));
+      await bar();
+      const mined = await openDictionary();
+      fireEvent.click(screen.getByTestId("read-aloud-bar").querySelector('[aria-label="Play"]') as HTMLElement);
       await waitFor(() => expect(player().playing).toBe(true));
 
-      const mined = await openDictionary();
       fireEvent.click(mined.getByRole("button", { name: "Play the Voice Clip" }));
       await waitFor(() => expect(voicePlayers[0]?.playing).toBe(true));
       expect(player().playing).toBe(false);
@@ -1656,6 +1952,88 @@ describe("Story reader: Read Aloud (mobile)", () => {
 
     tapSentence(0);
     await waitFor(() => expect(played()).toEqual(["title", "0"]));
+  });
+
+  it("tapping a punctuation token while it plays jumps there and keeps playing", async () => {
+    await open({ speech: true });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+
+    fireEvent.click(token(1, 3));
+    await waitFor(() => expect(played()).toEqual(["title", "1"]));
+    expect(player().playing).toBe(true);
+    expect(pinned(1)).toEqual([]);
+  });
+
+  it("tapping a word of the sentence just heard, in the gap after it, resumes from that sentence", async () => {
+    await open({ speech: true });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+    act(() => player().end());
+    await waitFor(() => expect(played()).toEqual(["title", "0"]));
+    await waitFor(() => expect(region.getByRole("button", { name: "Pause" })).toBeTruthy());
+
+    act(() => player().end());
+    tap(0, 0);
+    await wait(400);
+    expect(played()).toEqual(["title", "0"]);
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title", "0", "0"]));
+  });
+
+  it("tapping a word pauses, and play resumes from that word's sentence", async () => {
+    await open({ speech: true });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+
+    tap(1, 0);
+    expect(player().playing).toBe(false);
+    expect(pinned(1)).toEqual([0]);
+    await flushPressConfig();
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title", "1"]));
+
+    // ‹ into the sentence before does the same.
+    await pressPin("Previous word");
+    expect(player().playing).toBe(false);
+    await flushPressConfig();
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title", "1", "0"]));
+  });
+
+  it("moves the highlight with playback and drops a pin left behind", async () => {
+    await open({ speech: true });
+    const region = within(await bar());
+    fireEvent.click(region.getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["title"]));
+    act(() => player().end());
+    await waitFor(() => expect(selectedSentences()).toEqual([0]));
+
+    tap(0, 0);
+    await flushPressConfig();
+    fireEvent.click(region.getByRole("button", { name: "Next sentence" }));
+    await waitFor(() => expect(selectedSentences()).toEqual([1]));
+    expect(pinned(0)).toEqual([]);
+    expect(screen.queryByTestId("panel-lookup")).toBeNull();
+  });
+
+  it("stops a one-sentence replay when a word of another sentence is tapped", async () => {
+    await open({ speech: true });
+    await bar();
+    tapSentence(1);
+    await waitFor(() => expect(panelReplay()).not.toBeNull());
+    fireEvent.click(panelReplay() as HTMLElement);
+    await waitFor(() => expect(player().playing).toBe(true));
+
+    tap(0, 0);
+    expect(player().playing).toBe(false);
+    // Stopped, not paused: Play starts the Story from the top.
+    await flushPressConfig();
+    fireEvent.click(within(await bar()).getByRole("button", { name: "Play" }));
+    await waitFor(() => expect(played()).toEqual(["1", "title"]));
   });
 
   it("pauses and resumes, and steps by sentence", async () => {

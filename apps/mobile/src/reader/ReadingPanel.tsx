@@ -1,13 +1,14 @@
 import type { Story } from "@vjt/api-client";
 import {
   countGlosses,
-  coveringSpan,
   firstGlosses,
   grammarCue,
-  lookupKey,
+  pinGrammarSpan,
+  pinLookupKey,
   shortPartOfSpeechLabel,
   type EntryLookup,
   type GrammarCue,
+  type Pin,
   type ReadingSettingsView,
   useT,
 } from "@vjt/core";
@@ -15,10 +16,10 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { useStoryTextSize } from "../storysize/index.tsx";
-import { T, TableText } from "../components/Text.tsx";
+import { Labeled, T, TableText } from "../components/Text.tsx";
 import { JlptBadge, SrsLevelText } from "./parts.tsx";
 import { PitchGraph } from "./PitchGraph.tsx";
-import { Icon } from "../components/ui/icon";
+import { Icon, type IconName } from "../components/ui/icon";
 import { TokenWords } from "./StoryText.tsx";
 
 /**
@@ -30,11 +31,11 @@ import { TokenWords } from "./StoryText.tsx";
  * scroll container, so a sentence or a gloss list longer than the box is
  * scrolled, not clipped. Inside the box:
  *
- *   sentence-mode (idle): the selected sentence (with furigana) and its
+ *   sentence-mode (no pin): the selected sentence (with furigana) and its
  *     Sentence Translation;
- *   lookup-mode (a token pressed or held): the Lookup row
- *     for that word or Grammar Span (testID `panel-lookup`), while the
- *     Sentence Translation row stays put.
+ *   lookup-mode (a word pinned): the Lookup row for that unit (testID
+ *     `panel-lookup`), and below the scroll container, always in view, a row of
+ *     buttons where the Sentence Translation was.
  *
  * The Sentence Translation starts hidden (a saved reading setting): Android
  * has no CSS filter, so the row renders its text invisible instead. Either way it is
@@ -45,28 +46,35 @@ import { TokenWords } from "./StoryText.tsx";
 /** The panel is 7 story-text lines tall (plan 4.1). */
 export const PANEL_LINES = 7;
 
-/** What the Lookup row is describing: the pressed token, or its Grammar Span. */
-export interface LookedTarget {
-  sentence: number;
-  index: number;
-  /** "phrase": the Phrase covering the word (issue #97), shown as its entry. */
-  kind: "token" | "grammar" | "phrase";
+/** The pinned row's buttons; null is a button that cannot act now. */
+export interface PinActions {
+  onPrev: (() => void) | null;
+  onNext: (() => void) | null;
+  onDictionary: (() => void) | null;
+  /** Absent when the pin has no Grammar Span, and so no Grammar button. */
+  onGrammar?: () => void;
+  onSave: (() => void) | null;
+  onClose: () => void;
 }
 
 export function ReadingPanel({
   story,
   selected,
-  looked,
+  pin,
+  actions,
   reading,
   lookup,
+  onRetryLookup,
   onUnblur,
   onReplay,
 }: {
   story: Story;
   selected: number | null;
-  looked: LookedTarget | null;
+  pin: Pin | null;
+  actions: PinActions;
   reading: ReadingSettingsView;
   lookup: EntryLookup;
+  onRetryLookup: () => void;
   /** Reports Weak Signals when a blurred Sentence Translation is revealed. */
   onUnblur: (sentenceIdx: number) => void;
   /** Read Aloud (#143): play the selected sentence again. Absent when there is no speech provider. */
@@ -108,7 +116,7 @@ export function ReadingPanel({
           long list of glosses is reached by scrolling, never cut off in
           silence. */}
       <ScrollView testID="panel-scroll" style={styles.body}>
-        {looked ? (
+        {pin ? (
           <View accessibilityLabel={tp("mobile.readerLookupRowAria")} style={styles.wordMode}>
             {/* Fixed label, outside the conditional content: it keeps its slot
                 so the box never shifts as lookups come and go. */}
@@ -117,7 +125,7 @@ export function ReadingPanel({
               className="text-caption text-muted-foreground"
               style={styles.lookupLabel}
             />
-            <LookupRow story={story} looked={looked} lookup={lookup} />
+            <LookupRow story={story} pin={pin} lookup={lookup} onRetry={onRetryLookup} />
           </View>
         ) : (
           <View style={styles.sentenceMode}>
@@ -155,9 +163,8 @@ export function ReadingPanel({
           />
         ) : null}
 
-        {/* The Sentence Translation row keeps its slot in BOTH modes: the panel
-            never rearranges while a Lookup is up. */}
-        {sen ? (
+        {/* While a word is pinned the button row below takes this line's place. */}
+        {sen && !pin ? (
           <View style={styles.translationLine}>
             <Pressable
               accessibilityRole="button"
@@ -185,7 +192,7 @@ export function ReadingPanel({
             ) : null}
           </View>
         ) : null}
-        {sen && blur ? (
+        {sen && blur && !pin ? (
           <T
             testID="translation-hidden-note"
             k="mobile.readerHiddenTapToShow"
@@ -193,7 +200,7 @@ export function ReadingPanel({
             style={styles.blurNote}
           />
         ) : null}
-        {blurError ? (
+        {blurError && !pin ? (
           // The message says the reveal did not stick; the button beside it is
           // the explicit way to send that same save again, so the Learner
           // does not have to work out that tapping the blurred row again is
@@ -219,44 +226,92 @@ export function ReadingPanel({
           </View>
         ) : null}
       </ScrollView>
+      {/* Outside the scroll container: a long Lookup never pushes the buttons out of reach. */}
+      {pin ? (
+        <View style={styles.actions} className="border-t border-border">
+          <PinButton icon="chevron-left" label={tp("mobile.readerPrevWordAria")} onPress={actions.onPrev} />
+          <PinButton icon="chevron-right" label={tp("mobile.readerNextWordAria")} onPress={actions.onNext} />
+          <PinButton icon="book-open" label={tp("reader.menu.dictionary")} onPress={actions.onDictionary} />
+          {actions.onGrammar ? (
+            <PinButton icon="puzzle" label={tp("reader.menu.grammar")} onPress={actions.onGrammar} />
+          ) : null}
+          <PinButton icon="bookmark" label={tp("reader.menu.save")} onPress={actions.onSave} />
+          <PinButton icon="close" label={tp("mobile.readerUnpinAria")} onPress={actions.onClose} />
+        </View>
+      ) : null}
     </View>
   );
 }
 
+function PinButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: (() => void) | null }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: onPress === null }}
+      disabled={onPress === null}
+      onPress={onPress ?? undefined}
+      className="rounded-md active:bg-muted"
+      style={[styles.action, onPress === null && styles.actionDisabled]}
+    >
+      <Icon name={icon} size="md" className="text-foreground" />
+    </Pressable>
+  );
+}
+
 /**
- * The Lookup row (testID `panel-lookup`). A word: the word, its reading, each
- * gloss on its own line, and on the right the pitch graph with its caption
- * then the JLPT badge — all from the cached entry the press
- * triggered, so repeat lookups are instant. A Grammar Span instead shows the
- * Grammar Point's pattern and meaning straight from the story payload — no
- * request needed.
+ * The Lookup row (testID `panel-lookup`). A word or Phrase: its text, reading,
+ * glosses, and on the right the pitch graph with its caption then the JLPT
+ * badge, from the cached entry the pin loaded, so repeat lookups are instant; a
+ * loading line until it lands, and Retry when it failed. A Grammar Span, or a
+ * particle with only a hint, shows the pattern and meaning straight from the
+ * story payload — no request needed.
  */
 function LookupRow({
   story,
-  looked,
+  pin,
   lookup,
+  onRetry,
 }: {
   story: Story;
-  looked: LookedTarget;
+  pin: Pin;
   lookup: EntryLookup;
+  onRetry: () => void;
 }) {
-  const { t } = useT();
-  const sen = story.sentences[looked.sentence];
-  if (!sen) return null;
-  const token = sen.tokens[looked.index];
-  if (!token) return null;
-  if (looked.kind === "grammar") {
-    const cue = grammarCue(token, coveringSpan(sen, token));
-    if (!cue) return null;
-    return <GrammarGloss cue={cue} />;
+  const { t, tp } = useT();
+  const sen = story.sentences[pin.sentence];
+  const token = sen?.tokens[pin.index];
+  if (!sen || !token) return null;
+  const key = pinLookupKey(sen, pin);
+  if (!key) {
+    const cue = grammarCue(token, pin.kind === "grammar" ? pinGrammarSpan(sen, pin) : null);
+    return cue ? <GrammarGloss cue={cue} /> : null;
   }
-  // The key is the word's own entry, or the Phrase covering it (issue #97).
-  const key = lookupKey(sen, token, coveringSpan(sen, token));
-  const entry = key ? lookup.peek(key.entSeq, key.surface, key.reading) : undefined;
-  // The row only appears once there is real data to show: a lookup in flight,
-  // a failed one, or a word with no dictionary link at all renders nothing —
-  // the fixed "Word meaning" label above still marks the mode.
-  if (!key || !entry) return null;
+  const entry = lookup.peek(key.entSeq, key.surface, key.reading);
+  if (!entry) {
+    return (
+      <View testID="panel-lookup" style={styles.lookupContent}>
+        {lookup.failed(key.entSeq, key.surface, key.reading) ? (
+          <>
+            <T k="mobile.readerLookupFailed" className="text-small text-destructive" accessibilityRole="alert" />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={tp("common.retry")}
+              onPress={onRetry}
+              className="border-border"
+              style={styles.retry}
+            >
+              <Labeled>
+                <T k="common.retry" className="text-small text-foreground" />
+              </Labeled>
+            </Pressable>
+          </>
+        ) : (
+          <T k="mobile.readerLookupLoading" className="text-small text-muted-foreground" />
+        )}
+      </View>
+    );
+  }
   const glosses = firstGlosses(entry, 2);
   const more = countGlosses(entry) > glosses.length;
   const partOfSpeech = shortPartOfSpeechLabel(entry.senses, t);
@@ -330,7 +385,20 @@ const styles = StyleSheet.create({
   note: { paddingHorizontal: 12, paddingBottom: 6 },
   errorRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingBottom: 8 },
   errorText: { flex: 1, flexShrink: 1 },
-  retry: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
+  retry: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  // Six 44dp buttons, 264dp, fit the narrowest phone's panel on one line.
+  actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 44, paddingHorizontal: 4 },
+  action: { height: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
+  actionDisabled: { opacity: 0.4 },
   translationLine: { flexDirection: "row", alignItems: "center" },
   translationRow: { flex: 1, paddingVertical: 6, paddingHorizontal: 12 },
   replay: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },

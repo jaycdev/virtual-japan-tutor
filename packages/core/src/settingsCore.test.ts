@@ -4,7 +4,7 @@ import { canSubmitProviderForm, isProviderFormTouched, providerCreateInput, prov
 import { isSavedList, itemListHint } from "./itemLists.ts";
 import { probeServerHealth } from "./serverHealth.ts";
 import { findSettingsSection, SETTINGS_SECTIONS } from "./settingsSections.ts";
-import { parseLookupHold, suggestionsFor } from "./settingsText.ts";
+import { suggestionsFor } from "./settingsText.ts";
 
 describe("settings sections", () => {
   it("keeps the plan's order and the route slugs other screens link to", () => {
@@ -59,14 +59,6 @@ describe("item lists", () => {
 });
 
 describe("settings text rules", () => {
-  it("accepts whole milliseconds from 0 to 10000 and nothing else", () => {
-    expect(parseLookupHold("0")).toEqual({ ok: true, ms: 0 });
-    expect(parseLookupHold("10000")).toEqual({ ok: true, ms: 10000 });
-    expect(parseLookupHold("")).toMatchObject({ ok: false });
-    expect(parseLookupHold("10001")).toMatchObject({ ok: false });
-    expect(parseLookupHold("1.5")).toMatchObject({ ok: false });
-  });
-
   it("filters suggestions by typed text, and shows the full list only once focused", () => {
     const options = ["travel", "mystery", "romance"];
     expect(suggestionsFor(options, "", false)).toEqual({ show: false, visible: options });

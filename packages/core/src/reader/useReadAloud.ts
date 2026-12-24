@@ -146,7 +146,12 @@ export interface ReadAloudView {
   canRepeat: boolean;
   /** Play the Story from the top: the title (when it has one), then every sentence. */
   playStory(): void;
-  pause(): void;
+  /**
+   * `resumeAt` (the phone reader's taps) is the sentence Story playback should
+   * resume from when no clip is held: while one is loading, in the gap, or
+   * already paused there. A held clip resumes mid-clip whatever it says.
+   */
+  pause(resumeAt?: number): void;
   /** Continue after `pause`. */
   resume(): void;
   /**
@@ -456,21 +461,31 @@ export function useReadAloud(options: ReadAloudOptions): ReadAloudView {
     if (current.sentenceCount > 0) void startAt(0, "story");
   };
 
-  const pause = () => {
-    if (statusRef.current !== "loading" && statusRef.current !== "playing") return;
+  const pause = (resumeAt?: number) => {
+    const status = statusRef.current;
     const mode = modeRef.current;
-    const position = positionRef.current;
-    if (clipPlaying.current) {
-      clipPlaying.current = false;
-      playerRef.current?.pause();
-      restartAt.current = null;
-    } else {
-      // Loading, or in the gap: nothing to hold, so resume starts a clip.
-      restartAt.current ??= position;
-      run.current += 1;
-      clearGap();
+    const move = mode === "story" ? resumeAt : undefined;
+    if (status === "loading" || status === "playing") {
+      if (clipPlaying.current) {
+        clipPlaying.current = false;
+        playerRef.current?.pause();
+        restartAt.current = null;
+      } else {
+        // Loading, or in the gap: nothing to hold, so resume starts a clip.
+        restartAt.current ??= positionRef.current;
+        run.current += 1;
+        clearGap();
+      }
+    } else if (status !== "paused" || move === undefined || restartAt.current === null) {
+      return;
     }
-    commit({ status: "paused", mode, index: indexOf(position) });
+    // Only a pending restart moves: a held clip has none.
+    if (move !== undefined && restartAt.current !== null) {
+      restartAt.current = move;
+      positionRef.current = move;
+      awaitedAt.current = move;
+    }
+    commit({ status: "paused", mode, index: indexOf(positionRef.current) });
   };
 
   const resume = () => {

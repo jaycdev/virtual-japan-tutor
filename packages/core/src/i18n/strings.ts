@@ -308,7 +308,7 @@ export const strings = {
   "section.appearanceTitle": { en: "Appearance", ja: "表示《ひょうじ》" },
   "section.appearanceBlurb": { en: "Colour theme and Story text size", ja: "配色《はいしょく》と物語《ものがたり》の文字《もじ》の大《おお》きさ" },
   "section.readingTitle": { en: "Reading", ja: "読解《どっかい》" },
-  "section.readingBlurb": { en: "Translation blur and Lookup hold", ja: "文《ぶん》の訳《やく》のぼかしと長押《ながお》しの時間《じかん》" },
+  "section.readingBlurb": { en: "Translation blur and Read Aloud voice", ja: "文《ぶん》の訳《やく》のぼかしと読《よ》み上《あ》げの声《こえ》" },
   "section.storiesTitle": { en: "Stories", ja: "物語《ものがたり》" },
   "section.storiesBlurb": {
     en: "Furigana threshold and future story tastes",
@@ -387,12 +387,6 @@ export const strings = {
     ja: "文法《ぶんぽう》を更新《こうしん》しました: {added}件《けん》追加《ついか》、{removed}件《けん》削除《さくじょ》しました。",
   },
 
-  // — Settings field rules —
-  "settings.lookupHoldRule": {
-    en: "The hold is a whole number of milliseconds from 0 to 10000.",
-    ja: "長押《ながお》し時間《じかん》は 0 から 10000 のミリ秒《びょう》の整数《せいすう》です。",
-  },
-
   // — The Lookup Menu (issue #14) —
   "reader.menu.dictionary": { en: "Dictionary", ja: "辞書《じしょ》" },
   "reader.menu.phraseDictionary": { en: "Phrase Dictionary", ja: "フレーズの辞書《じしょ》" },
@@ -465,10 +459,6 @@ export const strings = {
     en: "Cannot load your reading settings: {message}",
     ja: "あなたの読解《どっかい》設定《せってい》を読《よ》み込《こ》めません: {message}",
   },
-  "settings.readingSaved": {
-    en: "Saved. The reader uses this from the next lookup on.",
-    ja: "保存《ほぞん》しました。次《つぎ》の検索《けんさく》から読解《どっかい》パネルに使《つか》われます。",
-  },
   "settings.blurLabel": {
     en: "Blur the translation behind Weak Signals",
     ja: "Weak Signalの語《ご》の訳《やく》をぼかす",
@@ -477,21 +467,12 @@ export const strings = {
     en: "A word you have not practised enough shows its meaning only after you ask.",
     ja: "十分《じゅうぶん》に練習《れんしゅう》していない語《ご》は、あなたが求《もと》めたときだけ意味《いみ》を表示《ひょうじ》します。",
   },
-  "settings.holdNote": {
-    en: "How long you must hold a lookup before it counts as a Weak Signal. 0 signals every lookup.",
-    ja: "検索《けんさく》を何《なん》ミリ秒《びょう》押《お》し続《つづ》けるとWeak Signalとして数《かぞ》えるかを決《き》めます。0なら、すべての検索《けんさく》が対象《たいしょう》です。",
-  },
-  "settings.holdLabel": {
-    en: "Lookup hold before a Weak Signal (ms, 0–10000)",
-    ja: "Weak Signalまでの検索《けんさく》長押《ながお》し（ms、0〜10000）",
-  },
   "settings.voiceLabel": { en: "Read Aloud voice", ja: "読《よ》み上《あ》げの声《こえ》" },
   "settings.voiceHint": {
     en: "The voice name your speech provider knows, such as alloy or jf_alpha. A new voice is used the first time a sentence is read aloud.",
     ja: "音声《おんせい》プロバイダーが知《し》っている声《こえ》の名前《なまえ》です（alloyやjf_alphaなど）。声《こえ》を変《か》えると、最初《さいしょ》に再生《さいせい》するときに新《あたら》しい声《こえ》で読《よ》み上《あ》げられます。",
   },
   "settings.saveVoice": { en: "Save voice", ja: "声《こえ》を保存《ほぞん》" },
-  "settings.saveReading": { en: "Save reading settings", ja: "読解《どっかい》設定《せってい》を保存《ほぞん》" },
 
   // The Server section: a health read only (ui-plan 4.7).
   "server.addressLabel": { en: "Server address", ja: "サーバーアドレス" },
@@ -1367,17 +1348,9 @@ export const strings = {
     en: "System follows the device. The choice is saved on this device only.",
     ja: "システムは端末《たんまつ》の設定《せってい》に従《したが》います。この選択《せんたく》はこの端末《たんまつ》にだけ保存《ほぞん》されます。",
   },
-  "mobile.readingHoldNote": {
-    en: "How long you must hold a lookup before it counts as a Weak Signal (0 signals every lookup).",
-    ja: "検索《けんさく》をWeak Signalとして数《かぞ》えるまで押《お》し続《つづ》ける時間《じかん》です（0なら全《すべ》ての検索《けんさく》が対象《たいしょう》）。",
-  },
   "mobile.readingBlurHint": {
     en: "A word you have not practised enough shows its meaning only after you ask",
     ja: "十分《じゅうぶん》に練習《れんしゅう》していない語《ご》は、あなたが求《もと》めたときだけ意味《いみ》を表示《ひょうじ》します。",
-  },
-  "mobile.readingSavedNote": {
-    en: "Saved — the reader uses this from the next lookup on.",
-    ja: "保存《ほぞん》しました。次《つぎ》の検索《けんさく》から読解《どっかい》パネルに使《つか》われます。",
   },
   "mobile.serverLine": { en: "Server: {url}", ja: "サーバー：{url}" },
   "mobile.changeServer": { en: "Change server", ja: "サーバーを変《か》える" },
@@ -1613,8 +1586,6 @@ export const strings = {
   // to name.
   "mobile.readerDictWindowAria": { en: "Dictionary Entry window", ja: "辞書《じしょ》のウィンドウ" },
   "mobile.readerGrammarWindowAria": { en: "Grammar Point window", ja: "文法《ぶんぽう》ポイントのウィンドウ" },
-  // The phone names its hold-popup the Lookup menu; the web's menu is a Word menu.
-  "mobile.readerMenuAria": { en: "Lookup menu", ja: "検索《けんさく》メニュー" },
   // The phone's Grammar list says a point's knowledge state was never recorded;
   // the web page says the same state is "not known".
   "mobile.grammarStatusNotRecorded": { en: "Not recorded", ja: "記録《きろく》なし" },
@@ -1622,8 +1593,27 @@ export const strings = {
   // where the web's keys talk about hovering, clicking and Enter.
   "mobile.readerLookupRowAria": { en: "Lookup row", ja: "検索《けんさく》行《ぎょう》" },
   "mobile.readerPanelHint": {
-    en: "Tap a word or punctuation to select its sentence.",
-    ja: "単語《たんご》または句読点《くとうてん》をタップすると、その文《ぶん》が選択《せんたく》されます。",
+    en: "Tap a word to look it up. Tap punctuation to select its sentence.",
+    ja: "単語《たんご》をタップすると意味《いみ》を調《しら》べます。句読点《くとうてん》をタップすると、その文《ぶん》が選択《せんたく》されます。",
+  },
+  // The pinned word's button row, its Lookup states, and the Save bar.
+  "mobile.readerPrevWordAria": { en: "Previous word", ja: "前《まえ》の語《ことば》" },
+  "mobile.readerNextWordAria": { en: "Next word", ja: "次《つぎ》の語《ことば》" },
+  "mobile.readerUnpinAria": { en: "Close lookup", ja: "検索《けんさく》を閉《と》じる" },
+  "mobile.readerLookupLoading": { en: "Looking up…", ja: "調《しら》べています…" },
+  "mobile.readerLookupFailed": { en: "Could not look that up.", ja: "調《しら》べられませんでした。" },
+  "mobile.readerChangeList": { en: "Change list", ja: "リストを変更《へんこう》" },
+  "mobile.readerChangeListDescription": {
+    en: "Choose the list to move it to.",
+    ja: "移《うつ》し先《さき》のリストを選《えら》んでください。",
+  },
+  "mobile.readerCreateAndMoveAria": {
+    en: "Create a new list and move",
+    ja: "新《あたら》しいリストを作《つく》って移《うつ》す",
+  },
+  "mobile.readerInBothLists": {
+    en: "It is now in both {from} and {to}. Removing it from {from} failed — {message}",
+    ja: "{from}と{to}の両方《りょうほう》に入《はい》っています。{from}から削除《さくじょ》できませんでした — {message}",
   },
   "mobile.readerSettingsUnavailable": {
     en: "(reading settings unavailable — {message})",

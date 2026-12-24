@@ -204,7 +204,7 @@ _Japanese_: 読解パネル
 _Avoid_: Info box, sidebar, tooltip, gloss
 
 **Lookup**:
-Briefly showing a word or Grammar Span's details in the Reading Panel, by hovering over it on web or pressing and holding it on mobile. A word shows its meaning, forms and JLPT Level, and a Grammar Span shows its Grammar Point and what it does. Both also show the Item's current SRS Level when it has one. A particle (は, の, に, …) with a Grammar Catalogue point shows that point, with no menu (see [ADR 0011](docs/adr/0011-particles-look-up-the-grammar-catalogue.md)). Only Story text can be looked up, never interface text.
+Briefly showing a word or Grammar Span's details in the Reading Panel, by hovering over it on web or tapping it on Android. A tapped Lookup stays until the Learner taps something else; tapping again narrows from the Phrase or Grammar Span to the word, then to the sentence. A word shows its meaning, forms and JLPT Level, and a Grammar Span shows its Grammar Point and what it does. Both also show the Item's current SRS Level when it has one. A particle (は, の, に, …) with a Grammar Catalogue point shows that point, with no menu (see [ADR 0011](docs/adr/0011-particles-look-up-the-grammar-catalogue.md)). Only Story text can be looked up, never interface text.
 _Avoid_: Gloss tap, hover
 
 **Grammar Span**:
@@ -212,7 +212,7 @@ The part of a Story sentence that expresses a Grammar Point (e.g. てしまっ�
 _Avoid_: Grammar highlight, grammar token
 
 **Phrase**:
-A run of two to four adjacent linked tokens of a Story sentence that together form one JMdict entry, such as この頃 or 一杯. It is detected when the Story loads, and it is a Lookup target in its own right: hovering or holding any of its tokens shows the phrase's entry. The parts stay reachable from their own menus.
+A run of two to four adjacent linked tokens of a Story sentence that together form one JMdict entry, such as この頃 or 一杯. It is detected when the Story loads, and it is a Lookup target in its own right: hovering over any of its tokens on web, or tapping one on Android, shows the phrase's entry. The parts stay reachable: from their own menus on web, by tapping again on Android.
 _Avoid_: compound, multi-word token
 
 **Sentence Translation**:
@@ -221,7 +221,7 @@ _Japanese_: 文の訳
 _Avoid_: Translation toggle
 
 **Dictionary Entry**:
-The full dictionary view of a word, opened from a word's context menu. It shows the word's current SRS Level when it has one.
+The full dictionary view of a word, opened from a word's context menu on web and from the Reading Panel on Android. It shows the word's current SRS Level when it has one.
 _Japanese_: 辞書
 _Avoid_: Definition popup
 
