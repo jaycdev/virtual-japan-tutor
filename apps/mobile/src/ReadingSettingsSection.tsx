@@ -1,5 +1,5 @@
 import type { ApiClient } from "@vjt/api-client";
-import { parseLookupHold, useReadingSettings } from "@vjt/core";
+import { useReadingSettings } from "@vjt/core";
 import { useState } from "react";
 import { Card } from "./components/ui/Card.tsx";
 import { Field } from "./components/ui/Field.tsx";
@@ -11,15 +11,13 @@ import { View } from "react-native";
 
 /**
  * Reading preferences on mobile (#50, on the hub's tokens): the
- * translation-blur toggle and the Lookup hold threshold — how long a lookup
- * must be held before it counts as a Weak Signal. Both feed the Story
- * reader (#45) directly, which is why they live here and nowhere else.
+ * translation-blur toggle, which feeds the Story reader (#45) directly, and
+ * the Read Aloud voice (#143).
  * The route provides the screen chrome (title, Back, scroll); this is the
  * section's content so first-run setup can embed it too.
  */
 export function ReadingSettingsSection({ client }: { client: ApiClient }) {
   const reading = useReadingSettings(client);
-  const [holdMs, setHoldMs] = useState<string | null>(null);
   // The Read Aloud voice as typed (issue #143); null until the Learner edits it.
   const [voice, setVoice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,23 +25,14 @@ export function ReadingSettingsSection({ client }: { client: ApiClient }) {
   const [saved, setSaved] = useState(false);
 
   const stored = reading.state.status === "ready" ? reading.state.settings : null;
-  const holdValue = holdMs ?? String(stored?.lookupHoldMs ?? 800);
-
-  const saveHold = async () => {
+  const toggleBlur = async (blurTranslation: boolean) => {
     setError(undefined);
     setSaved(false);
-    const parsed = parseLookupHold(holdValue);
-    if (!parsed.ok) {
-      setError(parsed.message);
-      return;
-    }
     setBusy(true);
     try {
-      const res = await reading.setLookupHoldMs(parsed.ms);
-      if (res.ok) {
-        setHoldMs(null);
-        setSaved(true);
-      } else setError(res.message);
+      const res = await reading.setBlurTranslation(blurTranslation);
+      if (res.ok) setSaved(true);
+      else setError(res.message);
     } finally {
       setBusy(false);
     }
@@ -68,12 +57,12 @@ export function ReadingSettingsSection({ client }: { client: ApiClient }) {
   };
 
   if (reading.state.status === "loading") {
-    // Shaped like what replaces it: the toggle row and the field + Save.
+    // Shaped like what replaces it: the toggle row, the voice field and Save.
     return (
       <View className="gap-4">
         <SkeletonBar width="100%" height={76} />
-        <SkeletonBar width="70%" height={44} />
         <SkeletonBar width="100%" height={72} />
+        <SkeletonBar width="100%" height={44} />
       </View>
     );
   }
@@ -88,26 +77,16 @@ export function ReadingSettingsSection({ client }: { client: ApiClient }) {
 
   return (
     <View className="gap-4">
-      <T k="mobile.readingHoldNote" className="text-body text-foreground" />
       <Card padded={false}>
         <SwitchRow
           label={<T k="settings.blurLabel" />}
           hint={<T k="mobile.readingBlurHint" />}
           value={stored?.blurTranslation ?? true}
           disabled={busy}
-          onToggle={(blurTranslation) => void reading.setBlurTranslation(blurTranslation)}
+          onToggle={(blurTranslation) => void toggleBlur(blurTranslation)}
           last
         />
       </Card>
-      <Field
-        label={<T k="settings.holdLabel" />}
-        value={holdValue}
-        onChangeText={setHoldMs}
-        onSubmit={() => void saveHold()}
-        keyboardType="number-pad"
-        disabled={busy}
-      />
-      <ActionButton label={<T k="settings.saveReading" />} onPress={() => void saveHold()} filled disabled={busy} />
       <Field
         label={<T k="settings.voiceLabel" />}
         value={voiceValue}
@@ -126,7 +105,7 @@ export function ReadingSettingsSection({ client }: { client: ApiClient }) {
         // The live-region wrapper is a View so a furigana line (a row of
         // columns) can sit inside it.
         <View role="status" accessibilityLiveRegion="polite">
-          <T k="mobile.readingSavedNote" className="text-body text-success" />
+          <T k="settings.saved" className="text-body text-success" />
         </View>
       )}
       {error && <InlineError message={error} />}

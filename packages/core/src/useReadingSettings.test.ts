@@ -46,31 +46,11 @@ describe("useReadingSettings", () => {
     expect(st.status === "ready" && st.settings.blurTranslation).toBe(false);
     const putCall = fetchImpl.mock.calls[1]?.[0] as Request;
     expect(putCall.method).toBe("PUT");
-    // The PUT carries the whole settings object: the untouched threshold rides along.
-    expect(bodies[0]).toEqual({ blurTranslation: false, lookupHoldMs: 800 });
+    // Only the blur preference: the server keeps every field left out.
+    expect(bodies[0]).toEqual({ blurTranslation: false });
   });
 
-  it("saves the lookup-hold threshold, keeping the blur preference", async () => {
-    const { client, fetchImpl, json } = fakeClient();
-    const bodies: unknown[] = [];
-    fetchImpl
-      .mockImplementationOnce(async () => json(200, { blurTranslation: false, lookupHoldMs: 800 }))
-      .mockImplementationOnce(async (req: Request) => {
-        const body = await req.json();
-        bodies.push(body);
-        return json(200, body);
-      });
-    const { result } = renderHook(() => useReadingSettings(client));
-    await waitFor(() => expect(result.current.state.status).toBe("ready"));
-
-    const res = await act(async () => result.current.setLookupHoldMs(1500));
-    expect(res.ok).toBe(true);
-    expect(bodies[0]).toEqual({ blurTranslation: false, lookupHoldMs: 1500 });
-    const st = result.current.state;
-    expect(st.status === "ready" && st.settings.lookupHoldMs).toBe(1500);
-  });
-
-  it("saves the Read Aloud voice alone, leaving the lookup hold to the stored value", async () => {
+  it("saves the Read Aloud voice alone, leaving the rest to the stored values", async () => {
     const { client, fetchImpl, json } = fakeClient();
     const bodies: unknown[] = [];
     fetchImpl
@@ -109,7 +89,7 @@ describe("useReadingSettings", () => {
     await waitFor(() => expect(result.current.state.status).toBe("ready"));
 
     await act(async () => result.current.setBlurTranslation(false));
-    expect(bodies[0]).toEqual({ blurTranslation: false, lookupHoldMs: 800 });
+    expect(bodies[0]).toEqual({ blurTranslation: false });
   });
 
   it("invents no stored value when a setter runs before the first load", async () => {

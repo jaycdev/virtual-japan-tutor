@@ -1,34 +1,27 @@
-import type { ApiClient, Story, WeakSignalRequest } from "@vjt/api-client";
+import type { ApiClient, ItemListAddRequest, Story, WeakSignalRequest } from "@vjt/api-client";
 import {
-  coveringPhrase,
-  coveringSpan,
-  holdSignal,
-  IDLE,
-  dictionaryKey,
-  dictionaryKeys,
-  menuOptions,
-  hintOnly,
-  opensPhraseEntry,
-  optionAt,
-  reduceHold,
-  saveableItem,
+  PIN_SIGNAL_MS,
+  pinGrammarSpan,
+  pinItem,
+  pinLookupKey,
+  pinnedTokens,
+  pinSignal,
+  stepPin,
   storyCardMetaRuby,
   storyMetaEn,
+  tapPin,
   useEntryLookup,
   useItemLists,
   useReadAloud,
   useReadingSettings,
   useT,
-  type DictionaryRow,
   type EntryRef,
-  type MeasurableNode,
-  type MenuOptionId,
+  type Pin,
   type ReadAloudPlayer,
-  type Rect,
   type StoryView,
   type TokenRef,
 } from "@vjt/core";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
   Pressable,
@@ -36,49 +29,38 @@ import {
   StyleSheet,
   Text,
   View,
+  type NativeScrollEvent,
   type NativeSyntheticEvent,
-  type NativeTouchEvent,
+  type ScrollViewInstance,
 } from "react-native";
 
 import { secureKeyValueStore } from "../keyValueStore.ts";
 import { useHardwareBack } from "../useHardwareBack.ts";
-import { T, TableText } from "../components/Text.tsx";
+import { Labeled, T, TableText } from "../components/Text.tsx";
 import { Icon } from "../components/ui/icon";
 import { useJapaneseFont } from "../japaneseFont/index.tsx";
 import { useStoryTextSize } from "../storysize/index.tsx";
 import { createExpoAudioPlayer } from "./audioPlayer.ts";
+import type { MeasurableNode, Rect } from "./measure.ts";
 import { RatingButtons } from "./parts.tsx";
 import { ReadAloudBar } from "./ReadAloudBar.tsx";
-import { ReadingPanel, type LookedTarget } from "./ReadingPanel.tsx";
+import { ReadingPanel, type PinActions } from "./ReadingPanel.tsx";
 import { StoryParagraph, type TokenHandlers } from "./StoryText.tsx";
 import { SaveToSheet } from "./SaveToSheet.tsx";
-import { TokenMenu } from "./TokenMenu.tsx";
 import { DictionaryWindow, GrammarWindow } from "./Windows.tsx";
 
 /**
  * The mobile Story reader (issues #14, #45): a fixed Reading Panel sits above
  * the story, which scrolls under it. The story itself is a centred serif
- * column 40 characters wide at the saved Story text size. Pressing a token
- * selects its sentence, switches the panel to word-mode for that word, and
- * starts the hold timer. The gesture itself runs on the pure holdMenu machine
- * (reduceHold through useReducer), so the machine's unit tests guard shipped
- * code: a hold past lookupHoldMs opens the Lookup Menu at the finger — that
- * hold is the Weak Signal — and lifting over a menu option runs it
- * (Dictionary / Grammar open centred windows, Save writes to the Default
- * List, Save to… opens the bottom sheet); anywhere else the release cancels.
+ * column 40 characters wide at the saved Story text size. Tapping a word pins
+ * it (@vjt/core pin.ts): the panel keeps its Lookup, with a row of buttons to
+ * step to the neighbouring word, open Dictionary or Grammar, and Save. Tapping
+ * punctuation, or a word with nothing to show, selects just the sentence. The
+ * selected sentence is highlighted and follows Read Aloud. Selection happens on
+ * lift, so a swipe that scrolls the story selects nothing.
  *
- * The Reading Panel's word-mode `looked` target follows the touch gesture, so
- * the panel, the lookup cache and the menu all share one path.
- *
- * Scrolling vs. the gesture (issue #14 review): the story ScrollView is only
- * frozen while the Lookup Menu is up. A swipe that merely starts on text,
- * before any hold elapses, stays scrollable — the ScrollView takes the touch,
- * the token's responder is terminated, and the reducer's cancel guard means
- * the stale timer cannot open a menu afterwards. Tokens therefore accept
- * termination requests except while their menu is open; once the menu is up
- * the scroll freeze plus the refusal protect slide-and-release. (Manual
- * checklist: verify swipe-to-scroll starting on text, and slide-and-release,
- * on a real Android device.)
+ * A Lookup counts as a Weak Signal once the unit has stayed pinned for
+ * PIN_SIGNAL_MS, or as soon as its Dictionary or Grammar window opens.
  *
  * The footer bar carries the per-Story actions (#45 moved them out of the
  * header): mark read/unmark, the rating thumbs, "Practice this Story" (the
@@ -86,12 +68,30 @@ import { DictionaryWindow, GrammarWindow } from "./Windows.tsx";
  * Library page the Learner is already on, newest-first, WITHOUT a fetch: the
  * adjacent Story bodies ride in `view.library.page.items`.
  *
- * Android Back unwinds one layer at a time: sheet, then window, then menu,
- * then back out to whichever view opened the Story (Today's Story or the
- * Library).
+ * Android Back unwinds one layer at a time: sheet, then window, then back out
+ * to whichever view opened the Story (Today's Story or the Library). It never
+ * unpins.
  */
 
-const sameRef = (a: TokenRef, b: TokenRef) => a.sentence === b.sentence && a.index === b.index;
+/** How close to the story area's edges a stepped-to word may sit before the story scrolls. */
+const SCROLL_MARGIN = 24;
+/** Room under the story so its last lines can scroll clear of the Save bar. */
+const SAVE_BAR_SPACE = 80;
+/** How long the Save bar stays up: long enough to reach "Change list". */
+const SAVE_NOTE_MS = 8000;
+
+/** A save the Learner can still move: the item, and the list it is in. */
+interface SavedItem {
+  item: ItemListAddRequest;
+  listId: string;
+}
+
+interface SaveNote {
+  /** A table entry (+params), so the note follows the Interface Language (issue #125). */
+  message: EntryRef;
+  /** Present when the bar offers "Change list". */
+  saved?: SavedItem;
+}
 
 export function StoryReader({
   client,
@@ -109,7 +109,7 @@ export function StoryReader({
   onBack: () => void;
   /** Queues the open Story for speaking practice (the route host owns the queue). */
   onPractice?: (storyId: string) => void;
-  /** Overrides the menu measuring (jsdom reports no geometry — tests inject rects). */
+  /** Overrides measuring for scroll-into-view (jsdom reports no geometry — tests inject rects). */
   measure?: (testID: string, node: MeasurableNode | null) => Rect | null;
   /** False while the reader's screen is not focused (the route passes `useIsFocused()`): Read Aloud stops. */
   active?: boolean;
@@ -124,9 +124,7 @@ export function StoryReader({
   const { language, tp } = useT();
 
   const [selected, setSelected] = useState<number | null>(null);
-  // The token whose sentence background is lit (issue #45: the mark belongs to
-  // the tapped word, not to a paragraph-wide container).
-  const [selectedToken, setSelectedToken] = useState<TokenRef | null>(null);
+  const [pin, setPin] = useState<Pin | null>(null);
   // The title's English translation reveals transiently in the header too
   // (issue #34 parity): never saved, never a Weak Signal.
   const [titleEnRevealed, setTitleEnRevealed] = useState(false);
@@ -135,12 +133,16 @@ export function StoryReader({
   const [navStory, setNavStory] = useState<Story | null>(null);
   const story = navStory ?? openStory;
   // Read Aloud (issue #143): it moves the selection while the Story plays, and
-  // never touches Weak Signals or the blur.
+  // never touches Weak Signals or the blur. A pin does not outlive its sentence.
+  const selectFromReadAloud = useCallback((index: number | null) => {
+    setSelected(index);
+    setPin((current) => (current && current.sentence !== index ? null : current));
+  }, []);
   const readAloud = useReadAloud({
     client,
     story: { id: story.id, title: story.title, sentenceCount: story.sentences.length },
     selected,
-    setSelected,
+    setSelected: selectFromReadAloud,
     createPlayer,
     storage: secureKeyValueStore,
   });
@@ -157,52 +159,52 @@ export function StoryReader({
     if (!active) stopReadAloud();
   }, [active, stopReadAloud]);
 
-  // The whole press → hold → menu gesture is one reducer (holdMenu.reduceHold):
-  // phase, token, finger point and press anchor. menu / looked (panel
-  // word-mode) / the scroll freeze all DERIVE from it, and the timer's
-  // holdElapsed is ignored unless the state is still `press` — so a scroll
-  // that terminated the responder can never be followed by a menu opening
-  // behind the Learner's finger.
-  const [gesture, dispatch] = useReducer(reduceHold, IDLE);
-  const [menuRects, setMenuRects] = useState<Map<string, Rect> | null>(null);
-  const [windows, setWindows] = useState<LookedTarget[]>([]);
-  const [sheetToken, setSheetToken] = useState<TokenRef | null>(null);
+  // The window opened from the panel: its own copy of the pin, so Read Aloud
+  // moving on does not close it.
+  const [windowPin, setWindowPin] = useState<Pin | null>(null);
+  // The save the "Change list" sheet is moving: remembered from the Save, not
+  // from whatever is pinned by then.
+  const [moving, setMoving] = useState<SavedItem | null>(null);
   const [saveBusy, setSaveBusy] = useState(false);
   const saveBusyRef = useRef(false);
-  // The sheet's failure and the save note are table entries (+params), not
-  // resolved strings: switching the Interface Language while one shows
-  // re-renders it in the new one (issue #125).
+  // The sheet's failure is a table entry, like the save note (issue #125).
   const [sheetError, setSheetError] = useState<EntryRef | null>(null);
-  const [saveNote, setSaveNote] = useState<EntryRef | null>(null);
-
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cancelHold = () => {
-    if (holdTimer.current !== null) clearTimeout(holdTimer.current);
-    holdTimer.current = null;
-  };
-  useEffect(() => cancelHold, []);
+  const [saveNote, setSaveNote] = useState<SaveNote | null>(null);
 
   // The save note fades on its own; clearing the timer on change/unmount
   // keeps a stale note from wiping a fresh one (issue #14 review, minor 9).
   useEffect(() => {
     if (!saveNote) return;
-    const fade = setTimeout(() => setSaveNote(null), 5000);
+    const fade = setTimeout(() => setSaveNote(null), SAVE_NOTE_MS);
     return () => clearTimeout(fade);
   }, [saveNote]);
 
-  // Weak Signals: each (item, reason) once per open story; the server keeps
+  // Weak Signals: each (item, reason) once per opened Story; the server keeps
   // only the Learner's Known Items and drops the rest, so this is
   // fire-and-forget and never blocks the reader.
   const signaled = useRef<Set<string>>(new Set());
-  const reportSignals = (signals: WeakSignalRequest[]) => {
-    const fresh = signals.filter((s) => {
-      const key = `${s.itemKind}|${s.itemRef}|${s.reason}`;
-      if (signaled.current.has(key)) return false;
-      signaled.current.add(key);
-      return true;
-    });
-    if (fresh.length > 0) void lists.reportWeakSignals(fresh);
-  };
+  const { reportWeakSignals } = lists;
+  const reportSignals = useCallback(
+    (signals: WeakSignalRequest[]) => {
+      const fresh = signals.filter((s) => {
+        const key = `${s.itemKind}|${s.itemRef}|${s.reason}`;
+        if (signaled.current.has(key)) return false;
+        signaled.current.add(key);
+        return true;
+      });
+      if (fresh.length > 0) void reportWeakSignals(fresh);
+    },
+    [reportWeakSignals],
+  );
+
+  // A unit that stays pinned was looked up; re-pinning first cancels it.
+  useEffect(() => {
+    const sen = pin ? story.sentences[pin.sentence] : undefined;
+    const signal = pin && sen ? pinSignal(sen, pin) : null;
+    if (!signal) return;
+    const timer = setTimeout(() => reportSignals([signal]), PIN_SIGNAL_MS);
+    return () => clearTimeout(timer);
+  }, [pin, story, reportSignals]);
 
   // Unblurring a Sentence Translation signals the sentence's Focus Set
   // items — the Learner reached for the answer (issue #12).
@@ -222,302 +224,286 @@ export function StoryReader({
     reportSignals(signals);
   };
 
-  // --- state derived from the gesture reducer -------------------------------
+  // --- the pinned unit -------------------------------------------------------
 
-  const pressedToken =
-    gesture.token !== null ? story.sentences[gesture.token.sentence]?.tokens[gesture.token.index] : undefined;
+  const pinSentence = pin ? story.sentences[pin.sentence] : undefined;
+  const pinKey = pin && pinSentence ? pinLookupKey(pinSentence, pin) : null;
+  const pinRange = pin && pinSentence ? pinnedTokens(pinSentence, pin) : null;
 
-  // The Dictionary rows of the pressed word (issue #97): each row's entry can fail on its own.
-  const pressedSentence = gesture.token ? story.sentences[gesture.token.sentence] : undefined;
-  const pressedSpan = pressedSentence && pressedToken ? coveringSpan(pressedSentence, pressedToken) : null;
-  // A failed lookup (null cached) dims that row until the retry (nit 2/3).
-  const rowFailed = (row: DictionaryRow) => {
-    const key =
-      pressedSentence && pressedToken ? dictionaryKey(pressedSentence, pressedToken, pressedSpan, row) : null;
-    return key !== null && lookup.failed(key.entSeq, key.surface, key.reading);
+  /** Fetch the pinned unit's entry, forgetting an earlier failure so it shows as loading. */
+  const loadPinned = () => {
+    if (!pinKey) return;
+    if (lookup.failed(pinKey.entSeq, pinKey.surface, pinKey.reading))
+      lookup.invalidate(pinKey.entSeq, pinKey.surface, pinKey.reading);
+    lookup.load(pinKey.entSeq, pinKey.surface, pinKey.reading);
   };
-  const dictionaryFailed = rowFailed("dictionary");
-  const phraseDictionaryFailed = rowFailed("phraseDictionary");
+  useEffect(() => {
+    loadPinned();
+    // Only a new pin loads: a failure waits for Retry rather than looping.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pin, story]);
 
-  // The Reading Panel's word-mode follows the machine: the pressed token is
-  // "looked at" from press until cancel (release, terminate, or Back).
-  const looked: LookedTarget | null = useMemo(() => {
-    const target = gesture.token;
-    if (!target) return null;
-    const sen = story.sentences[target.sentence];
-    const tok = sen?.tokens[target.index];
-    if (!sen || !tok) return null;
-    // A particle with only a hint has no entry, so its Lookup row is the grammar one.
-    const span = coveringSpan(sen, tok);
-    const grammar = span !== null || (tok.entSeq === undefined && tok.grammarHint !== undefined);
-    // A Phrase the word sits in shows the phrase's Lookup, unless a Grammar Span claims it (issue #97).
-    const phrased = !grammar && coveringPhrase(sen, tok) !== null;
-    return { ...target, kind: grammar ? "grammar" : phrased ? "phrase" : "token" };
-  }, [gesture.token, story]);
-
-  const menuOpen = gesture.phase === "menu";
-  // The scroll freeze belongs to the menu alone: before it, the story stays
-  // scrollable so a swipe on text pans instead of hijacking the word.
-  const scrollEnabled = !menuOpen;
-
-  // Menu contents recompute while the menu is open (Item Lists may still be
-  // loading, a failed dictionary lookup dims Dictionary until the retry).
-  const openOptions = useMemo(() => {
-    if (gesture.phase !== "menu" || !gesture.token) return [];
-    const sen = story.sentences[gesture.token.sentence];
-    const tok = sen?.tokens[gesture.token.index];
-    if (!sen || !tok) return [];
-    const listsState = lists.state;
-    const defaultName =
-      listsState.status === "ready"
-        ? listsState.lists.find((l) => l.id === listsState.defaultListId)?.name
-        : undefined;
-    const span = coveringSpan(sen, tok);
-    return menuOptions(
-      tok,
-      span,
-      listsState.status === "ready",
-      defaultName,
-      dictionaryFailed,
-      language,
-      opensPhraseEntry(sen, tok, span),
-      phraseDictionaryFailed,
-    );
-  }, [gesture.phase, gesture.token, story, lists.state, dictionaryFailed, phraseDictionaryFailed, language]);
-
-  // --- gesture handlers ------------------------------------------------------
-
-  const closeMenu = () => {
-    cancelHold();
-    dispatch({ type: "cancel" });
-    setMenuRects(null);
+  /**
+   * The Learner is taking the selection to `sentence`: hold Read Aloud. Story
+   * playback then resumes from the new selection; a one-sentence replay of
+   * another sentence has nothing to resume there, so it stops.
+   */
+  const holdReadAloud = (sentence: number) => {
+    const { state } = readAloud;
+    if (state.status !== "loading" && state.status !== "playing" && state.status !== "paused") return;
+    if (state.mode === "sentence" && state.index !== sentence) readAloud.stop();
+    else readAloud.pause(sentence);
   };
 
-  /** Finger down on a token: select, prime the Lookup row, start the hold. */
-  const onTokenGrant = (ref: TokenRef, e: NativeSyntheticEvent<NativeTouchEvent>) => {
-    cancelHold();
-    closeMenu();
-    const sen = story.sentences[ref.sentence];
-    const token = sen?.tokens[ref.index];
-    if (!sen || !token) return;
+  // --- tapping and stepping --------------------------------------------------
+
+  const tokenNodes = useRef(new Map<string, MeasurableNode>());
+  const areaRef = useRef<MeasurableNode | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollY = useRef(0);
+  /** The Save bar's measured height; it lies over the foot of the story area. */
+  const saveBarHeight = useRef(0);
+
+  // Real measuring: RN hands refs a measureInWindow. The jsdom test host has
+  // neither that method nor a viewport, so tests inject both (see props).
+  // measureInWindow invokes its callback SYNCHRONOUSLY on Fabric — the only
+  // architecture in RN 0.88 (the legacy arch was removed) — which is why
+  // reading `rect` right after the call below is correct.
+  const defaultMeasure = (_testID: string, node: MeasurableNode | null): Rect | null => {
+    if (!node || typeof node.measureInWindow !== "function") return null;
+    let rect: Rect | null = null;
+    node.measureInWindow((x: number, y: number, width: number, height: number) => {
+      rect = { x, y, width, height };
+    });
+    return rect;
+  };
+  const measure = measureProp ?? defaultMeasure;
+
+  /** Scroll only when the word is outside the story area (marks move nothing, so it can be measured now). */
+  const scrollIntoView = ({ sentence, index }: TokenRef) => {
+    const id = `${sentence}-${index}`;
+    const word = measure(`token-${id}`, tokenNodes.current.get(id) ?? null);
+    const area = measure("story-scroll", areaRef.current);
+    if (!word || !area) return;
+    const above = word.y - (area.y + SCROLL_MARGIN);
+    // While the Save bar shows, the story area ends above it.
+    const covered = saveNote ? saveBarHeight.current : 0;
+    const below = word.y + word.height - (area.y + area.height - covered - SCROLL_MARGIN);
+    const by = above < 0 ? above : below > 0 ? below : 0;
+    if (by !== 0) scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current + by), animated: true });
+  };
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollY.current = e.nativeEvent.contentOffset.y;
+  };
+
+  const onTokenPress = (ref: TokenRef) => {
+    holdReadAloud(ref.sentence);
     setSelected(ref.sentence);
-    setSelectedToken(ref);
-    dispatch({ type: "press", token: ref, x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
-    // The entries the word's Dictionary rows open: its own, and its Phrase's (issue #97).
-    for (const key of dictionaryKeys(sen, token, coveringSpan(sen, token))) {
-      lookup.load(key.entSeq, key.surface, key.reading);
-    }
-
-    // The timer only reads the reducer (through gestureRef) and the immutable
-    // press data (the Story never changes while it is open) — never captured
-    // Item Lists or Reading Settings, which arrive after the press. The menu
-    // options those need are derived at render instead (see openOptions),
-    // so nothing here can go stale (issue #14 review, minor 7).
-    // A particle with only its catalogue hint has no menu to open (issue #98):
-    // its Lookup row shows on press and there is no hold to time.
-    if (hintOnly(token, coveringSpan(sen, token))) return;
-    const holdMs = reading.state.status === "ready" ? reading.state.settings.lookupHoldMs : 800;
-    holdTimer.current = setTimeout(() => {
-      holdTimer.current = null;
-      const g = gestureRef.current;
-      if (g.phase !== "press" || !g.token || !sameRef(g.token, ref)) return; // released or stolen
-      dispatch({ type: "holdElapsed" });
-      // The hold *is* the menu opening: one signal covers both, and unlinked
-      // words simply signal nothing.
-      const signal = holdSignal(token, coveringSpan(sen, token));
-      if (signal) reportSignals([signal]);
-    }, holdMs);
+    setPin(tapPin(story.sentences, pin, ref));
   };
 
-  /** Finger up: before the threshold this is a tap; after it, the option under the release runs. */
-  const onTokenRelease = (ref: TokenRef, e: NativeSyntheticEvent<NativeTouchEvent>) => {
-    cancelHold();
-    const g = gestureRef.current;
-    if (g.phase !== "menu" || !g.token || !sameRef(g.token, ref)) {
-      dispatch({ type: "cancel" }); // a tap: the panel returns to sentence-mode
-      return;
-    }
-    const rects: Partial<Record<MenuOptionId, Rect>> = {};
-    for (const option of openOptionsRef.current) {
-      const rect = menuRects?.get(`menu-option-${option.id}`);
-      if (rect) rects[option.id] = rect;
-    }
-    const picked = optionAt(rects, openOptionsRef.current, e.nativeEvent.pageX, e.nativeEvent.pageY);
-    closeMenu();
-    if (!picked) return; // released outside every live option: the menu just closes
-    runMenuOption(picked, ref);
+  const step = (next: Pin) => {
+    holdReadAloud(next.sentence);
+    setSelected(next.sentence);
+    setPin(next);
+    scrollIntoView(next);
   };
 
-  /** The responder was taken (a scroll swipe panned the story): abandon the gesture. */
-  const onTokenTerminate = (ref: TokenRef) => {
-    cancelHold();
-    const g = gestureRef.current;
-    if (g.phase === "menu" && g.token && sameRef(g.token, ref)) closeMenu();
-    else dispatch({ type: "cancel" });
-  };
+  // Punctuation or the space around the words: just the sentence. Read Aloud
+  // jumps there and carries on.
+  const selectSentence = useCallback((sentenceIndex: number) => {
+    setSelected(sentenceIndex);
+    setPin(null);
+  }, []);
 
-  const runMenuOption = (option: MenuOptionId, ref: TokenRef) => {
-    const sen = story.sentences[ref.sentence];
-    const token = sen?.tokens[ref.index];
-    if (!sen || !token) return;
-    const span = coveringSpan(sen, token);
-    if (option === "dictionary" || option === "phraseDictionary") {
-      // The entry this row opens (issue #97): the Phrase's for the Phrase row,
-      // else the word's own (the Phrase's when the word has no entry of its own).
-      // Only push the window when the entry is actually there: a window
-      // pushed over an empty lookup would render nothing and make the first
-      // Back pop an invisible layer (issue #14 review, major 3). Failure is
-      // not reachable here — a failed lookup dims the row, so optionAt never
-      // picks it — this guard only covers a lookup still in flight.
-      const key = dictionaryKey(sen, token, span, option);
-      if (!key || lookup.peek(key.entSeq, key.surface, key.reading) === undefined) return;
-      const phrased = option === "phraseDictionary" || token.entSeq === undefined;
-      setWindows((w) => [...w, { ...ref, kind: phrased ? "phrase" : "token" }]);
-      return;
-    }
-    if (option === "grammar") {
-      setWindows((w) => [...w, { ...ref, kind: "grammar" }]);
-      return;
-    }
-    const item = saveableItem(token, span);
-    if (!item) return;
-    if (option === "save") {
-      void saveInto(lists.state.status === "ready" ? lists.state.defaultListId : null, item);
-      return;
-    }
-    setSheetToken(ref);
-  };
+  // --- windows ---------------------------------------------------------------
 
-  /** A tap on a menu row: close the menu, then run the option. */
-  const onMenuSelect = (option: MenuOptionId) => {
-    const g = gestureRef.current;
-    closeMenu();
-    if (g.token) runMenuOption(option, g.token);
-  };
+  const windowSentence = windowPin ? story.sentences[windowPin.sentence] : undefined;
+  const windowKey = windowPin && windowSentence && windowPin.kind !== "grammar" ? pinLookupKey(windowSentence, windowPin) : null;
+  const windowEntry = windowKey ? lookup.peek(windowKey.entSeq, windowKey.surface, windowKey.reading) : undefined;
+  const windowSpan =
+    windowPin && windowSentence && windowPin.kind === "grammar" ? pinGrammarSpan(windowSentence, windowPin) : null;
+  const closeWindow = () => setWindowPin(null);
 
-  const saveInto = async (
-    listId: string | null,
-    item: { kind: "vocabulary" | "grammar"; ref: string },
-    nameHint?: string,
-  ) => {
-    if (!listId) {
-      setSaveNote({ k: "reader.saveListsLoading" });
-      return;
-    }
-    if (saveBusyRef.current) return; // one save at a time, menu path and sheet path alike
+  // --- Save and Change list --------------------------------------------------
+
+  // Bumped whenever the shown Story changes, so a save that finishes later knows.
+  const storyRun = useRef(0);
+  // Bumped whenever the "Change list" sheet opens or closes, so an operation
+  // knows whether the sheet it started from is still there to show a failure.
+  const sheetRun = useRef(0);
+  const currentRuns = () => ({ story: storyRun.current, sheet: sheetRun.current });
+  const listName = (listId: string) =>
+    lists.state.status === "ready" ? lists.state.lists.find((l) => l.id === listId)?.name : undefined;
+  const savedNote = (name: string | undefined, saved: SavedItem | undefined): SaveNote => ({
+    message: name ? { k: "reader.savedToList", params: { list: name } } : { k: "reader.savedToListYours" },
+    saved,
+  });
+
+  /** One list operation at a time. */
+  const exclusively = async (operation: () => Promise<void>) => {
+    if (saveBusyRef.current) return;
     saveBusyRef.current = true;
     setSaveBusy(true);
-    setSaveNote(null);
     try {
-      const res = await lists.addToList(listId, { itemKind: item.kind, itemRef: item.ref });
-      if (res.ok) {
-        // A just-created list may not be in this callback's captured state yet —
-        // the create hands back its name, so the note is honest either way.
-        const found = lists.state.status === "ready" ? lists.state.lists.find((l) => l.id === listId)?.name : undefined;
-        const name = found ?? nameHint;
-        setSaveNote(name ? { k: "reader.savedToList", params: { list: name } } : { k: "reader.savedToListYours" });
-        setSheetToken(null);
-        setSheetError(null);
-      } else {
-        setSaveNote({ k: "reader.saveFailed", params: { message: res.message } });
-      }
+      await operation();
     } finally {
       saveBusyRef.current = false;
       setSaveBusy(false);
     }
   };
 
+  const save = (item: ItemListAddRequest, listId: string) =>
+    exclusively(async () => {
+      const run = storyRun.current;
+      setSaveNote(null);
+      const res = await lists.addToList(listId, item);
+      // After a Story change the bar still says what happened, but offers nothing.
+      const saved = run === storyRun.current ? { item, listId } : undefined;
+      setSaveNote(
+        res.ok
+          ? savedNote(listName(listId), saved)
+          : { message: { k: "reader.saveFailed", params: { message: res.message } } },
+      );
+    });
+
+  const closeSheet = () => {
+    sheetRun.current += 1;
+    setMoving(null);
+    setSheetError(null);
+  };
+
+  /** A failure goes to the sheet the operation started from, or to the Save bar once that has closed. */
+  const sheetFailed = (sheet: number, message: EntryRef) => {
+    if (sheet === sheetRun.current) setSheetError(message);
+    else setSaveNote({ message });
+  };
+
+  /** Add first, and only then remove: a failure part way never loses the item. */
+  const move = async (
+    { item, listId: from }: SavedItem,
+    to: string,
+    toName?: string,
+    runs = currentRuns(),
+  ) => {
+    setSheetError(null);
+    const added = await lists.addToList(to, item);
+    if (!added.ok) {
+      sheetFailed(runs.sheet, { k: "reader.saveFailed", params: { message: added.message } });
+      return;
+    }
+    const removed = await lists.removeFromList(from, item);
+    const current = runs.story === storyRun.current;
+    // Saves wait for this one, so an open sheet is about this item, and names the list it has just left.
+    if (current) closeSheet();
+    const name = toName ?? listName(to);
+    setSaveNote(
+      removed.ok
+        ? savedNote(name, current ? { item, listId: to } : undefined)
+        : {
+            message: {
+              k: "mobile.readerInBothLists",
+              params: { from: listName(from) ?? "", to: name ?? "", message: removed.message },
+            },
+          },
+    );
+  };
+
+  const createAndMove = (saved: SavedItem, name: string) =>
+    exclusively(async () => {
+      // Read before the create: the Story or the sheet may be gone by the time it answers.
+      const runs = currentRuns();
+      setSheetError(null);
+      const created = await lists.createList({ name, boosting: false });
+      // Create-then-move only after a successful create.
+      if (created.ok && created.list) return move(saved, created.list.id, created.list.name, runs);
+      sheetFailed(
+        runs.sheet,
+        created.ok
+          ? { k: "reader.saveFailedListVanished" }
+          : { k: "reader.saveFailed", params: { message: created.message } },
+      );
+    });
+
+  // --- the pinned row --------------------------------------------------------
+
+  const item = pin && pinSentence ? pinItem(pinSentence, pin) : null;
+  const saveItem: ItemListAddRequest | null = item ? { itemKind: item.kind, itemRef: item.ref } : null;
+  const { defaultListId } = lists;
+  const grammarSpan = pin && pinSentence ? pinGrammarSpan(pinSentence, pin) : null;
+  const previous = pin ? stepPin(story.sentences, pin, -1) : null;
+  const following = pin ? stepPin(story.sentences, pin, 1) : null;
+  const pinEntry = pinKey ? lookup.peek(pinKey.entSeq, pinKey.surface, pinKey.reading) : undefined;
+  const pinActions: PinActions = {
+    onPrev: previous ? () => step(previous) : null,
+    onNext: following ? () => step(following) : null,
+    onDictionary:
+      pin && pinSentence && pinEntry
+        ? () => {
+            const signal = pinSignal(pinSentence, pin);
+            if (signal) reportSignals([signal]);
+            setWindowPin(pin);
+          }
+        : null,
+    onGrammar:
+      pin && grammarSpan
+        ? () => {
+            reportSignals([{ itemKind: "grammar", itemRef: grammarSpan.grammarPointId, reason: "lookup" }]);
+            setWindowPin({ ...pin, kind: "grammar" });
+          }
+        : undefined,
+    onSave: saveItem && defaultListId && !saveBusy ? () => void save(saveItem, defaultListId) : null,
+    onClose: () => setPin(null),
+  };
+
   // --- stable per-token handlers --------------------------------------------
   // Token props (and StoryParagraph props) keep identical identity across
-  // gesture renders: handler objects are built once per token and read the
-  // current closures through refs, so React.memo(StoryParagraph) actually
-  // skips paragraphs that a header note or panel update cannot change.
+  // renders: handler objects are built once per token and read the current
+  // closure through a ref, so React.memo(StoryParagraph) actually skips
+  // paragraphs that a header note or panel update cannot change.
 
-  const gestureRef = useRef(gesture);
-  const openOptionsRef = useRef(openOptions);
-  const actionsRef = useRef({
-    grant: onTokenGrant,
-    release: onTokenRelease,
-    terminate: onTokenTerminate,
-  });
-  // The refs refresh after each commit (react-hooks forbids writing refs in
-  // the render body). Every reader of them — the hold timer and the token
-  // handlers — runs from a timer or a touch event, which always lands after
-  // the effects have flushed, so they never see a stale closure.
+  const pressRef = useRef(onTokenPress);
+  // The ref refreshes after each commit (react-hooks forbids writing refs in
+  // the render body). Its reader runs from a touch event, which always lands
+  // after the effects have flushed, so it never sees a stale closure.
   useEffect(() => {
-    gestureRef.current = gesture;
-    openOptionsRef.current = openOptions;
-    actionsRef.current = {
-      grant: onTokenGrant,
-      release: onTokenRelease,
-      terminate: onTokenTerminate,
-    };
+    pressRef.current = onTokenPress;
   });
 
-  // Handler objects are built ONCE per token (story is immutable while the
-  // reader shows it): the same identity every render, so React.memo on
-  // StoryParagraph genuinely skips untouched paragraphs. The objects only
-  // touch refs when an event fires, never during render (react-hooks/refs).
   const tokenHandlers = useMemo(() => {
-    const make = (sentenceIndex: number, index: number): TokenHandlers => {
-      const ref: TokenRef = { sentence: sentenceIndex, index };
-      return {
-        onStartShouldSetResponder: () => true,
-        onResponderGrant: (e) => actionsRef.current.grant(ref, e),
-        // Sliding only moves the finger: the release point decides, so the
-        // menu itself stays anchored at the press.
-        onResponderMove: () => {},
-        onResponderRelease: (e) => actionsRef.current.release(ref, e),
-        onResponderTerminate: () => actionsRef.current.terminate(ref),
-        // Let a would-be stealer (the ScrollView panning a swipe) take the
-        // responder, EXCEPT while this token's menu is open — then the scroll
-        // is frozen anyway and the gesture must survive to the release.
-        onResponderTerminationRequest: () => gestureRef.current.phase !== "menu",
-      };
-    };
+    const make = (sentenceIndex: number, index: number): TokenHandlers => ({
+      onPress: () => pressRef.current({ sentence: sentenceIndex, index }),
+      ref: (node) => {
+        if (node) tokenNodes.current.set(`${sentenceIndex}-${index}`, node);
+        else tokenNodes.current.delete(`${sentenceIndex}-${index}`);
+      },
+    });
     const bySentence = story.sentences.map((sen, i) => sen.tokens.map((_token, j) => make(i, j)));
     return (sentenceIndex: number, index: number) => bySentence[sentenceIndex][index];
   }, [story]);
 
-  const selectSentence = useCallback((sentenceIndex: number) => setSelected(sentenceIndex), []);
+  /** Everything that belongs to the Story on screen. */
+  const resetStory = useCallback(() => {
+    storyRun.current += 1;
+    signaled.current = new Set();
+    // Move the ScrollView itself, so scrollY stays true and the next Story opens at its top.
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    scrollY.current = 0;
+    sheetRun.current += 1;
+    setSelected(null);
+    setPin(null);
+    setWindowPin(null);
+    setMoving(null);
+    setSheetError(null);
+    setSaveNote(null);
+  }, []);
 
-  const top = windows.length > 0 ? windows[windows.length - 1] : null;
-  const topSentence = top ? story.sentences[top.sentence] : undefined;
-  const topToken = topSentence?.tokens[top?.index ?? -1];
-  const topSpan = top && top.kind === "grammar" && topSentence && topToken ? coveringSpan(topSentence, topToken) : null;
-  // The Dictionary Entry window's key: the word's own entry, or the phrase's when
-  // the window was opened from a phrase Lookup (issue #97).
-  const topKey =
-    top && topSentence && topToken && top.kind === "token" && topToken.entSeq !== undefined
-      ? { entSeq: topToken.entSeq, surface: topToken.surface, reading: topToken.reading }
-      : top && topSentence && topToken && top.kind === "phrase"
-        ? dictionaryKey(topSentence, topToken, null, "phraseDictionary")
-        : null;
-  const topEntry = topKey ? lookup.peek(topKey.entSeq, topKey.surface, topKey.reading) : undefined;
-  const topDictionary = topKey !== null;
-
-  const closeTopWindow = () => {
-    // Both close paths — the card's × and hardware Back — come through here,
-    // so they behave identically (issue #14 quality nit 1). A window is only
-    // ever pushed over a cached entry (see runMenuOption), so a successful
-    // lookup stays cached across closes — no refetch flicker on the next
-    // press. Only a key that is FAILED at close time is forgotten, so a
-    // later hold retries it. That holds for a token window and a phrase
-    // window alike (topKey names the entry either one shows).
-    if (topKey && lookup.failed(topKey.entSeq, topKey.surface, topKey.reading))
-      lookup.invalidate(topKey.entSeq, topKey.surface, topKey.reading);
-    setWindows((w) => w.slice(0, -1));
-  };
-
-  // A Story change resets the per-Story state: the panel falls back to its idle row.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- resetting per-Story state on Story change is the point
-    setSelected(null);
-    setSelectedToken(null);
+    resetStory();
     setNavStory(null);
-    setWindows([]);
-    setSheetToken(null);
-  }, [openStory.id]);
+  }, [openStory.id, resetStory]);
 
   // Android Back unwinds one layer at a time, and only one listener is ever
   // attached (issue #13's pattern), so a press can never pop twice. The sheet
@@ -525,35 +511,16 @@ export function StoryReader({
   // the dialog consumes the key press, so that path never reaches this
   // listener — the pairing is a deliberate double safety, not a double-pop.
   useHardwareBack(true, () => {
-    if (sheetToken) {
-      setSheetToken(null);
+    if (moving) {
+      closeSheet();
       return;
     }
-    if (windows.length > 0) {
-      closeTopWindow(); // the same path as the card's × (nit 1)
-      return;
-    }
-    if (gesture.phase === "menu") {
-      closeMenu();
+    if (windowPin) {
+      closeWindow();
       return;
     }
     onBack();
   });
-
-  // Real measuring: RN hands refs a measureInWindow. The jsdom test host has
-  // neither that method nor a viewport, so tests inject both (see props).
-  // measureInWindow invokes its callback SYNCHRONOUSLY on Fabric — the only
-  // architecture in RN 0.88 (the legacy arch was removed) — which is why
-  // reading `rect` right after the call below is correct.
-  const defaultMeasure = useCallback((testID: string, node: MeasurableNode | null): Rect | null => {
-    if (!node || typeof node.measureInWindow !== "function") return null;
-    let rect: Rect | null = null;
-    node.measureInWindow((x: number, y: number, width: number, height: number) => {
-      rect = { x, y, width, height };
-    });
-    return rect;
-  }, []);
-  const measure = measureProp ?? defaultMeasure;
 
   // --- footer: read, rating, practice, prev/next (issue #45) -----------------
 
@@ -565,9 +532,7 @@ export function StoryReader({
   const navTo = (delta: number) => {
     const target = positionInLibrary >= 0 ? libraryItems[positionInLibrary + delta] : undefined;
     if (!target) return;
-    closeMenu();
-    setWindows([]);
-    setSheetToken(null);
+    resetStory();
     setNavStory(target);
   };
 
@@ -630,11 +595,6 @@ export function StoryReader({
           ) : (
             <TableText segments={storyCardMetaRuby(story, language)} className="text-caption text-muted-foreground" />
           )}
-          {saveNote ? (
-            <View testID="save-note">
-              <T k={saveNote.k} params={saveNote.params} className="text-small text-muted-foreground" />
-            </View>
-          ) : null}
         </View>
       </View>
 
@@ -644,77 +604,129 @@ export function StoryReader({
       <ReadingPanel
         story={story}
         selected={selected}
-        looked={looked}
+        pin={pin}
+        actions={pinActions}
         reading={reading}
         lookup={lookup}
+        onRetryLookup={loadPinned}
         onUnblur={onUnblur}
         onReplay={readAloud.available && selected !== null ? () => readAloud.playSentence(selected) : undefined}
       />
 
-      <ScrollView
-        testID="story-scroll"
+      <View
         style={styles.fill}
-        scrollEnabled={scrollEnabled}
-        accessibilityLabel={tp("mobile.readerStoryTextAria")}
+        ref={(node) => {
+          areaRef.current = node as unknown as MeasurableNode | null;
+        }}
       >
-        {/* 40 characters of the saved Story text size, centred serif (plan 4.1). */}
-        <View
-          testID="story-column"
-          className={`text-center ${jp.regular}`}
-          style={[styles.column, { width: columnWidthPx }]}
+        <ScrollView
+          testID="story-scroll"
+          ref={scrollRef}
+          style={styles.fill}
+          contentContainerStyle={styles.storyContent}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          accessibilityLabel={tp("mobile.readerStoryTextAria")}
         >
-          {story.sentences.map((sen, i) => (
-            <StoryParagraph
-              key={i}
-              sentence={sen}
-              sentenceIndex={i}
-              selectedToken={selectedToken}
-              handlers={tokenHandlers}
-              onSelect={selectSentence}
-              fontSizePx={fontSizePx}
-              lineHeightPx={lineHeightPx}
-            />
-          ))}
-        </View>
-        {view.questions.length > 0 ? (
-          <View style={styles.questions}>
-            <View style={styles.questionHeading}>
-              <T k="reader.comprehension" className="text-small font-semibold uppercase text-muted-foreground" />
-            </View>
-            {view.questions.map((q) => (
-              <View key={q.position} style={styles.question}>
-                <Text className="text-body text-foreground">
-                  {q.promptJa}
-                </Text>
-                <View style={styles.options}>
-                  {q.optionsJa.map((option, j) => (
-                    <Pressable
-                      key={j}
-                      accessibilityRole="button"
-                      accessibilityLabel={tp("reader.answerOption", { n: j + 1, option })}
-                      accessibilityState={{ disabled: q.result !== null }}
-                      disabled={q.result !== null}
-                      onPress={() => void view.answer(q.position, j)}
-                      style={styles.optionButton}
-                      className="border-border bg-card"
-                    >
-                      <Text className="text-body text-foreground">
-                        {option}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-                {q.result ? (
-                  <T
-                    k={q.result.correct ? "reader.correct" : "reader.notQuite"}
-                    className={q.result.correct ? "text-small text-primary" : "text-small text-destructive"}
-                  />
-                ) : null}
-              </View>
+          {/* 40 characters of the saved Story text size, centred serif (plan 4.1). */}
+          <View
+            testID="story-column"
+            className={`text-center ${jp.regular}`}
+            style={[styles.column, { width: columnWidthPx }]}
+          >
+            {story.sentences.map((sen, i) => (
+              <StoryParagraph
+                key={i}
+                sentence={sen}
+                sentenceIndex={i}
+                selected={selected === i}
+                pinFirst={pin?.sentence === i && pinRange ? pinRange.first : -1}
+                pinLast={pin?.sentence === i && pinRange ? pinRange.last : -1}
+                handlers={tokenHandlers}
+                onSelect={selectSentence}
+                fontSizePx={fontSizePx}
+                lineHeightPx={lineHeightPx}
+              />
             ))}
           </View>
-        ) : null}
-      </ScrollView>
+          {view.questions.length > 0 ? (
+            <View style={styles.questions}>
+              <View style={styles.questionHeading}>
+                <T k="reader.comprehension" className="text-small font-semibold uppercase text-muted-foreground" />
+              </View>
+              {view.questions.map((q) => (
+                <View key={q.position} style={styles.question}>
+                  <Text className="text-body text-foreground">
+                    {q.promptJa}
+                  </Text>
+                  <View style={styles.options}>
+                    {q.optionsJa.map((option, j) => (
+                      <Pressable
+                        key={j}
+                        accessibilityRole="button"
+                        accessibilityLabel={tp("reader.answerOption", { n: j + 1, option })}
+                        accessibilityState={{ disabled: q.result !== null }}
+                        disabled={q.result !== null}
+                        onPress={() => void view.answer(q.position, j)}
+                        style={styles.optionButton}
+                        className="border-border bg-card"
+                      >
+                        <Text className="text-body text-foreground">
+                          {option}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  {q.result ? (
+                    <T
+                      k={q.result.correct ? "reader.correct" : "reader.notQuite"}
+                      className={q.result.correct ? "text-small text-primary" : "text-small text-destructive"}
+                    />
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </ScrollView>
+        {/* The Save bar lies over the foot of the story, so nothing shifts when
+            it comes and goes. The live region stays mounted to announce it. */}
+        <View
+          testID="save-bar"
+          role="status"
+          accessibilityLiveRegion="polite"
+          onLayout={(e) => {
+            // The bar sits `bottom` above the edge of the story area, so that gap is covered too.
+            const { height } = e.nativeEvent.layout;
+            saveBarHeight.current = height > 0 ? height + styles.saveBar.bottom : 0;
+          }}
+          style={styles.saveBar}
+        >
+          {saveNote ? (
+            <View testID="save-note" className="border border-border bg-card" style={styles.saveNote}>
+              <View style={styles.saveNoteText}>
+                <T k={saveNote.message.k} params={saveNote.message.params} className="text-small text-foreground" />
+              </View>
+              {saveNote.saved ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={tp("mobile.readerChangeList")}
+                  onPress={() => {
+                    sheetRun.current += 1;
+                    setSheetError(null);
+                    setMoving(saveNote.saved ?? null);
+                  }}
+                  className="rounded-md active:bg-muted"
+                  style={styles.changeList}
+                >
+                  <Labeled>
+                    <T k="mobile.readerChangeList" className="text-small text-primary" />
+                  </Labeled>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      </View>
 
       {/* The Story's own actions live in a footer bar (issue #45 — out of the
           header, where they crowded the title). */}
@@ -774,71 +786,22 @@ export function StoryReader({
 
       <ReadAloudBar readAloud={readAloud} />
 
-      {menuOpen && gesture.token ? (
-        <TokenMenu
-          options={openOptions}
-          measure={measure}
-          onRects={setMenuRects}
-          onSelect={onMenuSelect}
-          onDismiss={closeMenu}
-        />
+      {windowSpan ? <GrammarWindow span={windowSpan} onClose={closeWindow} /> : null}
+      {windowEntry ? (
+        // Dictionary is disabled until the entry is cached, so this renders with
+        // real content, never a stub.
+        <DictionaryWindow client={client} entry={windowEntry} onClose={closeWindow} readAloud={readAloud} />
       ) : null}
 
-      {top ? (
-        top.kind === "grammar" && topSpan ? (
-          <GrammarWindow span={topSpan} onClose={closeTopWindow} />
-        ) : topDictionary && topEntry ? (
-          // The window is only pushed when the entry is already cached (see
-          // runMenuOption), so this renders with real content, never a stub.
-          <DictionaryWindow client={client} entry={topEntry} onClose={closeTopWindow} readAloud={readAloud} />
-        ) : null
-      ) : null}
-
-      {sheetToken && lists.state.status === "ready" ? (
+      {moving && lists.state.status === "ready" ? (
         <SaveToSheet
-          lists={lists.state.lists}
+          lists={lists.state.lists.filter((l) => l.id !== moving.listId)}
           defaultListId={lists.state.defaultListId}
           busy={saveBusy}
           error={sheetError}
-          onClose={() => {
-            setSheetToken(null);
-            setSheetError(null);
-          }}
-          onSaveToList={(listId) => {
-            const sen = story.sentences[sheetToken.sentence];
-            const token = sen?.tokens[sheetToken.index];
-            const item = token ? saveableItem(token, sen ? coveringSpan(sen, token) : null) : null;
-            if (!item) return;
-            void saveInto(listId, item);
-          }}
-          onCreateAndSave={(name) => {
-            const sen = story.sentences[sheetToken.sentence];
-            const token = sen?.tokens[sheetToken.index];
-            const item = token ? saveableItem(token, sen ? coveringSpan(sen, token) : null) : null;
-            if (!item) return;
-            if (saveBusyRef.current) return;
-            saveBusyRef.current = true;
-            setSaveBusy(true);
-            void lists
-              .createList({ name, boosting: false })
-              .then((created) => {
-                // Create-then-save only after a successful create.
-                if (created.ok && created.list) {
-                  saveBusyRef.current = false;
-                  return saveInto(created.list.id, item, created.list.name);
-                }
-                setSheetError(
-                  created.ok
-                    ? { k: "reader.saveFailedListVanished" }
-                    : { k: "reader.saveFailed", params: { message: created.message } },
-                );
-                return undefined;
-              })
-              .finally(() => {
-                saveBusyRef.current = false;
-                setSaveBusy(false);
-              });
-          }}
+          onClose={closeSheet}
+          onMoveToList={(listId) => void exclusively(() => move(moving, listId))}
+          onCreateAndMove={(name) => void createAndMove(moving, name)}
         />
       ) : null}
     </View>
@@ -895,4 +858,18 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   footerSpacer: { flex: 1, minWidth: 4 },
+  storyContent: { paddingBottom: SAVE_BAR_SPACE },
+  saveBar: { position: "absolute", left: 8, right: 8, bottom: 8 },
+  saveNote: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 12,
+    paddingLeft: 12,
+    paddingRight: 4,
+    minHeight: 52,
+    elevation: 4,
+  },
+  saveNoteText: { flex: 1 },
+  changeList: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, alignItems: "center", justifyContent: "center" },
 });

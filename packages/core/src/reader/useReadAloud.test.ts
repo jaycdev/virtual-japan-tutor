@@ -455,6 +455,46 @@ describe("useReadAloud: pause, resume, next and previous", () => {
     }
   });
 
+  it("pause(resumeAt) in the gap, or after pausing there, resumes from that sentence", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { view, player } = await mountReadAloud({ gapMs: 300, story: UNTITLED });
+      const tick = () =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+      await act(async () => view().playStory());
+      await tick();
+      await finishClip(player);
+      await act(async () => view().pause(0));
+      expect(view().state).toEqual({ status: "paused", mode: "story", index: 0 });
+      await act(async () => view().resume());
+      await tick();
+      expect(player.loaded).toEqual(["0", "0"]);
+
+      await finishClip(player);
+      await act(async () => view().pause());
+      await act(async () => view().pause(0));
+      await act(async () => view().resume());
+      await tick();
+      expect(player.loaded).toEqual(["0", "0", "0"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("pause(resumeAt) leaves a held clip to resume mid-clip", async () => {
+    const { view, player } = await mountReadAloud({ story: UNTITLED });
+    await act(async () => view().playStory());
+    await settle();
+    await act(async () => view().pause(0));
+    await act(async () => view().pause(0));
+    await act(async () => view().resume());
+    await settle();
+    expect(player.playing).toBe(true);
+    expect(player.loaded).toEqual(["0"]);
+  });
+
   it("pausing while a clip is still loading plays it from the start on resume", async () => {
     let release: (r: Response) => void = () => undefined;
     const slow = new Promise<Response>((resolve) => (release = resolve));

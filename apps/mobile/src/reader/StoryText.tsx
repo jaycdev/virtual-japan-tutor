@@ -1,20 +1,20 @@
 import type { StorySentence, StoryToken } from "@vjt/api-client";
 import {
   furiganaPxFor,
+  isPunctuation,
   sentenceSegments,
   sentencePhraseMarks,
   showsFurigana,
   tokenMarks,
   useT,
   withPhraseMark,
-  type MeasurableNode,
   type TokenMarks,
-  type TokenRef,
 } from "@vjt/core";
-import { forwardRef, memo, useMemo } from "react";
-import { StyleSheet, Text, View, type NativeSyntheticEvent, type NativeTouchEvent } from "react-native";
+import { memo, useMemo } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useStoryTextSize } from "../storysize/index.tsx";
+import type { MeasurableNode } from "./measure.ts";
 
 /**
  * The story body (issues #14, #45): centred serif text in a column 40
@@ -24,7 +24,8 @@ import { useStoryTextSize } from "../storysize/index.tsx";
  *   lookup-marked word  → its own underline element (class `border-lookup-mark`):
  *                         a View border, which paints on Android
  *   Grammar Span        → a rounded highlighter background, stronger for Focus Spans
- *   selected token      → the selected-token background
+ *   selected sentence   → the whole paragraph's selected-sentence background
+ *   pinned word(s)      → a primary block behind the word, over the highlighter
  *
  * Layout is a token column (issue #45 review, blocker 2): each token is its own
  * View — a flex row of columns wraps per sentence — with a fixed-height reading
@@ -32,29 +33,26 @@ import { useStoryTextSize } from "../storysize/index.tsx";
  * a baseline whether or not the token carries furigana. (The web reader uses
  * `<ruby>` instead; the decisions are the same.)
  *
- * A token's press begins the Lookup gesture — the reader's per-token handler
- * objects are SPREAD onto the column (its responder wiring is what lets the
- * ScrollView steal a swipe, see StoryReader) — and a press anywhere else in
- * the paragraph just selects its sentence.
+ * A tap on a word pins it and a tap anywhere else in the paragraph, punctuation
+ * included (a token of its own or a gap), selects its sentence. Both use Pressable, so selection happens on
+ * lift and a swipe the ScrollView takes over selects nothing.
  */
 
-/** The gesture props the reader builds per token (holdMenu machine, StoryReader). */
+/** What the reader wires to one token; the same object for the life of the Story. */
 export interface TokenHandlers {
-  onStartShouldSetResponder: () => boolean;
-  onResponderGrant: (e: NativeSyntheticEvent<NativeTouchEvent>) => void;
-  onResponderMove: (e: NativeSyntheticEvent<NativeTouchEvent>) => void;
-  onResponderRelease: (e: NativeSyntheticEvent<NativeTouchEvent>) => void;
-  onResponderTerminate: (e: NativeSyntheticEvent<NativeTouchEvent>) => void;
-  onResponderTerminationRequest: () => boolean;
+  onPress: () => void;
+  /** Keeps the node so the reader can measure it and scroll it into view. */
+  ref: (node: MeasurableNode | null) => void;
 }
 
 /** The classes for the token's marks, from the shared classification. */
-function markClasses(marks: TokenMarks, selected: boolean): string[] {
+function markClasses(marks: TokenMarks, pinned: boolean): string[] {
   const classes: string[] = [];
-  if (selected) classes.push("bg-selected-sentence");
   // The highlighter swipe is rounded (review on #45): a square block of
   // colour around a word reads as a table cell, not a mark.
-  if (marks.grammar === "grammarFocus") classes.push("bg-grammar-focus rounded-sm");
+  // The pin replaces it: two backgrounds on one word would leave the winner to chance.
+  if (pinned) classes.push("bg-primary rounded-sm");
+  else if (marks.grammar === "grammarFocus") classes.push("bg-grammar-focus rounded-sm");
   else if (marks.grammar === "grammar") classes.push("bg-grammar rounded-sm");
   if (marks.underline !== "none") classes.push("border-lookup-mark");
   return classes;
@@ -87,10 +85,11 @@ interface StoryTokenProps {
   sentenceIndex: number;
   index: number;
   marks: TokenMarks;
-  /** The token the Learner last selected — its sentence's background tints it. */
-  selected: boolean;
-  /** Gesture props, spread straight onto the token column. */
+  /** Covered by the pin. */
+  pinned: boolean;
   handlers: TokenHandlers;
+  /** Set for a punctuation token: it selects its sentence, and is named as the gaps are. */
+  sentence?: { label: string; onPress: () => void };
   /** The saved Story text size (the word's font size; the reading is half). */
   fontSizePx: number;
   /** The line height matching that size (mirrors the CSS token, not a magic 1.4). */
@@ -98,17 +97,24 @@ interface StoryTokenProps {
 }
 
 /**
- * One token: a column View — the reserved reading slot, the word, and (when
- * lookup-marked) its own underline element. It carries the gesture wiring and
- * the `token-{sentence}-{index}` / `furigana-{sentence}-{index}` test handles.
+ * One token: a column button — the reserved reading slot, the word, and (when
+ * lookup-marked) its own underline element. It carries the `token-{sentence}-{index}`
+ * / `furigana-{sentence}-{index}` test handles.
  */
-const StoryToken = forwardRef<MeasurableNode | null, StoryTokenProps>(function StoryToken(
-  { token, sentenceIndex, index, marks, selected, handlers, fontSizePx, lineHeightPx },
-  ref,
-) {
+function StoryToken({
+  token,
+  sentenceIndex,
+  index,
+  marks,
+  pinned,
+  handlers,
+  sentence,
+  fontSizePx,
+  lineHeightPx,
+}: StoryTokenProps) {
   const { size } = useStoryTextSize();
 
-  const classes = markClasses(marks, selected);
+  const classes = markClasses(marks, pinned);
   // The highlighter marks belong to the WORD (the reading above stays clear of
   // them); the lookup underline is its own element at the column's bottom —
   // a View border paints on Android, where nested-Text borders do not.
@@ -116,17 +122,21 @@ const StoryToken = forwardRef<MeasurableNode | null, StoryTokenProps>(function S
   const ruby = showsFurigana(token);
   const furiganaSlotPx = furiganaPxFor(fontSizePx);
   const underlined = marks.underline !== "none";
+  // An opaque mark behind the word hides the pressed tint, so dim the word too.
+  const opaque = pinned || marks.grammar !== "none";
 
   return (
-    <View
-      ref={(el) => {
-        const node = el as unknown as MeasurableNode | null;
-        if (typeof ref === "function") ref(node);
-        else if (ref !== null) (ref as { current: MeasurableNode | null }).current = node;
-      }}
+    <Pressable
+      ref={(node) => handlers.ref(node as unknown as MeasurableNode | null)}
       testID={`token-${sentenceIndex}-${index}`}
-      accessibilityLabel={`${token.surface}${ruby ? ` (${token.reading})` : ""}`}
-      {...handlers}
+      accessibilityRole="button"
+      accessibilityLabel={sentence?.label ?? `${token.surface}${ruby ? ` (${token.reading})` : ""}`}
+      accessibilityState={{ selected: pinned }}
+      // The same state as the web-style prop, which react-native-web reads.
+      aria-selected={pinned}
+      onPress={sentence?.onPress ?? handlers.onPress}
+      // The light tint under the finger.
+      className={opaque ? "rounded-sm active:bg-muted active:opacity-80" : "rounded-sm active:bg-muted"}
     >
       {/* The reading slot: always the same height, furigana or not, so every
           word on the line shares its baseline. leading-none keeps the reading
@@ -149,10 +159,11 @@ const StoryToken = forwardRef<MeasurableNode | null, StoryTokenProps>(function S
         // across a class-only update, so the marked span is keyed by its marks
         // and gets a fresh fiber when the marks change.
         key={"m-" + wordClasses.join("-")}
-        // text-foreground is not decoration: native Text takes no colour from the
+        // The colour class is not decoration: native Text takes no colour from the
         // View around it, and without a colour class Android paints the default
-        // black — invisible on the dark palette. Every word carries it, marked or not.
-        className={["text-foreground", ...wordClasses].join(" ")}
+        // black — invisible on the dark palette. Every word carries exactly one,
+        // marked or not.
+        className={[pinned ? "text-primary-foreground" : "text-foreground", ...wordClasses].join(" ")}
         style={{ fontSize: fontSizePx, lineHeight: lineHeightPx, textAlign: "center" }}
       >
         {token.surface}
@@ -164,21 +175,23 @@ const StoryToken = forwardRef<MeasurableNode | null, StoryTokenProps>(function S
           style={styles.lookupUnderline}
         />
       ) : null}
-    </View>
+    </Pressable>
   );
-});
+}
 
 /**
  * One paragraph of the story: a flex row of token columns that wraps per
  * sentence, centred line by line. Memoised (issue #14 review, minor 6): the
- * reader caches `handlers` and `onSelect` across renders, so header notes,
- * panel updates and answer feedback re-render only the paragraphs whose
- * selected token actually changed.
+ * reader keeps `handlers` and `onSelect` stable and passes the marks as plain
+ * values, so header notes, panel updates and answer feedback re-render only the
+ * paragraphs whose selection or pin actually changed.
  */
 export const StoryParagraph = memo(function StoryParagraph({
   sentence,
   sentenceIndex,
-  selectedToken,
+  selected,
+  pinFirst,
+  pinLast,
   handlers,
   onSelect,
   fontSizePx,
@@ -186,11 +199,14 @@ export const StoryParagraph = memo(function StoryParagraph({
 }: {
   sentence: StorySentence;
   sentenceIndex: number;
-  /** The token the Learner last selected (the background mark), in this paragraph. */
-  selectedToken: TokenRef | null;
-  /** Gesture handlers per token (one stable function; the per-token objects are cached by the reader). */
+  /** This is the selected sentence. */
+  selected: boolean;
+  /** The inclusive token range the pin covers here; -1 when it covers none. */
+  pinFirst: number;
+  pinLast: number;
+  /** One stable function; the per-token objects are cached by the reader. */
   handlers: (sentenceIndex: number, index: number) => TokenHandlers;
-  /** Stable selector: which sentence was pressed anywhere in this paragraph. */
+  /** Stable selector: the paragraph or its punctuation was tapped. */
   onSelect: (sentenceIndex: number) => void;
   /** The saved Story text size (the column's font). */
   fontSizePx: number;
@@ -205,20 +221,28 @@ export const StoryParagraph = memo(function StoryParagraph({
   // `alignItems: "flex-end"` keeps bare punctuation spans on the word baseline
   // next to columns, whose words sit at the bottom of their reading slots.
   return (
-    <View
-      onStartShouldSetResponder={() => true}
-      onResponderGrant={() => onSelect(sentenceIndex)}
-      accessibilityLabel={tp("reader.sentenceAria", { n: sentenceIndex + 1 })}
+    <Pressable
+      testID={`paragraph-${sentenceIndex}`}
+      // An accessible Pressable would swallow the words for TalkBack on Android.
+      accessible={false}
+      onPress={() => onSelect(sentenceIndex)}
+      className={selected ? "rounded-lg bg-selected-sentence" : "rounded-lg"}
       style={styles.paragraph}
     >
       {sentenceSegments(sentence).map((segment) =>
         segment.kind === "gap" ? (
-          // Punctuation the tokeniser left out stays a plain span with no gesture
-          // of its own — a press there selects the sentence. It needs its own
-          // colour for the same reason the words do (see StoryToken).
-          <Text key={segment.key} className="text-foreground">
-            {segment.text}
-          </Text>
+          // Punctuation the tokeniser left out selects the sentence, and is how
+          // a screen reader reaches it. It needs its own colour for the same
+          // reason the words do (see StoryToken).
+          <Pressable
+            key={segment.key}
+            accessibilityRole="button"
+            accessibilityLabel={tp("reader.sentenceAria", { n: sentenceIndex + 1 })}
+            onPress={() => onSelect(sentenceIndex)}
+            className="rounded-sm active:bg-muted"
+          >
+            <Text className="text-foreground">{segment.text}</Text>
+          </Pressable>
         ) : (
           <StoryToken
             key={segment.index}
@@ -226,14 +250,19 @@ export const StoryParagraph = memo(function StoryParagraph({
             sentenceIndex={sentenceIndex}
             index={segment.index}
             marks={withPhraseMark(tokenMarks(segment.token, sentence.grammarSpans), phraseMarks[segment.index]!)}
-            selected={selectedToken !== null && selectedToken.sentence === sentenceIndex && selectedToken.index === segment.index}
+            pinned={segment.index >= pinFirst && segment.index <= pinLast}
             handlers={handlers(sentenceIndex, segment.index)}
+            sentence={
+              isPunctuation(segment.token)
+                ? { label: tp("reader.sentenceAria", { n: sentenceIndex + 1 }), onPress: () => onSelect(sentenceIndex) }
+                : undefined
+            }
             fontSizePx={fontSizePx}
             lineHeightPx={lineHeightPx}
           />
         ),
       )}
-    </View>
+    </Pressable>
   );
 });
 

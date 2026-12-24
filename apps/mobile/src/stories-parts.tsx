@@ -194,7 +194,7 @@ export function StoryCard({
 /**
  * The card's menu: Mark Read / Mark unread, and Delete. The rows sit in a Dialog
  * sheet at the bottom edge, where they are thumb-reachable and touch-sized (the
- * TokenMenu split, issue #45 review). The trigger is icon-only, so it carries a label.
+ * phone menu split, issue #45 review). The trigger is icon-only, so it carries a label.
  */
 export function StoryMenu({
   story,

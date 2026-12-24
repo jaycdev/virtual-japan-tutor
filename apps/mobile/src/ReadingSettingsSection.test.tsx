@@ -52,77 +52,34 @@ describe('mobile ReadingSettingsSection', () => {
 
   async function waitForLoaded() {
     await waitFor(() => {
-      expect(
-        screen.getByLabelText('Lookup hold before a Weak Signal (ms, 0–10000)'),
-      ).toBeTruthy();
+      expect(screen.getByLabelText('Read Aloud voice')).toBeTruthy();
     });
   }
 
-  it('shows the stored hold threshold', async () => {
-    renderApp();
-    await waitForLoaded();
-    const field = screen.getByLabelText(
-      'Lookup hold before a Weak Signal (ms, 0–10000)',
-    ) as HTMLInputElement;
-    expect(field.value).toBe('800');
-  });
-
-  it('saves a new threshold, keeping the blur toggle as stored', async () => {
+  it('saves the blur toggle on its own, and announces it', async () => {
     renderApp();
     await waitForLoaded();
 
-    fireEvent.change(
-      screen.getByLabelText('Lookup hold before a Weak Signal (ms, 0–10000)'),
-      { target: { value: '1500' } },
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Save reading settings' }));
+    fireEvent.click(screen.getByRole('switch'));
 
     await waitFor(() => {
       const put = writes.find((w) => w.method === 'PUT');
       expect(put?.url).toContain('/reading-settings');
-      expect(put?.body).toEqual({ blurTranslation: true, lookupHoldMs: 1500 });
+      expect(put?.body).toEqual({ blurTranslation: false });
     });
-    await waitFor(() => {
-      expect(
-        screen.getByText('Saved — the reader uses this from the next lookup on.'),
-      ).toBeTruthy();
-    });
+    expect(await screen.findByText('Saved.')).toBeTruthy();
   });
 
-  it('rejects an out-of-range hold before hitting the network', async () => {
+  it("shows the server's message when the blur toggle fails to save", async () => {
     renderApp();
     await waitForLoaded();
-    const writesBefore = writes.length;
-
-    fireEvent.change(
-      screen.getByLabelText('Lookup hold before a Weak Signal (ms, 0–10000)'),
-      { target: { value: '99999' } },
+    fetchMock.mockImplementationOnce(async () =>
+      jsonResponse({ code: 'internal', message: 'The database is read-only.' }, 500),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save reading settings' }));
 
-    await waitFor(() => {
-      expect(
-        screen.getByText('The hold is a whole number of milliseconds from 0 to 10000.'),
-      ).toBeTruthy();
-    });
-    // Only the mount GET happened: the client-side check stopped the PUT.
-    expect(writes).toHaveLength(writesBefore);
-  });
+    fireEvent.click(screen.getByRole('switch'));
 
-  it('accepts zero — every lookup counts as a signal', async () => {
-    renderApp();
-    await waitForLoaded();
-
-    fireEvent.change(
-      screen.getByLabelText('Lookup hold before a Weak Signal (ms, 0–10000)'),
-      { target: { value: '0' } },
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Save reading settings' }));
-
-    await waitFor(() => {
-      const put = writes.find((w) => w.method === 'PUT');
-      expect((put?.body as { lookupHoldMs: number }).lookupHoldMs).toBe(0);
-    });
+    expect(await screen.findByText(/The database is read-only\./)).toBeTruthy();
   });
 
   it('shows the stored Read Aloud voice and saves a new one', async () => {
@@ -144,6 +101,7 @@ describe('mobile ReadingSettingsSection', () => {
     await waitFor(() => {
       expect((screen.getByLabelText('Read Aloud voice') as HTMLInputElement).value).toBe('jf_alpha');
     });
+    expect(screen.getByText('Saved.')).toBeTruthy();
   });
 
   it('does not save an empty voice', async () => {

@@ -228,14 +228,14 @@ it("opening a settings section pushes it and Back returns to the hub", async () 
   await screen.findByText("Starting Level");
 
   await user.click(await screen.findByRole("button", { name: "Reading" }));
-  await screen.findByLabelText("Lookup hold before a Weak Signal (ms, 0–10000)");
+  await screen.findByLabelText("Read Aloud voice");
 
   // Hardware Back equivalent: expo-router drives its stack from the history
   // that Android's Back maps to on native, so history.back() pops the section
   // onto the hub.
   window.history.back();
   await screen.findByText("Starting Level");
-  expect(screen.queryByLabelText("Lookup hold before a Weak Signal (ms, 0–10000)")).toBeNull();
+  expect(screen.queryByLabelText("Read Aloud voice")).toBeNull();
 });
 
 it("an unknown settings section shows the EmptyState and its action returns to the hub", async () => {
@@ -288,7 +288,7 @@ it("Back from a fresh-tab settings deep link returns to the hub", async () => {
   renderApp("/settings/reading"); // deep link in a fresh tab: nothing to pop
   const user = await signedIn();
 
-  await screen.findByLabelText("Lookup hold before a Weak Signal (ms, 0–10000)");
+  await screen.findByLabelText("Read Aloud voice");
   await user.click(await screen.findByRole("button", { name: "Back" }));
   await screen.findByText("Starting Level"); // the hub, not a dead end
 });
@@ -368,7 +368,7 @@ it("a section route is one column — the menu lives in the hub, not the section
   renderApp("/settings/reading"); // the hub list is not beside the section
   await signedIn();
 
-  await screen.findByLabelText("Lookup hold before a Weak Signal (ms, 0–10000)");
+  await screen.findByLabelText("Read Aloud voice");
   expect(screen.getByText("Reading")).toBeTruthy();
   for (const other of ["Appearance", "MaruMori", "Server"]) {
     expect(screen.queryByRole("button", { name: other })).toBeNull();

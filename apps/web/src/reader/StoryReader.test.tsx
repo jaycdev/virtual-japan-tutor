@@ -870,7 +870,7 @@ describe("Story reader: translation, keyboard and the footer", () => {
     fireEvent.keyDown(screen.getByTestId("story-reader"), { key: "Enter" });
     await waitFor(() => expect(screen.queryByTestId("translation-hidden-note")).toBeNull());
     const put = requestsTo(requests, "/reading-settings", "PUT")[0];
-    expect(put?.body).toEqual({ blurTranslation: false, lookupHoldMs: 800 });
+    expect(put?.body).toEqual({ blurTranslation: false });
     await waitFor(() =>
       expect(requestsTo(requests, "/weak-signals", "POST")[0]?.body).toEqual({
         signals: [{ itemKind: "grammar", itemRef: "12", reason: "translation_unblur" }],

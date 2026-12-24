@@ -1,5 +1,7 @@
 import type { ComponentProps } from "react";
 import {
+  BookOpen,
+  Bookmark,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -10,6 +12,7 @@ import {
   MoreHorizontal,
   Pause,
   Play,
+  Puzzle,
   RotateCcw,
   SkipBack,
   SkipForward,
@@ -37,6 +40,9 @@ import { useCSSVariable } from "uniwind";
  * useCSSVariable). One component, both hosts, no token literals in call sites.
  */
 const GLYPHS = {
+  "book-open": BookOpen,
+  bookmark: Bookmark,
+  puzzle: Puzzle,
   check: Check,
   "chevron-down": ChevronDown,
   "chevron-left": ChevronLeft,

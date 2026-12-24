@@ -1077,7 +1077,7 @@ export interface paths {
         get: operations["getReadingSettings"];
         /**
          * Update the reading settings
-         * @description Saves the Blur Translation preference. It is stored per Learner, so the reader looks the same on every session. lookupHoldMs and speechVoice are optional: an omitted one keeps the stored value.
+         * @description Saves the Blur Translation preference. It is stored per Learner, so the reader looks the same on every session. lookupHoldMs and speechVoice are optional: an omitted one keeps the stored value. No current client shows or uses lookupHoldMs; it is kept for already installed Android versions.
          */
         put: operations["putReadingSettings"];
         post?: never;
@@ -1194,7 +1194,7 @@ export interface paths {
         put?: never;
         /**
          * Report reader Weak Signals
-         * @description The story reader's uncertainty markers (issue #12): a dictionary lookup held past the Learner's threshold, an opened Lookup Menu, and unblurring a Sentence Translation (which flags the sentence's Focus Set items). Trust model, decided for the ticket: the reader sees only server-rendered items, but keys arrive over the wire, so the server validates every one is this Learner's Known Item before storing — unknown or foreign keys are dropped silently. Only Known Items qualify: a plain lookup of an unknown word is learning, not a signal, and needs no report.
+         * @description The story reader's uncertainty markers (issue #12): a Lookup pinned for 1.5 seconds or its Dictionary Entry or Grammar details opened (Android), an opened Lookup Menu (web), and unblurring a Sentence Translation (which flags the sentence's Focus Set items). Trust model, decided for the ticket: the reader sees only server-rendered items, but keys arrive over the wire, so the server validates every one is this Learner's Known Item before storing — unknown or foreign keys are dropped silently. Only Known Items qualify: a plain lookup of an unknown word is learning, not a signal, and needs no report.
          */
         post: operations["postWeakSignals"];
         delete?: never;
@@ -1628,7 +1628,7 @@ export interface components {
             itemKind: components["schemas"]["ItemKind"];
             itemRef: string;
             /**
-             * @description What the Learner did: held a lookup past their threshold, opened the Lookup Menu, or unblurred a Sentence Translation (one signal per Focus Set item in the sentence). `boosting_list` is written by the server on save-to-a-Boosting-List, never accepted here.
+             * @description What the Learner did: `lookup`, a Lookup pinned for 1.5 seconds or its Dictionary Entry or Grammar details opened (Android), or the Lookup Menu opened (web); `menu_open`, accepted but not sent by current clients; or `translation_unblur`, unblurred a Sentence Translation (one signal per Focus Set item in the sentence). `boosting_list` is written by the server on save-to-a-Boosting-List, never accepted here.
              * @enum {string}
              */
             reason: "lookup" | "menu_open" | "translation_unblur";
@@ -2079,7 +2079,7 @@ export interface components {
         ReadingSettings: {
             /** @description Blur sentence translations in the Reading Panel until the Learner clicks to reveal them. Defaults to true. */
             blurTranslation: boolean;
-            /** @description How long the Learner must hold a dictionary lookup open before it counts as a Weak Signal (issue #12): the Lookup Menu stays open past this many milliseconds, or the menu is opened at all, and the item gets a signal. 0 signals every lookup; the default is 800. The timer runs in the reader; only a threshold hit is reported. */
+            /** @description No current client shows or uses this; it is kept for already installed Android versions. There it is how long a lookup must be held before it counts as a Weak Signal (issue #12): 0 signals every lookup, and the default is 800. */
             lookupHoldMs: number;
             /** @description The voice Read Aloud asks the `speech` AI Provider for, as that provider names it (free text: `alloy` on OpenAI, `jf_alpha` on Kokoro-FastAPI). Defaults to `alloy`. A new voice makes new clips; the clips already kept for the old one are not reused. */
             speechVoice: string;
@@ -2088,7 +2088,7 @@ export interface components {
         ReadingSettingsUpdate: {
             /** @description Blur sentence translations in the Reading Panel until the Learner clicks to reveal them. Defaults to true. */
             blurTranslation: boolean;
-            /** @description The new lookup-hold threshold, or absent to keep the stored one. Bounded like the stored value: 0 signals every lookup. */
+            /** @description The new lookup-hold threshold, or absent to keep the stored one. Bounded like the stored value: 0 signals every lookup. No current client shows or uses it; it is kept for already installed Android versions. */
             lookupHoldMs?: number;
             /** @description The new Read Aloud voice, or absent to keep the stored one. Trimmed, then 1 to 64 characters without control characters (`invalid_settings` otherwise). */
             speechVoice?: string;

@@ -5,16 +5,10 @@ import type { StoryGrammarSpan, StorySentence, StoryToken } from "@vjt/api-clien
 import {
   coveringSpan,
   grammarCue,
-  hintOnly,
   holdSignal,
-  IDLE,
   menuOptions,
-  optionAt,
-  reduceHold,
   saveableItem,
-  shouldShrink,
-  type HoldState,
-} from "./holdMenu.ts";
+} from "./lookupMenu.ts";
 
 function token(overrides: Partial<StoryToken> = {}): StoryToken {
   return {
@@ -41,69 +35,6 @@ function span(overrides: Partial<StoryGrammarSpan> = {}): StoryGrammarSpan {
     ...overrides,
   } as StoryGrammarSpan;
 }
-
-const press = { type: "press", token: { sentence: 0, index: 1 }, x: 40, y: 120 } as const;
-
-describe("reduceHold", () => {
-  it("press anchors the menu at the press point", () => {
-    const s = reduceHold(IDLE, press);
-    expect(s).toEqual({ phase: "press", token: { sentence: 0, index: 1 }, anchorX: 40, anchorY: 120 });
-  });
-
-  it("holdElapsed opens the menu at the same anchor", () => {
-    const s = reduceHold(IDLE, press);
-    expect(s.phase).toBe("press");
-    const menu = reduceHold(s, { type: "holdElapsed" });
-    expect(menu.phase).toBe("menu");
-    expect({ anchorX: menu.anchorX, anchorY: menu.anchorY }).toEqual({ anchorX: 40, anchorY: 120 });
-  });
-
-  it("a stale timer cannot open a menu after cancel or a new press", () => {
-    const cancelled = reduceHold(reduceHold(IDLE, press), { type: "cancel" });
-    expect(reduceHold(cancelled, { type: "holdElapsed" })).toBe(cancelled);
-    const second = reduceHold(reduceHold(IDLE, press), {
-      type: "press",
-      token: { sentence: 1, index: 0 },
-      x: 10,
-      y: 20,
-    });
-    expect(second.token).toEqual({ sentence: 1, index: 0 });
-    expect(second.anchorX).toBe(10);
-  });
-
-  it("cancel always returns to idle", () => {
-    const held: HoldState = { ...reduceHold(IDLE, press), phase: "menu" };
-    expect(reduceHold(held, { type: "cancel" })).toBe(IDLE);
-  });
-});
-
-describe("optionAt", () => {
-  const rects = {
-    dictionary: { x: 40, y: 120, width: 160, height: 44 },
-    save: { x: 40, y: 164, width: 160, height: 44 },
-  };
-  const options = [
-    { id: "dictionary" as const, enabled: true },
-    { id: "save" as const, enabled: true },
-  ];
-
-  it("finds the option a point sits inside, edges inclusive", () => {
-    expect(optionAt(rects, options, 41, 121)).toBe("dictionary");
-    expect(optionAt(rects, options, 200, 190)).toBe("save"); // right edge
-    expect(optionAt(rects, options, 40, 208)).toBe("save"); // bottom edge
-  });
-
-  it("a point outside every option selects nothing", () => {
-    expect(optionAt(rects, options, 41, 209)).toBeNull();
-    expect(optionAt(rects, options, 39, 121)).toBeNull();
-  });
-
-  it("disabled and unmeasured options never take the release", () => {
-    const off = [{ id: "dictionary" as const, enabled: false }, { id: "save" as const, enabled: true }];
-    expect(optionAt(rects, off, 41, 121)).toBeNull();
-    expect(optionAt({ save: rects.save }, options, 41, 121)).toBeNull();
-  });
-});
 
 describe("menuOptions", () => {
   it("an unlinked word: everything but Save to… reads the same reason", () => {
@@ -232,7 +163,7 @@ describe("coveringSpan", () => {
   });
 });
 
-describe("grammarCue and hintOnly (issue #98 particles)", () => {
+describe("grammarCue (issue #98 particles)", () => {
   const hint: NonNullable<StoryToken["grammarHint"]> = {
     grammarPointId: "7",
     pattern: "は",
@@ -261,19 +192,4 @@ describe("grammarCue and hintOnly (issue #98 particles)", () => {
     expect(grammarCue(token({ entSeq: undefined }), null)).toBeNull();
   });
 
-  it("is hint-only for a particle with nothing else behind it, and never for a linked word or a span", () => {
-    expect(hintOnly(particle, null)).toBe(true);
-    expect(hintOnly(particle, span())).toBe(false); // a span is a menu target
-    expect(hintOnly(token(), null)).toBe(false); // a linked word
-    expect(hintOnly(token({ entSeq: undefined }), null)).toBe(false); // unlinked, no hint: unchanged
-  });
-});
-
-describe("shouldShrink", () => {
-  it("shrinks only on real overflow, never on unmeasured zero heights", () => {
-    expect(shouldShrink(200, 96)).toBe(true);
-    expect(shouldShrink(96, 96)).toBe(false);
-    expect(shouldShrink(0, 0)).toBe(false);
-    expect(shouldShrink(120, 0)).toBe(false);
-  });
 });

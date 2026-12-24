@@ -8,7 +8,7 @@
 import type { GrammarReviewItem, MaruMoriSyncRun } from "@vjt/api-client";
 import { DEFAULT_INTERFACE_LANGUAGE, type InterfaceLanguage } from "./i18n/language.ts";
 import type { RubyText } from "./i18n/ruby.ts";
-import { translate, translatePlain } from "./i18n/translate.ts";
+import { translate } from "./i18n/translate.ts";
 
 /** Stitch RubyText pieces into one line: server data as plain segments, our
  *  connectives from the table. Adjacent unannotated pieces merge, so a plain
@@ -135,18 +135,6 @@ function joinPlain(segments: RubyText): string {
   let out = "";
   for (const segment of segments) out += segment.text;
   return out;
-}
-
-/** The Lookup hold field's rule: a whole number of milliseconds from 0 to 10000. */
-export function parseLookupHold(
-  text: string,
-  lang: InterfaceLanguage = DEFAULT_INTERFACE_LANGUAGE,
-): { ok: true; ms: number } | { ok: false; message: string } {
-  const message = translatePlain(lang, "settings.lookupHoldRule");
-  if (text.trim() === "") return { ok: false, message };
-  const ms = Number(text);
-  if (!Number.isInteger(ms) || ms < 0 || ms > 10000) return { ok: false, message };
-  return { ok: true, ms };
 }
 
 /** The Furigana Threshold choices (SRS levels), in picker order. */

@@ -17,10 +17,10 @@ import {
 } from "react-native";
 
 /**
- * The "Save to…" sheet (issue #14): a bottom sheet. It
- * lists the Learner's Item Lists — the Default List marked — and offers
- * inline list creation, with create-then-save: the save
- * only follows a successful create.
+ * The "Change list" sheet (issue #14, #171): a bottom sheet that moves the item
+ * just saved. It lists the Learner's other Item Lists — the Default List marked
+ * — and offers inline list creation, with create-then-move: the move only
+ * follows a successful create.
  *
  * Issue #45 review: it is an RN Primitives Dialog like the windows, not an RN
  * Modal, pinned to the bottom edge on the phone. ×, tap-outside and Android
@@ -31,8 +31,8 @@ export function SaveToSheet({
   defaultListId,
   busy,
   error,
-  onSaveToList,
-  onCreateAndSave,
+  onMoveToList,
+  onCreateAndMove,
   onClose,
 }: {
   lists: ItemList[];
@@ -40,8 +40,8 @@ export function SaveToSheet({
   busy: boolean;
   /** A table entry (+params), so the note follows the Interface Language. */
   error: EntryRef | null;
-  onSaveToList: (listId: string) => void;
-  onCreateAndSave: (name: string) => void;
+  onMoveToList: (listId: string) => void;
+  onCreateAndMove: (name: string) => void;
   onClose: () => void;
 }) {
   const [name, setName] = useState("");
@@ -52,7 +52,7 @@ export function SaveToSheet({
     const trimmed = name.trim();
     if (!trimmed) return;
     setName("");
-    onCreateAndSave(trimmed);
+    onCreateAndMove(trimmed);
   };
 
   return (
@@ -78,9 +78,9 @@ export function SaveToSheet({
               {/* The primitives want their title/description as their own Text; a
                   furigana line is a row of columns, not a string. So the a11y
                   names sit hidden and the visible lines draw with readings. */}
-              <DialogPrimitives.Title style={styles.srOnly}>{tp("reader.menu.saveTo")}</DialogPrimitives.Title>
+              <DialogPrimitives.Title style={styles.srOnly}>{tp("mobile.readerChangeList")}</DialogPrimitives.Title>
               <TableText
-                segments={t("reader.menu.saveTo")}
+                segments={t("mobile.readerChangeList")}
                 className="text-title-sm text-foreground"
                 style={styles.title}
                 accessibilityRole="header"
@@ -97,10 +97,10 @@ export function SaveToSheet({
               </Pressable>
             </View>
             <DialogPrimitives.Description style={styles.srOnly}>
-              {tp("reader.saveToDescription")}
+              {tp("mobile.readerChangeListDescription")}
             </DialogPrimitives.Description>
             <TableText
-              segments={t("reader.saveToDescription")}
+              segments={t("mobile.readerChangeListDescription")}
               className="text-caption text-muted-foreground"
               style={styles.subtitle}
             />
@@ -120,7 +120,7 @@ export function SaveToSheet({
                   testID={`save-list-${list.id}`}
                   accessibilityRole="button"
                   disabled={busy}
-                  onPress={() => onSaveToList(list.id)}
+                  onPress={() => onMoveToList(list.id)}
                   style={styles.listRow}
                   className="border-b border-border"
                 >
@@ -142,7 +142,7 @@ export function SaveToSheet({
               <Pressable
                 testID="create-list"
                 accessibilityRole="button"
-                accessibilityLabel={tp("reader.createAndSaveAria")}
+                accessibilityLabel={tp("mobile.readerCreateAndMoveAria")}
                 disabled={busy || !name.trim()}
                 onPress={create}
                 style={styles.createButton}
