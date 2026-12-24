@@ -11,6 +11,7 @@ export type { MaruMori, MaruMoriRunsState, MaruMoriState, SyncOutcome } from "./
 export { usePractice } from "./usePractice.ts";
 export type {
   AnswerFeedback,
+  DictationView,
   ExerciseView,
   KanjiWordView,
   ConfusableView,
@@ -24,6 +25,9 @@ export type { MissedRow, RunMode } from "./practiceModes.ts";
 export { readingVerdictLine } from "./kanjiDetective.ts";
 export type { PracticeStep } from "./kanjiDetective.ts";
 export { missedExpressions } from "./synonymShowdown.ts";
+export { dictationVerdictLine, missedDictation } from "./listeningDictation.ts";
+export { useDictationAudio } from "./useDictationAudio.ts";
+export type { DictationAudio, DictationClip } from "./useDictationAudio.ts";
 export { fillScene, missedPairs, sceneVerdictLine } from "./speedRun.ts";
 export type { VerbPairWords } from "./speedRun.ts";
 export { displayPrompt, practiceSeedForStory } from "./practiceText.ts";

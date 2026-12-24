@@ -31,7 +31,10 @@ export function TypedCard({
   onRetry,
   onSubmit,
   onGiveUp,
+  onSkip,
 }: TypedActions & {
+  /** Adds a Skip button (Listening Dictation). */
+  onSkip?: () => void;
   practice: PracticeView;
   current: ExerciseView;
   /** The free retry is used and the answer is still open. */
@@ -118,6 +121,14 @@ export function TypedCard({
               disabled={pending}
               onPress={onGiveUp}
             />
+            {onSkip ? (
+              <SecondaryAction
+                label={<T k="practice.skip" className="text-body font-semibold text-secondary-foreground" />}
+                accessibilityLabel={tp("practice.skip")}
+                disabled={pending}
+                onPress={onSkip}
+              />
+            ) : null}
           </View>
         )}
         {/* Always mounted, so a screen reader announces the verdict as it arrives. */}

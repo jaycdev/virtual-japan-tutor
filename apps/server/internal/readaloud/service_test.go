@@ -337,6 +337,19 @@ func TestUnassignedSpeechIsADistinctError(t *testing.T) {
 	}
 }
 
+func TestSpeechAssignedFollowsTheSpeechTask(t *testing.T) {
+	e := newEnv(t)
+	for _, want := range []bool{true, false} {
+		e.resolver.assigned = want
+		if got, err := e.svc.SpeechAssigned(context.Background(), e.user); err != nil || got != want {
+			t.Errorf("SpeechAssigned = %v, %v; want %v", got, err, want)
+		}
+	}
+	if n := len(e.provider.calls()); n != 0 {
+		t.Fatalf("provider calls = %d, want 0", n)
+	}
+}
+
 func TestAProviderErrorPropagatesAndNothingIsSaved(t *testing.T) {
 	e := newEnv(t)
 	e.provider.mu.Lock()

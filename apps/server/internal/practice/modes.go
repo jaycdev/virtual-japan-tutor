@@ -8,18 +8,20 @@ import (
 
 // Session modes, matching the OpenAPI enum.
 const (
-	ModeFocus           = "focus"
-	ModeVerbPairs       = "verb_pairs"
-	ModeKanjiDetective  = "kanji_detective"
-	ModeSynonymShowdown = "synonym_showdown"
+	ModeFocus              = "focus"
+	ModeVerbPairs          = "verb_pairs"
+	ModeKanjiDetective     = "kanji_detective"
+	ModeSynonymShowdown    = "synonym_showdown"
+	ModeListeningDictation = "listening_dictation"
 )
 
 // modes maps each mode to the builder of its session.
 var modes = map[string]func(*Service, context.Context, uuid.UUID, int64) (string, error){
-	ModeFocus:           (*Service).StartSession,
-	ModeVerbPairs:       (*Service).StartVerbPairSession,
-	ModeKanjiDetective:  (*Service).StartKanjiDetective,
-	ModeSynonymShowdown: (*Service).StartSynonymShowdown,
+	ModeFocus:              (*Service).StartSession,
+	ModeVerbPairs:          (*Service).StartVerbPairSession,
+	ModeKanjiDetective:     (*Service).StartKanjiDetective,
+	ModeSynonymShowdown:    (*Service).StartSynonymShowdown,
+	ModeListeningDictation: (*Service).StartListeningDictation,
 }
 
 // Start builds a session of the given mode; "" is ModeFocus.

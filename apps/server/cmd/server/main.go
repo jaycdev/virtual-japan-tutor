@@ -112,11 +112,6 @@ func run(args []string) error {
 	// scoring the Focus Set uses.
 	dictionarySvc := dictionary.NewService(refStore, dictionary.NewPGKnownStore(pool), focus)
 
-	// Practice Sessions (issue #9): exercises drawn from the Focus Set, with
-	// every answer appended to the Practice Record the mastery service reads.
-	practiceSvc := practice.NewService(focus, practice.NewPostgresContent(pool),
-		practice.NewMemStore(cfg.PracticeSessionTTL), practice.NewPostgresResults(pool), cfg.Practice)
-
 	// Stories (issue #10): the background generator builds passages from the
 	// Focus Set behind the kagome validation gate; the request path only
 	// ever reads stored stories. Gate bounds come from STORY_* env vars.
@@ -125,6 +120,14 @@ func run(args []string) error {
 	// Read Aloud (issue #143): sentences and Story Titles spoken through the
 	// speech AI Provider, each clip made on first play and kept in Postgres.
 	readAloudSvc := readaloud.NewService(storySvc, ai, story.NewRefdataLookup(pool), readaloud.NewPostgresStore(pool))
+
+	// Practice Sessions (issue #9): exercises drawn from the Focus Set, with
+	// every answer appended to the Practice Record the mastery service reads.
+	// Listening Dictation starts only with a speech AI Provider assigned.
+	practiceOpts := cfg.Practice
+	practiceOpts.SpeechAssigned = readAloudSvc.SpeechAssigned
+	practiceSvc := practice.NewService(focus, practice.NewPostgresContent(pool),
+		practice.NewMemStore(cfg.PracticeSessionTTL), practice.NewPostgresResults(pool), practiceOpts)
 
 	// Item Lists and Weak Signals (issue #12): named lists feeding the
 	// boosting bonus and Stretch Items, plus the reader's held-lookup and

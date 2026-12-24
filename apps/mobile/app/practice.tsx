@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 
 import { Practice, practiceSeedForStory } from "../src/Practice.tsx";
 import { useSession } from "../src/session.tsx";
@@ -18,11 +18,13 @@ import { useSession } from "../src/session.tsx";
 // practiceSeedForStory.
 export default function PracticeRoute() {
   const { client } = useSession();
+  const focused = useIsFocused();
   const { story } = useLocalSearchParams<{ story?: string | string[] }>();
   const storyId = typeof story === "string" ? story : undefined;
   return (
     <Practice
       client={client}
+      active={focused}
       seed={storyId === undefined ? undefined : practiceSeedForStory(storyId)}
       onOpenWordLists={() => router.push("/settings/lists")}
     />

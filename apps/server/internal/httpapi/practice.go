@@ -103,6 +103,7 @@ func (s *server) AnswerPracticeExercise(ctx context.Context, request api.AnswerP
 		OptionID: request.Body.OptionId,
 		Text:     request.Body.Text,
 		GiveUp:   request.Body.GiveUp != nil && *request.Body.GiveUp,
+		Skip:     request.Body.Skip != nil && *request.Body.Skip,
 	})
 	if err != nil {
 		if pErr, is := asPracticeError(err); is {
@@ -168,16 +169,22 @@ func practiceSessionView(sess *practice.Session) api.PracticeSession {
 			kanjiWordView(&ex, e, sess.ReadingSteps[i], sess.Attempts[i], sess.Done[i], sess.Answers[i])
 		case practice.ExerciseConfusable:
 			confusableView(&ex, e, sess.Done[i], sess.Answers[i])
+		case practice.ExerciseDictation:
+			dictationView(&ex, e, sess.Attempts[i], sess.Done[i], sess.Answers[i])
 		default:
 			optionsView(&ex, e, sess.Done[i], sess.Answers[i])
 		}
 		view.Exercises = append(view.Exercises, ex)
 	}
 	if sess.State == practice.StateComplete {
-		total, right := len(sess.Exercises), 0
+		total, right := 0, 0
 		items := make([]api.PracticeResultsItem, 0, len(sess.Exercises))
 		for i, e := range sess.Exercises {
 			a := sess.Answers[i]
+			if a.Skipped {
+				continue
+			}
+			total++
 			if a.Correct {
 				right++
 			}

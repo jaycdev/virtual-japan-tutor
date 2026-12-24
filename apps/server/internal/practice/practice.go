@@ -42,6 +42,7 @@ const (
 	ExerciseVerbPair     = "verb_pair"
 	ExerciseKanjiWord    = "kanji_word"
 	ExerciseConfusable   = "confusable"
+	ExerciseDictation    = "dictation"
 
 	StateInProgress = "in_progress"
 	StateComplete   = "complete"
@@ -94,6 +95,9 @@ type Options struct {
 	// "off" (withDefaults does not fill it); cmd/server passes
 	// DefaultStretchSlots through config.
 	StretchSlots int
+	// SpeechAssigned reports whether the Learner has an AI Provider for
+	// speech (Listening Dictation); nil means nobody does.
+	SpeechAssigned func(ctx context.Context, userID uuid.UUID) (bool, error)
 	// Now is the clock; nil uses time.Now.
 	Now func() time.Time
 }
@@ -159,6 +163,10 @@ type Content interface {
 	N3Words(ctx context.Context) ([]DetectiveWord, error)
 	BeginnerKanji(ctx context.Context) ([]string, error)
 
+	// DictationSentences lists the sentences of the Stories the Learner has
+	// opened, in a stable order (Listening Dictation).
+	DictationSentences(ctx context.Context, userID uuid.UUID) ([]DictationSentence, error)
+
 	// GrammarPointID finds the Grammar Point curated content names.
 	GrammarPointID(ctx context.Context, ref GrammarRef) (int64, bool, error)
 }
@@ -199,15 +207,21 @@ type Exercise struct {
 	// Confusable is set for confusable only; Answer and Reason are
 	// server-side until the exercise is finished.
 	Confusable *ConfusableAnswer
+	// Dictation is set for dictation only; its word and translation are
+	// server-side until the exercise is finished.
+	Dictation *DictationAnswer
 }
 
 // Answer records a finished exercise.
 type Answer struct {
 	OptionID   string // picked options only
-	GivenText  string // verb_pair only, as typed; "" after giving up
+	GivenText  string // typed answers, as typed; "" after giving up
 	Verdict    string // a finishing typed answer or give-up only
 	Correct    bool
 	AnsweredAt time.Time
+	// Skipped finished a dictation Exercise with no Practice Record; results
+	// leave it out.
+	Skipped bool
 }
 
 // Session is one Practice Session: its exercises in answer order, plus one
@@ -262,12 +276,14 @@ type SessionStore interface {
 	Get(ctx context.Context, id string) (*Session, error)
 }
 
-// Input is what the Learner submitted: exactly one of the three. A picked
-// answer takes OptionID; a typed one Text or GiveUp.
+// Input is what the Learner submitted: exactly one of the four. A picked
+// answer takes OptionID; a typed one Text or GiveUp. Skip is for dictation
+// only.
 type Input struct {
 	OptionID *string
 	Text     *string
 	GiveUp   bool
+	Skip     bool
 }
 
 // AnswerResult is the outcome of one submitted answer.
@@ -472,13 +488,13 @@ func (s *Service) GetSession(ctx context.Context, userID uuid.UUID, id string) (
 // is ErrAlreadyAnswered.
 func (s *Service) Submit(ctx context.Context, userID uuid.UUID, sessionID, exerciseID string, in Input) (AnswerResult, error) {
 	given := 0
-	for _, sent := range []bool{in.OptionID != nil, in.Text != nil, in.GiveUp} {
+	for _, sent := range []bool{in.OptionID != nil, in.Text != nil, in.GiveUp, in.Skip} {
 		if sent {
 			given++
 		}
 	}
 	if given != 1 {
-		return AnswerResult{}, BadRequestError("send exactly one of optionId, text and giveUp")
+		return AnswerResult{}, BadRequestError("send exactly one of optionId, text, giveUp and skip")
 	}
 
 	// The mutex is deliberately global rather than per-session: sessions are
@@ -507,7 +523,12 @@ func (s *Service) Submit(ctx context.Context, userID uuid.UUID, sessionID, exerc
 	}
 	ex := sess.Exercises[idx]
 
+	if in.Skip && ex.Kind != ExerciseDictation {
+		return AnswerResult{}, BadRequestError("exercise %q cannot be skipped", exerciseID)
+	}
 	switch ex.Kind {
+	case ExerciseDictation:
+		return s.submitDictation(ctx, sess, idx, in)
 	case ExerciseVerbPair:
 		return s.submitScene(ctx, sess, idx, in)
 	case ExerciseKanjiWord:
@@ -541,8 +562,10 @@ func (s *Service) finish(ctx context.Context, sess *Session, idx int, answer Ans
 	// answered while its result never landed — and a Postgres-backed store
 	// needs the same order (one transaction: record insert + session update)
 	// to keep the at-most-once rule idempotent.
-	if err := s.results.AppendResult(ctx, sess.UserID, ex.Item, answer.Correct, answer.AnsweredAt); err != nil {
-		return AnswerResult{}, err
+	if !answer.Skipped {
+		if err := s.results.AppendResult(ctx, sess.UserID, ex.Item, answer.Correct, answer.AnsweredAt); err != nil {
+			return AnswerResult{}, err
+		}
 	}
 	if err := s.sessions.Put(ctx, sess); err != nil {
 		return AnswerResult{}, err

@@ -49,6 +49,7 @@ export const ERROR_CODES = [
   "practice_no_items",
   "kanji_detective_no_items",
   "synonym_showdown_no_items",
+  "listening_dictation_no_items",
   "already_answered",
   "duplicate_name",
   "reserved_list",
@@ -125,6 +126,7 @@ const ERROR_STRINGS: Record<ServerErrorCode, StringKey> = {
   practice_no_items: "errors.practice_no_items",
   kanji_detective_no_items: "errors.kanji_detective_no_items",
   synonym_showdown_no_items: "errors.synonym_showdown_no_items",
+  listening_dictation_no_items: "errors.listening_dictation_no_items",
   already_answered: "errors.already_answered",
   duplicate_name: "errors.duplicate_name",
   reserved_list: "errors.reserved_list",
@@ -220,7 +222,7 @@ export function httpFailureText(lang: InterfaceLanguage, status: number): string
  */
 export type ExerciseKind = PracticeExercise["kind"];
 
-export const EXERCISE_KINDS: readonly ExerciseKind[] = ["recognition", "grammar_cloze", "verb_pair", "kanji_word", "confusable"];
+export const EXERCISE_KINDS: readonly ExerciseKind[] = ["recognition", "grammar_cloze", "verb_pair", "kanji_word", "confusable", "dictation"];
 
 const EXERCISE_STRINGS: Record<ExerciseKind, StringKey> = {
   recognition: "exercise.recognition",
@@ -228,6 +230,7 @@ const EXERCISE_STRINGS: Record<ExerciseKind, StringKey> = {
   verb_pair: "exercise.verb_pair",
   kanji_word: "exercise.kanji_word",
   confusable: "exercise.confusable",
+  dictation: "exercise.dictation",
 };
 
 /** The verb forms a Scene can want: the generated schema's `form` union. */

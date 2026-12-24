@@ -7,6 +7,7 @@ import {
   useT,
   type PracticeMode,
   type PracticeView,
+  type ReadAloudPlayer,
   type RunMode,
 } from "@vjt/core";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,6 +18,7 @@ import { Icon } from "./components/ui/icon.tsx";
 import { T } from "./components/Text.tsx";
 import { ChoiceCard } from "./practice/ChoiceCard.tsx";
 import { ConfusableCard } from "./practice/ConfusableCard.tsx";
+import { DictationCard } from "./practice/DictationCard.tsx";
 import { KanjiWordCard } from "./practice/KanjiWordCard.tsx";
 import { RunResults } from "./practice/RunResults.tsx";
 import { SceneCard } from "./practice/SceneCard.tsx";
@@ -45,11 +47,17 @@ export function Practice({
   client,
   seed,
   onOpenWordLists,
+  active,
+  createPlayer,
 }: {
   client: ApiClient;
   seed?: number;
   /** Empty-state action: take the Learner to their Item Lists. */
   onOpenWordLists?: () => void;
+  /** False while the screen is not focused: Listening Dictation's audio stops. */
+  active?: boolean;
+  /** Its audio player; tests pass a fake. */
+  createPlayer?: () => ReadAloudPlayer;
 }) {
   const practice = usePractice(client);
   const { tp } = useT();
@@ -113,6 +121,11 @@ export function Practice({
     void practice.giveUp(exerciseId);
   };
 
+  const skipShown = (exerciseId: string) => {
+    setShownId(exerciseId);
+    void practice.skip(exerciseId);
+  };
+
   const runMode = PRACTICE_MODES.find((m) => m.mode === practice.mode);
 
   const shown = shownId ? practice.exercises.find((ex) => ex.id === shownId) : undefined;
@@ -121,7 +134,7 @@ export function Practice({
   const card = practice.state === "done" ? (shown?.feedback ? shown : null) : (shown ?? practice.current);
   const typedUp =
     (practice.state === "active" || practice.state === "done") &&
-    Boolean(card?.scene || card?.kanji?.step === "reading");
+    Boolean(card?.scene || card?.kanji?.step === "reading" || card?.dictation);
   // While a text box is up, keep the bottom of the card (the box, its buttons and
   // Continue) in view as the keyboard or the feedback changes the space.
   const followScene = () => {
@@ -161,6 +174,17 @@ export function Practice({
             />
           ) : practice.state === "starting" ? (
             <StartingCard mode={runMode} />
+          ) : card?.dictation ? (
+            <DictationCard
+              client={client}
+              practice={practice}
+              current={card}
+              dictation={card.dictation}
+              active={active}
+              createPlayer={createPlayer}
+              onSkip={() => skipShown(card.id)}
+              {...typed!}
+            />
           ) : card?.scene ? (
             <SceneCard key={card.id} practice={practice} current={card} scene={card.scene} {...typed!} />
           ) : card?.kanji ? (

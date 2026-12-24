@@ -75,6 +75,19 @@ func (s *Service) TitleClip(ctx context.Context, userID, storyID uuid.UUID) ([]b
 	})
 }
 
+// SpeechAssigned reports whether the Learner has an AI Provider for speech. An assigned
+// one whose key cannot be read counts: the clip request says what is wrong with it.
+func (s *Service) SpeechAssigned(ctx context.Context, userID uuid.UUID) (bool, error) {
+	_, err := s.providers.ResolveProvider(ctx, userID, aiprovider.TaskSpeech)
+	switch {
+	case errors.Is(err, ErrNotAssigned):
+		return false, nil
+	case err == nil, errors.Is(err, aiprovider.ErrKeyUnreadable):
+		return true, nil
+	}
+	return false, err
+}
+
 // clip is the shared path: find what to say, key it by exactly what will be sent, and
 // serve the kept clip or make and keep one.
 func (s *Service) clip(ctx context.Context, userID, storyID uuid.UUID, textOf func(*story.Story) (string, error)) ([]byte, error) {

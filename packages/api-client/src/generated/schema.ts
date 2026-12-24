@@ -737,6 +737,7 @@ export interface paths {
          *     With `mode: verb_pairs` the session is a Speed-Run instead: up to 15 `verb_pair` Exercises, each a curated Scene whose missing verb the Learner types. Verbs the Learner knows least come first and other Verb Pairs fill the rest, so it never answers `practice_no_items`. No AI Provider is involved.
          *     With `mode: kanji_detective` it is a Kanji Detective run: up to 10 `kanji_word` Exercises, each an N3 word the Learner doesn't know yet, written only in kanji they do know (N5 and N4 kanji fill a short run). The Learner types the reading, then picks the meaning. No AI Provider is involved.
          *     With `mode: synonym_showdown` it is a Synonym Showdown run: up to 16 `confusable` Exercises, two curated sentences for each Confusable Set, the answers the Learner knows least first. No AI Provider is involved.
+         *     With `mode: listening_dictation` it is a Listening Dictation run: up to 10 `dictation` Exercises, sentences of the Stories the Learner has opened, each missing a Known word they know least first. The sentence is heard through `GET /stories/{storyId}/sentences/{index}/audio`, so it needs an AI Provider for speech.
          */
         post: operations["startPracticeSession"];
         delete?: never;
@@ -782,7 +783,7 @@ export interface paths {
         put?: never;
         /**
          * Answer one exercise of a Practice Session
-         * @description Records the answer, appends the result to the Practice Record, and reports whether it was right. An option Exercise is answered with `optionId`; a `verb_pair` one with `text`, or `giveUp` to see the answer. A `kanji_word` takes `text` or `giveUp` at its `reading` step and `optionId` at its `meaning` step; settling the reading records nothing and the result's `step` says the Exercise is still open. The first unrecognised `text` returns `retry`, records nothing and keeps it open. The result is written at most once per exercise: re-answering a finished one is `already_answered`. When the last exercise is finished the session completes.
+         * @description Records the answer, appends the result to the Practice Record, and reports whether it was right. An option Exercise is answered with `optionId`; a `verb_pair` one with `text`, or `giveUp` to see the answer. A `dictation` one also takes `skip`, which finishes it without recording anything. A `kanji_word` takes `text` or `giveUp` at its `reading` step and `optionId` at its `meaning` step; settling the reading records nothing and the result's `step` says the Exercise is still open. The first unrecognised `text` returns `retry`, records nothing and keeps it open. The result is written at most once per exercise: re-answering a finished one is `already_answered`. When the last exercise is finished the session completes.
          */
         post: operations["answerPracticeExercise"];
         delete?: never;
@@ -1633,10 +1634,10 @@ export interface components {
         /** @description Session options. Everything is optional: an empty body (or no body at all) starts a Focus Set session with a server-chosen seed. */
         PracticeSessionStart: {
             /**
-             * @description `focus` (the default) is the usual Practice Session from the Focus Set; `verb_pairs` is a Speed-Run of transitive and intransitive Verb Pairs; `kanji_detective` is a run of unknown N3 words made of known kanji; `synonym_showdown` is a run of sentences, each picking between the expressions of a Confusable Set.
+             * @description `focus` (the default) is the usual Practice Session from the Focus Set; `verb_pairs` is a Speed-Run of transitive and intransitive Verb Pairs; `kanji_detective` is a run of unknown N3 words made of known kanji; `synonym_showdown` is a run of sentences, each picking between the expressions of a Confusable Set; `listening_dictation` is a run of Story sentences heard with one word missing from the text.
              * @enum {string}
              */
-            mode?: "focus" | "verb_pairs" | "kanji_detective" | "synonym_showdown";
+            mode?: "focus" | "verb_pairs" | "kanji_detective" | "synonym_showdown" | "listening_dictation";
             /**
              * Format: int64
              * @description Makes item selection, distractor choice and option order deterministic — the same seed and Focus Set produce the same session; for a Speed-Run, the same seed and Known Items produce the same run. Omit for a server-chosen seed.
@@ -1656,18 +1657,18 @@ export interface components {
             /** @description Present once the session is complete. */
             results?: components["schemas"]["PracticeResults"];
         };
-        /** @description One Exercise. `recognition` shows a Known Item in Japanese with four English meaning options; `grammar_cloze` shows a Grammar Point's example sentence with the pattern replaced by ＿＿＿ and pattern variants as options; `verb_pair` shows a Scene with a ＿＿＿ blank, a `cue` and the `form` wanted, and has no options because the Learner types the answer; `kanji_word` shows an N3 word and takes two answers, the typed reading and then a picked meaning, as told by `step`; `confusable` shows a sentence with a ＿＿＿ blank, a `cue` and the three expressions of a Confusable Set as options. The correct answer is never sent before the exercise is finished — once answered, `chosenOptionId` and `correctOptionId` (or, for `verb_pair`, `givenText`, `answerText`, `partnerText`, `reason` and `verdict`) reveal both sides so a resumed session shows the same feedback; a finished `confusable` also has `answerText` and `reason`. */
+        /** @description One Exercise. `recognition` shows a Known Item in Japanese with four English meaning options; `grammar_cloze` shows a Grammar Point's example sentence with the pattern replaced by ＿＿＿ and pattern variants as options; `verb_pair` shows a Scene with a ＿＿＿ blank, a `cue` and the `form` wanted, and has no options because the Learner types the answer; `kanji_word` shows an N3 word and takes two answers, the typed reading and then a picked meaning, as told by `step`; `confusable` shows a sentence with a ＿＿＿ blank, a `cue` and the three expressions of a Confusable Set as options. The correct answer is never sent before the exercise is finished — once answered, `chosenOptionId` and `correctOptionId` (or, for `verb_pair`, `givenText`, `answerText`, `partnerText`, `reason` and `verdict`) reveal both sides so a resumed session shows the same feedback; a finished `confusable` also has `answerText` and `reason`. `dictation` shows a Story sentence with one word replaced by ＿＿＿, to be heard (`storyId`, `sentenceIndex`) and typed; once finished it has `answerText` and `translation`. */
         PracticeExercise: {
             /** @description The exercise id within its session, used when answering. */
             id: string;
             /** @enum {string} */
-            kind: "recognition" | "grammar_cloze" | "verb_pair" | "kanji_word" | "confusable";
+            kind: "recognition" | "grammar_cloze" | "verb_pair" | "kanji_word" | "confusable" | "dictation";
             itemKind: components["schemas"]["ItemKind"];
-            /** @description The Focus Set item ref this exercise practises (same addressing as the Practice Record). */
+            /** @description The Focus Set item ref this exercise practises (same addressing as the Practice Record). Empty on a `dictation` Exercise until it is finished, as it would name the word. */
             itemRef: string;
-            /** @description The Japanese side: the vocabulary's kanji form (reading when it has none), the kanji, the example sentence with the grammar pattern replaced by ＿＿＿, or the Scene with the verb replaced by ＿＿＿. */
+            /** @description The Japanese side: the vocabulary's kanji form (reading when it has none), the kanji, the example sentence with the grammar pattern replaced by ＿＿＿, the Scene with the verb replaced by ＿＿＿, or the Story sentence with the word replaced by ＿＿＿. */
             prompt: string;
-            /** @description What to do, in English ("What does this mean?" / "Which pattern completes the sentence?" / "Type the missing verb." / "Type the reading." / "Pick the meaning." / "Pick the expression that fits."). */
+            /** @description What to do, in English ("What does this mean?" / "Which pattern completes the sentence?" / "Type the missing verb." / "Type the reading." / "Pick the meaning." / "Pick the expression that fits." / "Type the missing word."). */
             instruction?: string;
             /** @description Absent for `verb_pair`, and for `kanji_word` until its `meaning` step. */
             options?: components["schemas"]["PracticeOption"][];
@@ -1685,9 +1686,9 @@ export interface components {
             blankHasParticle?: boolean;
             /** @description Typed exercises only — how many unrecognised texts were sent. 1 on an exercise still waiting for text means the free retry is used. */
             attempts?: number;
-            /** @description `verb_pair` only, once answered — what the Learner typed. Absent after `giveUp`. */
+            /** @description `verb_pair` and `dictation`, once answered — what the Learner typed. Absent after `giveUp` and `skip`. */
             givenText?: string;
-            /** @description `verb_pair` and `confusable`, once answered — the answer to fill the blank with. `kanji_word`, from the `meaning` step on or once answered — the reading. */
+            /** @description `verb_pair`, `confusable` and `dictation`, once answered — the answer to fill the blank with. `kanji_word`, from the `meaning` step on or once answered — the reading. */
             answerText?: string;
             /** @description `verb_pair` only, once answered — the same blank with the other verb of the pair. */
             partnerText?: string;
@@ -1703,6 +1704,14 @@ export interface components {
             intransitiveWord?: string;
             /** @description `verb_pair` only, once answered — the dictionary form of the pair's transitive verb. */
             transitiveWord?: string;
+            /** @description `dictation` only — the Story the sentence is from. */
+            storyId?: string;
+            /** @description `dictation` only — the sentence's position in that Story, as its audio route takes it. */
+            sentenceIndex?: number;
+            /** @description `dictation` only, once answered — the sentence's English translation. */
+            translation?: string;
+            /** @description `dictation` only, once answered — true when it was skipped; nothing was recorded. */
+            skipped?: boolean;
         };
         /**
          * @description `kanji_word` only — the step the Exercise is waiting for, or ended at.
@@ -1719,7 +1728,7 @@ export interface components {
             id: string;
             text: string;
         };
-        /** @description Exactly one of `optionId`, `text` and `giveUp` (true) must be sent, and it must suit the exercise kind and step: `optionId` for `recognition`, `grammar_cloze`, `confusable` and the `meaning` step of `kanji_word`; `text` or `giveUp` for `verb_pair` and the `reading` step of `kanji_word`. */
+        /** @description Exactly one of `optionId`, `text`, `giveUp` (true) and `skip` (true) must be sent, and it must suit the exercise kind and step: `optionId` for `recognition`, `grammar_cloze`, `confusable` and the `meaning` step of `kanji_word`; `text` or `giveUp` for `verb_pair` and the `reading` step of `kanji_word`; `text`, `giveUp` or `skip` for `dictation`. */
         PracticeAnswer: {
             exerciseId: string;
             optionId?: string;
@@ -1727,6 +1736,8 @@ export interface components {
             text?: string;
             /** @description Show the answer and record the Exercise as incorrect. false is the same as absent. */
             giveUp?: boolean;
+            /** @description `dictation` only — finish the Exercise without a Practice Record, for a sentence that could not be heard. Results leave it out. false is the same as absent. */
+            skip?: boolean;
         };
         PracticeAnswerResult: {
             correct: boolean;
@@ -1749,7 +1760,7 @@ export interface components {
          * @enum {string}
          */
         PracticeState: "in_progress" | "complete";
-        /** @description The session's results summary, present once complete. */
+        /** @description The session's results summary, present once complete. Skipped Exercises are left out. */
         PracticeResults: {
             total: number;
             correct: number;
@@ -3722,7 +3733,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description There is nothing to build the session from: the Focus Set is empty (code `practice_no_items`), no N3 word is made only of kanji the Learner knows (code `kanji_detective_no_items`), or the Grammar Catalogue isn't imported (code `synonym_showdown_no_items`) */
+            /** @description There is nothing to build the session from: the Focus Set is empty (code `practice_no_items`), no N3 word is made only of kanji the Learner knows (code `kanji_detective_no_items`), the Grammar Catalogue isn't imported (code `synonym_showdown_no_items`), no opened Story has a usable sentence (code `listening_dictation_no_items`), or no AI Provider is assigned to speech (code `speech_not_assigned`, `listening_dictation` only) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3783,7 +3794,7 @@ export interface operations {
                     "application/json": components["schemas"]["PracticeAnswerResult"];
                 };
             };
-            /** @description Unknown exercise or option for this session; not exactly one of `optionId`, `text` and `giveUp`; one that does not suit the exercise kind; or a `text` that is empty or over 100 characters (code `bad_request`) */
+            /** @description Unknown exercise or option for this session; not exactly one of `optionId`, `text`, `giveUp` and `skip`; one that does not suit the exercise kind; or a `text` that is empty or over 100 characters (code `bad_request`) */
             400: {
                 headers: {
                     [name: string]: unknown;

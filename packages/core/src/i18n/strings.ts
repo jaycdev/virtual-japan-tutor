@@ -68,6 +68,10 @@ export const strings = {
     en: "Synonym Showdown needs the Grammar Catalogue, which isn't imported yet",
     ja: "類義語《るいぎご》対決《たいけつ》に必要《ひつよう》な文法《ぶんぽう》カタログが、まだ取《と》り込《こ》まれていません",
   },
+  "errors.listening_dictation_no_items": {
+    en: "Listening Dictation needs a Story you have read. Read one and mark it Read, then try again",
+    ja: "聞《き》き取《と》りには読《よ》んだ物語《ものがたり》が必要《ひつよう》です。物語《ものがたり》を読《よ》んで既読《きどく》にしてから、もう一度《いちど》試《ため》してください",
+  },
   "errors.already_answered": { en: "Already answered", ja: "すでに回答《かいとう》しました" },
   "errors.duplicate_name": { en: "Duplicate name", ja: "同《おな》じ名前《なまえ》がすでに使《つか》われています" },
   "errors.reserved_list": { en: "Reserved list name", ja: "この名前《なまえ》は使《つか》えません" },
@@ -416,6 +420,10 @@ export const strings = {
   "exercise.confusable": {
     en: "Pick the expression that fits.",
     ja: "合《あ》う表現《ひょうげん》を選《えら》んでください。",
+  },
+  "exercise.dictation": {
+    en: "Type the missing word.",
+    ja: "抜《ぬ》けている言葉《ことば》を入力《にゅうりょく》してください。",
   },
   "exercise.kanji_word": { en: "Type the reading.", ja: "読《よ》みを入力《にゅうりょく》してください。" },
   "exercise.kanji_word_meaning": { en: "Pick the meaning.", ja: "意味《いみ》を選《えら》んでください。" },
@@ -1087,6 +1095,34 @@ export const strings = {
     ja: "類義語《るいぎご》対決《たいけつ》完了《かんりょう》",
   },
   "practice.synonymShowdownMissed": { en: "Missed expressions", ja: "間違《まちが》えた表現《ひょうげん》" },
+  "practice.listeningDictation": { en: "Listening Dictation", ja: "聞《き》き取《と》り" },
+  "practice.listeningDictationIntro": {
+    en: "Hear a sentence from your Stories and type the missing word.",
+    ja: "物語《ものがたり》の文《ぶん》を聞《き》いて、抜《ぬ》けている言葉《ことば》を入力《にゅうりょく》します。",
+  },
+  "practice.listeningDictationBuilding": {
+    en: "Building your Listening Dictation…",
+    ja: "聞《き》き取《と》りを作《つく》っています…",
+  },
+  "practice.listeningDictationComplete": { en: "Listening Dictation complete", ja: "聞《き》き取《と》り完了《かんりょう》" },
+  "practice.listeningDictationMissed": { en: "Missed words", ja: "間違《まちが》えた言葉《ことば》" },
+  "practice.playAgain": { en: "Play again", ja: "もう一度《いちど》聞《き》く" },
+  "practice.playSlower": { en: "Slower", ja: "ゆっくり" },
+  "practice.audioLoading": { en: "Loading the audio…", ja: "音声《おんせい》を読《よ》み込《こ》んでいます…" },
+  "practice.audioBlocked": {
+    en: "The audio didn't start. Press Play again.",
+    ja: "音声《おんせい》が再生《さいせい》されませんでした。「もう一度《いちど》聞《き》く」を押《お》してください。",
+  },
+  "practice.replayKeys": {
+    en: "Alt+R plays again, Alt+S plays slower.",
+    ja: "Alt+Rでもう一度《いちど》、Alt+Sでゆっくり再生《さいせい》します。",
+  },
+  "practice.skip": { en: "Skip", ja: "スキップ" },
+  "practice.skippedVerdict": { en: "Skipped, not counted", ja: "スキップしました（採点《さいてん》しません）" },
+  "practice.allSkipped": {
+    en: "You skipped every sentence, so there is no score.",
+    ja: "すべての文《ぶん》をスキップしたので、点数《てんすう》はありません。",
+  },
   "item.kana": { en: "Kana", ja: "仮名《かな》" },
   "item.phrase": { en: "Phrase", ja: "フレーズ" },
 

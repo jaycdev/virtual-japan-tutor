@@ -169,11 +169,12 @@ export interface ReadAloudView {
 
 const TITLE = -1; // a position: the Story Title, before sentence 0
 
-type Clip = { ok: true; audio: ArrayBuffer } | { ok: false; failure: Failure; notAssigned: boolean };
+export type Clip = { ok: true; audio: ArrayBuffer } | { ok: false; failure: Failure; notAssigned: boolean };
 
 const PLAY_FAILED: Failure = { source: "table", key: "readAloud.playFailed" };
 
-async function fetchClip(
+/** One clip from the server; never rejects. Also used by useDictationAudio. */
+export async function fetchClip(
   client: ApiClient,
   storyId: string,
   position: number,
