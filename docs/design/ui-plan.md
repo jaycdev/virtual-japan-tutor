@@ -162,6 +162,12 @@ A typed answer uses one text box on the card. Enter (or the send key) submits, t
 - After the meaning: the verdict, the reading and the meaning. Show answer on the reading step ends the Exercise with the same three.
 - The missed list is each word with its reading and meaning.
 
+**Synonym Showdown.** A run of 16 sentences.
+
+- The card shows the sentence with its blank, the English meaning and the three expressions of one Confusable Set (keys 1 to 3 on web).
+- Then, right or wrong: the verdict, the full sentence and a one-line reason.
+- The missed list is each expression with its reason.
+
 ### 4.4 Today
 
 Top to bottom:

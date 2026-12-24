@@ -144,19 +144,19 @@ func selectScenes(pairs []VerbPair, scored []mastery.ScoredItem, size int, rng *
 	for _, c := range append(intransitive[:ni:ni], transitive[:nt]...) {
 		run = append(run, pick{pair: c.pair, verb: c.verb, scene: c.scenes[rng.Intn(len(c.scenes))]})
 	}
-	spread(run, rng)
+	spread(run, func(p pick) string { return p.pair.ID }, rng)
 	return run
 }
 
-// spread shuffles the run until no pair appears back to back. A pair is in a
-// run at most twice, so a few tries are enough; the bound only matters for
-// data too small to have any such order.
-func spread(run []pick, rng *rand.Rand) {
+// spread shuffles the run until no group (a Verb Pair, a Confusable Set)
+// appears back to back. A group is in a run at most twice, so a few tries are
+// enough; the bound only matters for data too small to have any such order.
+func spread[T any](run []T, group func(T) string, rng *rand.Rand) {
 	for range 1000 {
 		rng.Shuffle(len(run), func(i, j int) { run[i], run[j] = run[j], run[i] })
 		apart := true
 		for i := 1; i < len(run) && apart; i++ {
-			apart = run[i].pair.ID != run[i-1].pair.ID
+			apart = group(run[i]) != group(run[i-1])
 		}
 		if apart {
 			return

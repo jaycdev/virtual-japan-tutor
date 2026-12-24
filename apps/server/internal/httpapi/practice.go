@@ -166,6 +166,8 @@ func practiceSessionView(sess *practice.Session) api.PracticeSession {
 			sceneView(&ex, e, sess.Attempts[i], sess.Done[i], sess.Answers[i])
 		case practice.ExerciseKanjiWord:
 			kanjiWordView(&ex, e, sess.ReadingSteps[i], sess.Attempts[i], sess.Done[i], sess.Answers[i])
+		case practice.ExerciseConfusable:
+			confusableView(&ex, e, sess.Done[i], sess.Answers[i])
 		default:
 			optionsView(&ex, e, sess.Done[i], sess.Answers[i])
 		}

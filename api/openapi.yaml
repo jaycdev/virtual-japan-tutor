@@ -1293,6 +1293,10 @@ paths:
         Exercises, each an N3 word the Learner doesn't know yet, written only in kanji they do
         know (N5 and N4 kanji fill a short run). The Learner types the reading, then picks the
         meaning. No AI Provider is involved.
+
+        With `mode: synonym_showdown` it is a Synonym Showdown run: up to 16 `confusable`
+        Exercises, two curated sentences for each Confusable Set, the answers the Learner knows
+        least first. No AI Provider is involved.
       requestBody:
         required: false
         content:
@@ -1315,8 +1319,9 @@ paths:
         "409":
           description: >
             There is nothing to build the session from: the Focus Set is empty
-            (code `practice_no_items`), or no N3 word is made only of kanji the Learner knows
-            (code `kanji_detective_no_items`)
+            (code `practice_no_items`), no N3 word is made only of kanji the Learner knows
+            (code `kanji_detective_no_items`), or the Grammar Catalogue isn't imported
+            (code `synonym_showdown_no_items`)
           content:
             application/json:
               schema:
@@ -3093,11 +3098,12 @@ components:
       properties:
         mode:
           type: string
-          enum: [focus, verb_pairs, kanji_detective]
+          enum: [focus, verb_pairs, kanji_detective, synonym_showdown]
           description: >
             `focus` (the default) is the usual Practice Session from the Focus Set; `verb_pairs`
             is a Speed-Run of transitive and intransitive Verb Pairs; `kanji_detective` is a run
-            of unknown N3 words made of known kanji.
+            of unknown N3 words made of known kanji; `synonym_showdown` is a run of sentences,
+            each picking between the expressions of a Confusable Set.
         seed:
           type: integer
           format: int64
@@ -3141,10 +3147,12 @@ components:
         replaced by ＿＿＿ and pattern variants as options; `verb_pair` shows a Scene with a
         ＿＿＿ blank, a `cue` and the `form` wanted, and has no options because the Learner
         types the answer; `kanji_word` shows an N3 word and takes two answers, the typed
-        reading and then a picked meaning, as told by `step`. The correct answer is never sent before the exercise is finished —
+        reading and then a picked meaning, as told by `step`; `confusable` shows a sentence with a
+        ＿＿＿ blank, a `cue` and the three expressions of a Confusable Set as options. The correct answer is never sent before the exercise is finished —
         once answered, `chosenOptionId` and `correctOptionId` (or, for `verb_pair`,
         `givenText`, `answerText`, `partnerText`, `reason` and `verdict`) reveal both sides so a
-        resumed session shows the same feedback.
+        resumed session shows the same feedback; a finished `confusable` also has `answerText` and
+        `reason`.
       required: [id, kind, itemKind, itemRef, prompt, answered]
       properties:
         id:
@@ -3152,7 +3160,7 @@ components:
           description: The exercise id within its session, used when answering.
         kind:
           type: string
-          enum: [recognition, grammar_cloze, verb_pair, kanji_word]
+          enum: [recognition, grammar_cloze, verb_pair, kanji_word, confusable]
         itemKind:
           $ref: "#/components/schemas/ItemKind"
         itemRef:
@@ -3166,7 +3174,7 @@ components:
             Scene with the verb replaced by ＿＿＿.
         instruction:
           type: string
-          description: What to do, in English ("What does this mean?" / "Which pattern completes the sentence?" / "Type the missing verb." / "Type the reading." / "Pick the meaning.").
+          description: What to do, in English ("What does this mean?" / "Which pattern completes the sentence?" / "Type the missing verb." / "Type the reading." / "Pick the meaning." / "Pick the expression that fits.").
         options:
           description: Absent for `verb_pair`, and for `kanji_word` until its `meaning` step.
           type: array
@@ -3185,7 +3193,7 @@ components:
           description: Present once answered — the option that holds the right answer.
         cue:
           type: string
-          description: "`verb_pair` only — the English meaning of the Scene."
+          description: "`verb_pair` and `confusable` — the English meaning of the sentence."
         form:
           $ref: "#/components/schemas/PracticeVerbForm"
         blankHasParticle:
@@ -3202,13 +3210,13 @@ components:
             `verb_pair` only, once answered — what the Learner typed. Absent after `giveUp`.
         answerText:
           type: string
-          description: "`verb_pair`, once answered — the answer to fill the blank with. `kanji_word`, from the `meaning` step on or once answered — the reading."
+          description: "`verb_pair` and `confusable`, once answered — the answer to fill the blank with. `kanji_word`, from the `meaning` step on or once answered — the reading."
         partnerText:
           type: string
           description: "`verb_pair` only, once answered — the same blank with the other verb of the pair."
         reason:
           type: string
-          description: "`verb_pair` only, once answered — why only that verb fits, in English."
+          description: "`verb_pair` and `confusable`, once answered — why only that answer fits, in English."
         verdict:
           $ref: "#/components/schemas/PracticeVerdict"
         step:
@@ -3246,8 +3254,8 @@ components:
       type: object
       description: >
         Exactly one of `optionId`, `text` and `giveUp` (true) must be sent, and it must suit
-        the exercise kind and step: `optionId` for `recognition`, `grammar_cloze` and the
-        `meaning` step of `kanji_word`; `text` or `giveUp` for `verb_pair` and the `reading`
+        the exercise kind and step: `optionId` for `recognition`, `grammar_cloze`, `confusable`
+        and the `meaning` step of `kanji_word`; `text` or `giveUp` for `verb_pair` and the `reading`
         step of `kanji_word`.
       required: [exerciseId]
       properties:

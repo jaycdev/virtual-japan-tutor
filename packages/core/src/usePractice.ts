@@ -29,6 +29,9 @@ import type { VerbPairWords } from "./speedRun.ts";
  * In Kanji Detective a `kanji_word` takes two answers: the typed reading, then
  * a picked meaning.
  *
+ * In Synonym Showdown a `confusable` is picked like any options exercise, and
+ * once answered also says what fills the blank and why.
+ *
  * Like the other hooks this never rejects: failures land in `error` and the
  * session stays usable. An answer request is one at a time (`pending`); a
  * session that has expired mid-answer (404) is unrecoverable and returns the
@@ -95,6 +98,12 @@ export interface KanjiWordView {
   readingCorrect?: boolean;
 }
 
+/** What a Synonym Showdown sentence adds to its exercise. */
+export interface ConfusableView {
+  /** The English meaning, never translated. */
+  cue: string;
+}
+
 export type PracticeMode = NonNullable<PracticeSessionStart["mode"]>;
 
 /** One exercise as the screen sees it. */
@@ -111,6 +120,8 @@ export interface ExerciseView {
   scene: SceneView | null;
   /** Null except for `kanji_word`. */
   kanji: KanjiWordView | null;
+  /** Null except for `confusable`. */
+  confusable: ConfusableView | null;
 }
 
 export interface PracticeView {
@@ -393,6 +404,7 @@ export function usePractice(client: ApiClient): PracticeView {
             ...(ex.kind === "kanji_word"
               ? { answerText: ex.answerText, meaning: ex.meaning, readingCorrect: ex.readingCorrect }
               : {}),
+            ...(ex.kind === "confusable" ? { answerText: ex.answerText, reason: ex.reason } : {}),
             ...(ex.kind === "verb_pair"
               ? {
                   verdict: ex.verdict,
@@ -441,6 +453,7 @@ export function usePractice(client: ApiClient): PracticeView {
         feedback,
         scene,
         kanji,
+        confusable: ex.kind === "confusable" ? { cue: ex.cue ?? "" } : null,
       };
     });
   }, [session, answers, retried, language]);

@@ -64,6 +64,10 @@ export const strings = {
     en: "No N3 words are made only of kanji you know yet",
     ja: "知《し》っている漢字《かんじ》だけでできたN3の言葉《ことば》はまだありません",
   },
+  "errors.synonym_showdown_no_items": {
+    en: "Synonym Showdown needs the Grammar Catalogue, which isn't imported yet",
+    ja: "類義語《るいぎご》対決《たいけつ》に必要《ひつよう》な文法《ぶんぽう》カタログが、まだ取《と》り込《こ》まれていません",
+  },
   "errors.already_answered": { en: "Already answered", ja: "すでに回答《かいとう》しました" },
   "errors.duplicate_name": { en: "Duplicate name", ja: "同《おな》じ名前《なまえ》がすでに使《つか》われています" },
   "errors.reserved_list": { en: "Reserved list name", ja: "この名前《なまえ》は使《つか》えません" },
@@ -408,6 +412,10 @@ export const strings = {
   "exercise.verb_pair": {
     en: "Type the missing verb.",
     ja: "抜《ぬ》けている動詞《どうし》を入力《にゅうりょく》してください。",
+  },
+  "exercise.confusable": {
+    en: "Pick the expression that fits.",
+    ja: "合《あ》う表現《ひょうげん》を選《えら》んでください。",
   },
   "exercise.kanji_word": { en: "Type the reading.", ja: "読《よ》みを入力《にゅうりょく》してください。" },
   "exercise.kanji_word_meaning": { en: "Pick the meaning.", ja: "意味《いみ》を選《えら》んでください。" },
@@ -1065,6 +1073,20 @@ export const strings = {
   },
   "practice.reading": { en: "Reading: {reading}", ja: "読《よ》み: {reading}" },
   "practice.meaning": { en: "Meaning: {meaning}", ja: "意味《いみ》: {meaning}" },
+  "practice.synonymShowdown": { en: "Synonym Showdown", ja: "類義語《るいぎご》対決《たいけつ》" },
+  "practice.synonymShowdownIntro": {
+    en: "Pick the expression that fits, from three that are easy to confuse.",
+    ja: "紛《まぎ》らわしい三《みっ》つの表現《ひょうげん》から、文《ぶん》に合《あ》うものを選《えら》びます。",
+  },
+  "practice.synonymShowdownBuilding": {
+    en: "Building your Synonym Showdown…",
+    ja: "類義語《るいぎご》対決《たいけつ》を作《つく》っています…",
+  },
+  "practice.synonymShowdownComplete": {
+    en: "Synonym Showdown complete",
+    ja: "類義語《るいぎご》対決《たいけつ》完了《かんりょう》",
+  },
+  "practice.synonymShowdownMissed": { en: "Missed expressions", ja: "間違《まちが》えた表現《ひょうげん》" },
   "item.kana": { en: "Kana", ja: "仮名《かな》" },
   "item.phrase": { en: "Phrase", ja: "フレーズ" },
 

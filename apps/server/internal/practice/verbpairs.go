@@ -122,7 +122,7 @@ func validateScene(sc Scene) error {
 	if sc.Answer != SideIntransitive && sc.Answer != SideTransitive {
 		return fmt.Errorf("unknown answer side %q", sc.Answer)
 	}
-	if strings.Count(sc.Text, clozeBlank) != 1 || strings.Count(sc.Text, "＿") != strings.Count(clozeBlank, "＿") {
+	if !hasOneBlank(sc.Text) {
 		return errors.New("text must have exactly one ＿＿＿ blank")
 	}
 	for name, v := range map[string]string{"cue": sc.Cue, "form": string(sc.Form), "reason": sc.Reason} {
@@ -157,6 +157,11 @@ func validateScene(sc Scene) error {
 		}
 	}
 	return nil
+}
+
+// hasOneBlank reports whether text has exactly one ＿＿＿ blank.
+func hasOneBlank(text string) bool {
+	return strings.Count(text, clozeBlank) == 1 && strings.Count(text, "＿") == strings.Count(clozeBlank, "＿")
 }
 
 // normaliseAnswer is applied to both sides before comparing: NFKC, no

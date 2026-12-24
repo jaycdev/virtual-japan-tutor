@@ -1,0 +1,598 @@
+[
+  {
+    "id": "cause",
+    "words": [
+      {
+        "id": "seide",
+        "text": "せいで",
+        "grammar": {
+          "level": "N3",
+          "pattern": "せいで",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "okagede",
+        "text": "おかげで",
+        "grammar": {
+          "level": "N3",
+          "pattern": "おかげで",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "kuseni",
+        "text": "くせに",
+        "grammar": {
+          "level": "N3",
+          "pattern": "くせに",
+          "ordinal": 1
+        }
+      }
+    ],
+    "scenes": [
+      {
+        "id": "cause-seide-1",
+        "answer": "seide",
+        "text": "電車が遅れた＿＿＿、大事な会議に間に合わなかった。",
+        "cue": "Because the train was late, I missed an important meeting.",
+        "reason": "せいで gives the cause of a bad result."
+      },
+      {
+        "id": "cause-seide-2",
+        "answer": "seide",
+        "text": "昨日あまり寝なかった＿＿＿、今日は頭が痛い。",
+        "cue": "I hardly slept yesterday, so my head hurts today.",
+        "reason": "せいで gives the cause of a bad result."
+      },
+      {
+        "id": "cause-okagede-1",
+        "answer": "okagede",
+        "text": "先生が教えてくれた＿＿＿、試験に合格できた。",
+        "cue": "Thanks to my teacher's help, I passed the exam.",
+        "reason": "おかげで gives the cause of a good result, with thanks."
+      },
+      {
+        "id": "cause-okagede-2",
+        "answer": "okagede",
+        "text": "みんなが手伝ってくれた＿＿＿、仕事が早く終わった。",
+        "cue": "Thanks to everyone's help, the work finished early.",
+        "reason": "おかげで gives the cause of a good result, with thanks."
+      },
+      {
+        "id": "cause-kuseni-1",
+        "answer": "kuseni",
+        "text": "弟は本当は知っている＿＿＿、何も教えてくれない。",
+        "cue": "My little brother really knows, and yet he tells me nothing.",
+        "reason": "くせに means 'even though', and blames the person."
+      },
+      {
+        "id": "cause-kuseni-2",
+        "answer": "kuseni",
+        "text": "彼は自分ではできない＿＿＿、いつも人に文句を言う。",
+        "cue": "He can't do it himself, and yet he always complains about others.",
+        "reason": "くせに means 'even though', and blames the person."
+      }
+    ]
+  },
+  {
+    "id": "occasion",
+    "words": [
+      {
+        "id": "uchini",
+        "text": "うちに",
+        "grammar": {
+          "level": "N3",
+          "pattern": "うちに",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "tabini",
+        "text": "たびに",
+        "grammar": {
+          "level": "N3",
+          "pattern": "たびに",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "tsuideni",
+        "text": "ついでに",
+        "grammar": {
+          "level": "N3",
+          "pattern": "ついでに",
+          "ordinal": 1
+        }
+      }
+    ],
+    "scenes": [
+      {
+        "id": "occasion-uchini-1",
+        "answer": "uchini",
+        "text": "スープが熱い＿＿＿、飲んでください。",
+        "cue": "Please drink the soup while it's hot.",
+        "reason": "うちに means 'while it still is', before that changes."
+      },
+      {
+        "id": "occasion-uchini-2",
+        "answer": "uchini",
+        "text": "忘れない＿＿＿、名前を書いておこう。",
+        "cue": "I'll write the name down before I forget.",
+        "reason": "ない + うちに means 'before that happens'."
+      },
+      {
+        "id": "occasion-tabini-1",
+        "answer": "tabini",
+        "text": "この歌を聞く＿＿＿、子どものころを思い出す。",
+        "cue": "Every time I hear this song, I remember my childhood.",
+        "reason": "たびに means 'every time'."
+      },
+      {
+        "id": "occasion-tabini-2",
+        "answer": "tabini",
+        "text": "父は旅行する＿＿＿、おみやげを買ってきてくれる。",
+        "cue": "Every time my father travels, he brings back a present.",
+        "reason": "たびに means 'every time'."
+      },
+      {
+        "id": "occasion-tsuideni-1",
+        "answer": "tsuideni",
+        "text": "コンビニに行く＿＿＿、この手紙を出してくれない？",
+        "cue": "While you're going to the shop, could you post this letter?",
+        "reason": "ついでに adds a second errand to a trip you're making anyway."
+      },
+      {
+        "id": "occasion-tsuideni-2",
+        "answer": "tsuideni",
+        "text": "昨日、部屋を掃除した＿＿＿、窓もふいた。",
+        "cue": "Yesterday, while I was cleaning my room, I wiped the windows too.",
+        "reason": "ついでに adds a second task to the main one."
+      }
+    ]
+  },
+  {
+    "id": "judgement",
+    "words": [
+      {
+        "id": "hazu",
+        "text": "はず",
+        "grammar": {
+          "level": "N4",
+          "pattern": "はずだ",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "beki",
+        "text": "べき",
+        "grammar": {
+          "level": "N3",
+          "pattern": "べきだ",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "tsumori",
+        "text": "つもり",
+        "grammar": {
+          "level": "N5",
+          "pattern": "つもり",
+          "ordinal": 1
+        }
+      }
+    ],
+    "scenes": [
+      {
+        "id": "judgement-hazu-1",
+        "answer": "hazu",
+        "text": "この店は月曜日が休みだから、今日は開いていない＿＿＿だ。",
+        "cue": "This shop closes on Mondays, so it shouldn't be open today.",
+        "reason": "はず is what you expect to be true, from a reason."
+      },
+      {
+        "id": "judgement-hazu-2",
+        "answer": "hazu",
+        "text": "かぎはかばんに入れたから、中にある＿＿＿だ。",
+        "cue": "I put the key in my bag, so it should be in there.",
+        "reason": "はず is what you expect to be true, from a reason."
+      },
+      {
+        "id": "judgement-beki-1",
+        "answer": "beki",
+        "text": "悪いことをしたら、すぐに謝る＿＿＿だ。",
+        "cue": "When you've done something wrong, you should apologise at once.",
+        "reason": "べき is what is right to do."
+      },
+      {
+        "id": "judgement-beki-2",
+        "answer": "beki",
+        "text": "学生はもっと本を読む＿＿＿だと、先生はよく言う。",
+        "cue": "Our teacher often says that students should read more books.",
+        "reason": "べき is what is right to do."
+      },
+      {
+        "id": "judgement-tsumori-1",
+        "answer": "tsumori",
+        "text": "お金もためたし、私は来年、日本に留学する＿＿＿だ。",
+        "cue": "I've saved the money, and I plan to study in Japan next year.",
+        "reason": "つもり is the speaker's own plan."
+      },
+      {
+        "id": "judgement-tsumori-2",
+        "answer": "tsumori",
+        "text": "結婚しても、私は仕事をやめない＿＿＿だ。",
+        "cue": "Even after I marry, I don't intend to quit my job.",
+        "reason": "つもり is the speaker's own plan. べき can't follow ない."
+      }
+    ]
+  },
+  {
+    "id": "timing",
+    "words": [
+      {
+        "id": "mama",
+        "text": "まま",
+        "grammar": {
+          "level": "N4",
+          "pattern": "まま",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "bakari",
+        "text": "ばかり",
+        "grammar": {
+          "level": "N4",
+          "pattern": "たばかり",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "tokoro",
+        "text": "ところ",
+        "grammar": {
+          "level": "N4",
+          "pattern": "ところ",
+          "ordinal": 1
+        }
+      }
+    ],
+    "scenes": [
+      {
+        "id": "timing-mama-1",
+        "answer": "mama",
+        "text": "電気をつけた＿＿＿、寝てしまった。",
+        "cue": "I fell asleep with the light on.",
+        "reason": "まま means a state is left as it is."
+      },
+      {
+        "id": "timing-mama-2",
+        "answer": "mama",
+        "text": "くつをはいた＿＿＿、家に入らないでください。",
+        "cue": "Please don't come into the house with your shoes on.",
+        "reason": "まま means a state is left as it is."
+      },
+      {
+        "id": "timing-bakari-1",
+        "answer": "bakari",
+        "text": "このくつは先週買った＿＿＿なのに、もう壊れた。",
+        "cue": "I only bought these shoes last week, but they've already broken.",
+        "reason": "たばかり feels recent. たところ is only for this very moment."
+      },
+      {
+        "id": "timing-bakari-2",
+        "answer": "bakari",
+        "text": "日本に来た＿＿＿のころは、ひらがなも読めなかった。",
+        "cue": "When I'd just come to Japan, I couldn't even read hiragana.",
+        "reason": "たばかりのころ means 'when I had only just'."
+      },
+      {
+        "id": "timing-tokoro-1",
+        "answer": "tokoro",
+        "text": "今、晩ご飯を作っている＿＿＿だから、少し待って。",
+        "cue": "I'm in the middle of making dinner, so wait a moment.",
+        "reason": "ているところ means 'in the middle of doing'."
+      },
+      {
+        "id": "timing-tokoro-2",
+        "answer": "tokoro",
+        "text": "これから出かける＿＿＿なので、あとで電話します。",
+        "cue": "I'm just about to go out, so I'll call you later.",
+        "reason": "Dictionary form + ところ means 'just about to'."
+      }
+    ]
+  },
+  {
+    "id": "change",
+    "words": [
+      {
+        "id": "kotonishita",
+        "text": "ことにした",
+        "grammar": {
+          "level": "N4",
+          "pattern": "ことにする",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "kotoninatta",
+        "text": "ことになった",
+        "grammar": {
+          "level": "N4",
+          "pattern": "ことになる",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "youninatta",
+        "text": "ようになった",
+        "grammar": {
+          "level": "N4",
+          "pattern": "ようになる",
+          "ordinal": 1
+        }
+      }
+    ],
+    "scenes": [
+      {
+        "id": "change-kotonishita-1",
+        "answer": "kotonishita",
+        "text": "健康のために、私は今日から毎日歩く＿＿＿。",
+        "cue": "For my health, I've decided to walk every day from today.",
+        "reason": "ことにした is the speaker's own decision."
+      },
+      {
+        "id": "change-kotonishita-2",
+        "answer": "kotonishita",
+        "text": "よく考えて、私はその仕事を断る＿＿＿。",
+        "cue": "I thought it over and decided to turn the job down.",
+        "reason": "ことにした is the speaker's own decision."
+      },
+      {
+        "id": "change-kotoninatta-1",
+        "answer": "kotoninatta",
+        "text": "会社の都合で、来月から大阪で働く＿＿＿。",
+        "cue": "For company reasons, it's been decided that I'll work in Osaka from next month.",
+        "reason": "ことになった is a decision made by others or by events."
+      },
+      {
+        "id": "change-kotoninatta-2",
+        "answer": "kotoninatta",
+        "text": "雨のため、試合は来週行われる＿＿＿。",
+        "cue": "Because of the rain, the match will now be held next week.",
+        "reason": "ことになった is a decision made by others or by events."
+      },
+      {
+        "id": "change-youninatta-1",
+        "answer": "youninatta",
+        "text": "たくさん練習して、やっと泳げる＿＿＿。",
+        "cue": "After a lot of practice, I can finally swim.",
+        "reason": "ようになった is a change in what you can do."
+      },
+      {
+        "id": "change-youninatta-2",
+        "answer": "youninatta",
+        "text": "最近、日本語のニュースが少しわかる＿＿＿。",
+        "cue": "Lately I've come to understand a little of the news in Japanese.",
+        "reason": "ようになった is a change in what you can do."
+      }
+    ]
+  },
+  {
+    "id": "purpose",
+    "words": [
+      {
+        "id": "tameni",
+        "text": "ために",
+        "grammar": {
+          "level": "N3",
+          "pattern": "ために",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "youni",
+        "text": "ように",
+        "grammar": {
+          "level": "N3",
+          "pattern": "ように",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "tabini",
+        "text": "たびに",
+        "grammar": {
+          "level": "N3",
+          "pattern": "たびに",
+          "ordinal": 1
+        }
+      }
+    ],
+    "scenes": [
+      {
+        "id": "purpose-tameni-1",
+        "answer": "tameni",
+        "text": "日本で働く＿＿＿、日本語を勉強している。",
+        "cue": "I'm studying Japanese in order to work in Japan.",
+        "reason": "ために follows something you choose to do."
+      },
+      {
+        "id": "purpose-tameni-2",
+        "answer": "tameni",
+        "text": "家を買う＿＿＿、毎月貯金している。",
+        "cue": "I save every month in order to buy a house.",
+        "reason": "ために follows something you choose to do."
+      },
+      {
+        "id": "purpose-youni-1",
+        "answer": "youni",
+        "text": "みんなに聞こえる＿＿＿、大きい声で話してください。",
+        "cue": "Please speak loudly so that everyone can hear.",
+        "reason": "ように follows a result you can't directly control."
+      },
+      {
+        "id": "purpose-youni-2",
+        "answer": "youni",
+        "text": "忘れない＿＿＿、メモをしておく。",
+        "cue": "I'll make a note so that I don't forget.",
+        "reason": "ように follows ない when it means 'so that not'."
+      },
+      {
+        "id": "purpose-tabini-1",
+        "answer": "tabini",
+        "text": "この写真を見る＿＿＿、家族に会いたくなる。",
+        "cue": "Every time I look at this photo, I miss my family.",
+        "reason": "たびに means 'every time'."
+      },
+      {
+        "id": "purpose-tabini-2",
+        "answer": "tabini",
+        "text": "練習する＿＿＿、少しずつ上手になっていく。",
+        "cue": "Every time I practise, I get a little better.",
+        "reason": "たびに means 'every time'."
+      }
+    ]
+  },
+  {
+    "id": "emphasis",
+    "words": [
+      {
+        "id": "sae",
+        "text": "さえ",
+        "grammar": {
+          "level": "N3",
+          "pattern": "さえ",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "koso",
+        "text": "こそ",
+        "grammar": {
+          "level": "N3",
+          "pattern": "こそ",
+          "ordinal": 1
+        }
+      },
+      {
+        "id": "dake",
+        "text": "だけ",
+        "grammar": {
+          "level": "N5",
+          "pattern": "だけ",
+          "ordinal": 1
+        }
+      }
+    ],
+    "scenes": [
+      {
+        "id": "emphasis-sae-1",
+        "answer": "sae",
+        "text": "忙しくて、昼ご飯を食べる時間＿＿＿ない。",
+        "cue": "I'm so busy that I don't even have time to eat lunch.",
+        "reason": "さえ means 'even'."
+      },
+      {
+        "id": "emphasis-sae-2",
+        "answer": "sae",
+        "text": "この漢字は、日本人で＿＿＿読めない。",
+        "cue": "Even Japanese people can't read this kanji.",
+        "reason": "でさえ means 'even', for an extreme example."
+      },
+      {
+        "id": "emphasis-koso-1",
+        "answer": "koso",
+        "text": "今年＿＿＿、試験に合格したい。",
+        "cue": "This year for sure, I want to pass the exam.",
+        "reason": "こそ stresses the word before it: this one, not another."
+      },
+      {
+        "id": "emphasis-koso-2",
+        "answer": "koso",
+        "text": "いいえ、こちら＿＿＿、ありがとうございました。",
+        "cue": "No, I'm the one who should thank you.",
+        "reason": "こちらこそ returns the other person's thanks."
+      },
+      {
+        "id": "emphasis-dake-1",
+        "answer": "dake",
+        "text": "少し＿＿＿待ってください。",
+        "cue": "Please wait just a little.",
+        "reason": "だけ means 'only' or 'just'."
+      },
+      {
+        "id": "emphasis-dake-2",
+        "answer": "dake",
+        "text": "朝はコーヒー＿＿＿で、何も食べない。",
+        "cue": "In the morning I have only coffee and eat nothing.",
+        "reason": "だけ means 'only' or 'just'."
+      }
+    ]
+  },
+  {
+    "id": "adverbs",
+    "words": [
+      {
+        "id": "hakkiri",
+        "text": "はっきり",
+        "entSeq": 1010150
+      },
+      {
+        "id": "sukkari",
+        "text": "すっかり",
+        "entSeq": 1006110
+      },
+      {
+        "id": "shikkari",
+        "text": "しっかり",
+        "entSeq": 1594400
+      }
+    ],
+    "scenes": [
+      {
+        "id": "adverbs-hakkiri-1",
+        "answer": "hakkiri",
+        "text": "今日は天気がよくて、遠くの山が＿＿＿見える。",
+        "cue": "The weather is good today, and I can see the distant mountains clearly.",
+        "reason": "はっきり means 'clearly'."
+      },
+      {
+        "id": "adverbs-hakkiri-2",
+        "answer": "hakkiri",
+        "text": "旅行の日は、まだ＿＿＿決まっていない。",
+        "cue": "The date of the trip isn't definitely decided yet.",
+        "reason": "はっきり means 'clearly' or 'definitely'."
+      },
+      {
+        "id": "adverbs-sukkari-1",
+        "answer": "sukkari",
+        "text": "友だちとの約束を＿＿＿忘れていた。",
+        "cue": "I'd completely forgotten my promise to a friend.",
+        "reason": "すっかり means 'completely'."
+      },
+      {
+        "id": "adverbs-sukkari-2",
+        "answer": "sukkari",
+        "text": "気がつくと、外は＿＿＿暗くなっていた。",
+        "cue": "Before I knew it, it had become completely dark outside.",
+        "reason": "すっかり means 'completely', often for a change."
+      },
+      {
+        "id": "adverbs-shikkari-1",
+        "answer": "shikkari",
+        "text": "危ないから、＿＿＿つかまっていてください。",
+        "cue": "It's dangerous, so please hold on tight.",
+        "reason": "しっかり means 'firmly' or 'properly'."
+      },
+      {
+        "id": "adverbs-shikkari-2",
+        "answer": "shikkari",
+        "text": "毎朝、朝ご飯を＿＿＿食べてから出かける。",
+        "cue": "Every morning I eat a proper breakfast before I go out.",
+        "reason": "しっかり means 'firmly' or 'properly'."
+      }
+    ]
+  }
+]

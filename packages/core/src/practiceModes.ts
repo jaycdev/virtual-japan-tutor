@@ -5,6 +5,7 @@
 import type { StringKey } from "./i18n/strings.ts";
 import { missedKanjiWords } from "./kanjiDetective.ts";
 import { missedPairs } from "./speedRun.ts";
+import { missedExpressions } from "./synonymShowdown.ts";
 import type { ExerciseView, PracticeMode } from "./usePractice.ts";
 
 /** One line of a results screen's missed list. */
@@ -47,5 +48,14 @@ export const PRACTICE_MODES: readonly RunMode[] = [
     complete: "practice.kanjiDetectiveComplete",
     missedHeading: "practice.kanjiDetectiveMissed",
     missed: missedKanjiWords,
+  },
+  {
+    mode: "synonym_showdown",
+    name: "practice.synonymShowdown",
+    intro: "practice.synonymShowdownIntro",
+    building: "practice.synonymShowdownBuilding",
+    complete: "practice.synonymShowdownComplete",
+    missedHeading: "practice.synonymShowdownMissed",
+    missed: missedExpressions,
   },
 ];
