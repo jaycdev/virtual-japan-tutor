@@ -15,7 +15,7 @@ import {
   withPhraseMark,
 } from "./marks.ts";
 import { pitchDots } from "./pitch.ts";
-import { phraseRuns, sentenceSegments } from "./sentences.ts";
+import { lineBreakGroups, phraseRuns, sentenceSegments } from "./sentences.ts";
 import { countGlosses, firstGlosses } from "./glosses.ts";
 
 function token(overrides: Partial<StoryToken> = {}): StoryToken {
@@ -245,6 +245,54 @@ describe("sentenceSegments", () => {
     const segments = sentenceSegments(s);
     expect(segments[0]).toEqual({ kind: "gap", text: "𠮷", key: "gap-0" });
     expect(segments[1]).toMatchObject({ kind: "token", index: 0 });
+  });
+});
+
+describe("lineBreakGroups", () => {
+  /** The groups' text, for a sentence whose listed words are tokens; the rest of `ja` falls into gaps. */
+  function groups(ja: string, words: string[]): string[] {
+    let from = 0;
+    const tokens = words.map((surface) => {
+      const start = ja.indexOf(surface, from);
+      from = start + surface.length;
+      const punctuation = /^[\p{P}\p{S}]+$/u.test(surface);
+      return token({ surface, start, end: from, entSeq: punctuation ? undefined : 1 });
+    });
+    const segments = sentenceSegments({ ja, en: "", tokens, grammarSpans: [], phrases: [] });
+    return lineBreakGroups(segments).map((group) =>
+      group.map((segment) => (segment.kind === "gap" ? segment.text : segment.token.surface)).join("|"),
+    );
+  }
+
+  it("joins a closing mark to the word before it, sent as a gap or as a token", () => {
+    expect(groups("はい、そう。", ["はい", "そう"])).toEqual(["はい|、", "そう|。"]);
+    expect(groups("はい、そう。", ["はい", "、", "そう", "。"])).toEqual(["はい|、", "そう|。"]);
+  });
+
+  it("joins an opening bracket to the word after it", () => {
+    expect(groups("彼は「はい", ["彼", "は", "はい"])).toEqual(["彼", "は", "「|はい"]);
+    expect(groups("彼は「はい", ["彼", "は", "「", "はい"])).toEqual(["彼", "は", "「|はい"]);
+  });
+
+  it("splits a run of marks between the words on each side", () => {
+    expect(groups("「はい」。そう", ["はい", "そう"])).toEqual(["「|はい|」。", "そう"]);
+    expect(groups("はい。「そう」", ["はい", "そう"])).toEqual(["はい|。", "「|そう|」"]);
+    expect(groups("はい。「そう」", ["はい", "。", "「", "そう", "」"])).toEqual(["はい|。", "「|そう|」"]);
+  });
+
+  it("leaves a mark with nothing to join on its own", () => {
+    expect(groups("。はい「", ["はい"])).toEqual(["。", "はい", "「"]);
+  });
+
+  it("keeps spaces and other text the tokeniser left out as their own group", () => {
+    expect(groups("はい そう", ["はい", "そう"])).toEqual(["はい", " ", "そう"]);
+    expect(groups("はい。 そう", ["はい", "そう"])).toEqual(["はい|。", " ", "そう"]);
+  });
+
+  it("gives the pieces of a split gap keys of their own", () => {
+    const segments = sentenceSegments({ ja: "。「", en: "", tokens: [], grammarSpans: [], phrases: [] });
+    const keys = lineBreakGroups(segments).flat().map((s) => (s.kind === "gap" ? s.key : ""));
+    expect(new Set(keys).size).toBe(2);
   });
 });
 

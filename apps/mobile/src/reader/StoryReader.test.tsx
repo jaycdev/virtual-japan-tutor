@@ -192,18 +192,18 @@ function fakeApi(
           {
             surface: "べんきょう",
             start: 5,
-            end: 9,
+            end: 10,
             reading: "勉強",
             tag: "unknown",
             showFurigana: true,
             grammarHint: opts.hint ? { pattern: "～は", meaning: "marks the topic" } : undefined,
           },
-          { surface: "しました", start: 9, end: 13, reading: "しました", tag: "unknown", showFurigana: true },
+          { surface: "しました", start: 10, end: 14, reading: "しました", tag: "unknown", showFurigana: true },
         ],
         grammarSpans: [
           {
-            start: 9,
-            end: 13,
+            start: 10,
+            end: 14,
             grammarPointId: "12",
             isFocus: true,
             pattern: "～てしまう",
@@ -1516,6 +1516,87 @@ describe("Reading Panel (mobile)", () => {
 });
 
 describe("Reading Panel placement and modes (review fixes)", () => {
+  describe("the selected sentence", () => {
+    /** The panel's sentence row, with the first sentence selected: べんきょう (reading 勉強) is its third word. */
+    async function selectFirst() {
+      const { client } = fakeApi();
+      await openStory(client);
+      tapPunctuation(0);
+      return screen.getByTestId("panel-sentence");
+    }
+
+    it("lays the panel sentence out as a column per word, each reading over its own word", async () => {
+      const row = await selectFirst();
+      const columns = Array.from(row.children) as HTMLElement[];
+      // The last one holds the word and the 。 the tokeniser left out.
+      expect.soft(columns.map((c) => c.textContent)).toEqual(["がっこう", "で", "勉強べんきょう", "しましたしました。"]);
+      expect.soft(row.textContent).not.toContain("\n");
+
+      const reading = within(row).queryByTestId("panel-furigana-2");
+      expect.soft(reading?.textContent).toBe("勉強");
+      expect.soft(columns[2]?.firstElementChild).toBe(reading);
+      expect.soft(columns[2]?.lastElementChild?.textContent).toBe("べんきょう");
+      // A word without furigana keeps an empty slot of the reading's height.
+      expect.soft(columns[1]?.children).toHaveLength(2);
+      expect.soft((columns[1]?.firstElementChild as HTMLElement | null)?.style.height).toBe("12.6px");
+    });
+
+    // The row wraps between its children only, so a mark inside one cannot start a line.
+    it("keeps the 。 on the same line as the word before it", async () => {
+      const row = await selectFirst();
+      const stop = within(row).getByText("。");
+      const group = stop.parentElement!;
+      expect.soft(group).not.toBe(row);
+      expect.soft(group.parentElement).toBe(row);
+      expect.soft(Array.from(group.children).map((c) => c.textContent)).toEqual(["しましたしました", "。"]);
+      expect.soft(cssValue(group, "r-flexDirection", "flex-direction")).toBe("row");
+      expect.soft(cssValue(group, "r-alignItems", "align-items")).toBe("flex-end");
+      expect.soft(cssValue(group, "r-flexWrap", "flex-wrap")).not.toBe("wrap");
+    });
+
+    it("sizes the panel sentence's words and readings inline, from the Story text size", async () => {
+      const row = await selectFirst();
+      for (const [size, fontPx, readingPx] of [["M", 21, 10.5], ["XL", 28, 14]] as const) {
+        act(() => {
+          setSizeFn?.(size);
+        });
+        const reading = within(row).queryByTestId("panel-furigana-2");
+        expect.soft(reading?.style.fontSize, `${size} reading size`).toBe(`${readingPx}px`);
+        expect.soft(parseFloat(reading?.style.lineHeight ?? ""), `${size} reading line`).toBeCloseTo(readingPx * 1.2);
+        for (const text of ["べんきょう", "。"]) {
+          const word = within(row).queryByText(text);
+          expect.soft(word?.style.fontSize, `${size} ${text} size`).toBe(`${fontPx}px`);
+          expect.soft(word?.style.lineHeight, `${size} ${text} line`).not.toBe("");
+          expect.soft(word ? fiberClassTokens(word) : [], `${size} ${text} colour`).toContain("text-foreground");
+        }
+      }
+    });
+
+    it("wraps the panel sentence's columns, left aligned on their baseline", async () => {
+      const row = await selectFirst();
+      expect.soft(cssValue(row, "r-flexDirection", "flex-direction")).toBe("row");
+      expect.soft(cssValue(row, "r-flexWrap", "flex-wrap")).toBe("wrap");
+      expect.soft(cssValue(row, "r-alignItems", "align-items")).toBe("flex-end");
+      expect.soft(cssValue(row, "r-justifyContent", "justify-content")).toBeNull();
+    });
+
+    it("reads the panel sentence whole, as one element", async () => {
+      const row = await selectFirst();
+      expect.soft(row.getAttribute("aria-label")).toBe("がっこうでべんきょうしました。");
+      const props = (el: Element) => {
+        let f = fiberFrom(el);
+        while (f && f.memoizedProps?.importantForAccessibility === undefined && f.memoizedProps?.testID !== "panel-sentence") {
+          f = f.return;
+        }
+        return f?.memoizedProps ?? {};
+      };
+      for (const child of Array.from(row.children)) {
+        expect.soft(props(child).importantForAccessibility, child.textContent ?? "").toBe("no-hide-descendants");
+        expect.soft(props(child).accessibilityElementsHidden, child.textContent ?? "").toBe(true);
+      }
+    });
+  });
+
   it("renders the Reading Panel above the story, not below it", async () => {
     const { client } = fakeApi();
     await openStory(client);

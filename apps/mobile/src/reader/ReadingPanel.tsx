@@ -20,7 +20,7 @@ import { Labeled, T, TableText } from "../components/Text.tsx";
 import { JlptBadge, SrsLevelText } from "./parts.tsx";
 import { PitchGraph } from "./PitchGraph.tsx";
 import { Icon, type IconName } from "../components/ui/icon";
-import { TokenWords } from "./StoryText.tsx";
+import { SentenceWords } from "./StoryText.tsx";
 
 /**
  * The Reading Panel (issues #14, #45): ONE fixed box above the story that
@@ -80,7 +80,7 @@ export function ReadingPanel({
   /** Read Aloud (#143): play the selected sentence again. Absent when there is no speech provider. */
   onReplay?: () => void;
 }) {
-  const { fontSizePx, lineHeightPx, columnWidthPx } = useStoryTextSize();
+  const { fontSizePx, columnWidthPx } = useStoryTextSize();
   const { tp } = useT();
   const blur = reading.state.status === "ready" ? reading.state.settings.blurTranslation : true;
   const sen = selected !== null ? story.sentences[selected] : null;
@@ -132,19 +132,7 @@ export function ReadingPanel({
             {sen ? (
               // The selected sentence at the same size the story is set to, so
               // the panel reads as the same text, quoted.
-              <Text
-                className="text-foreground"
-                style={{
-                  fontSize: fontSizePx,
-                  lineHeight: lineHeightPx,
-                  padding: 8,
-                  paddingBottom: 4,
-                }}
-              >
-                {sen.tokens.map((tok, j) => (
-                  <TokenWords key={j} token={tok} />
-                ))}
-              </Text>
+              <SentenceWords sentence={sen} />
             ) : (
               <T
                 k="mobile.readerPanelHint"
