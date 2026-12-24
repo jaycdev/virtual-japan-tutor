@@ -2,11 +2,14 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -440,4 +443,207 @@ func TestPracticeAnswerValidationAndIsolation(t *testing.T) {
 		http.StatusNotFound, "not_found")
 	wantError(t, o.e.do(t, "GET", "/practice/sessions/nosuchid", "Bearer "+o.e.login(t, "alice"), nil),
 		http.StatusNotFound, "not_found")
+}
+
+// --- Speed-Run (mode verb_pairs) ---
+
+// sceneOf finds the embedded Scene behind a verb_pair exercise, to know what
+// to type.
+func sceneOf(t *testing.T, ex api.PracticeExercise) practice.Scene {
+	t.Helper()
+	pairs, err := practice.VerbPairs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range pairs {
+		for _, sc := range p.Scenes {
+			verb := p.Transitive
+			if sc.Answer == practice.SideIntransitive {
+				verb = p.Intransitive
+			}
+			if sc.Text == ex.Prompt && strconv.FormatInt(verb.EntSeq, 10) == ex.ItemRef {
+				return sc
+			}
+		}
+	}
+	t.Fatalf("no scene for %+v", ex)
+	return practice.Scene{}
+}
+
+func (o *practiceEnv) answerOK(t *testing.T, sessionID string, body any) api.PracticeAnswerResult {
+	t.Helper()
+	rec := o.answer(t, "alice", sessionID, body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("answer %v = %d (%s)", body, rec.Code, rec.Body)
+	}
+	var res api.PracticeAnswerResult
+	mustJSON(t, rec, &res)
+	return res
+}
+
+// assertNothingRevealed checks an unfinished exercise carries only the fields
+// that give nothing away.
+func assertNothingRevealed(t *testing.T, raw []byte, idx int) {
+	t.Helper()
+	var view struct {
+		Exercises []map[string]any `json:"exercises"`
+	}
+	if err := json.Unmarshal(raw, &view); err != nil {
+		t.Fatal(err)
+	}
+	allowed := []string{"id", "kind", "itemKind", "itemRef", "prompt", "instruction", "answered", "cue", "form", "blankHasParticle", "attempts"}
+	for key := range view.Exercises[idx] {
+		if !slices.Contains(allowed, key) {
+			t.Errorf("unfinished exercise %d exposes %q: %v", idx, key, view.Exercises[idx])
+		}
+	}
+}
+
+func (o *practiceEnv) get(t *testing.T, sessionID string) (api.PracticeSession, []byte) {
+	t.Helper()
+	rec := o.e.do(t, "GET", "/practice/sessions/"+sessionID, "Bearer "+o.e.login(t, "alice"), nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get = %d (%s)", rec.Code, rec.Body)
+	}
+	raw := rec.Body.Bytes()
+	var sess api.PracticeSession
+	mustJSON(t, rec, &sess)
+	return sess, raw
+}
+
+func TestStartSpeedRun(t *testing.T) {
+	o := newPracticeEnv(t) // alice knows no verbs at all
+	rec := o.e.do(t, "POST", "/practice/sessions", "Bearer "+o.e.login(t, "alice"),
+		map[string]any{"mode": "verb_pairs", "seed": 4})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("start = %d (%s)", rec.Code, rec.Body)
+	}
+	raw := rec.Body.Bytes()
+	var sess api.PracticeSession
+	mustJSON(t, rec, &sess)
+	if len(sess.Exercises) != 15 || sess.TargetSize == nil || *sess.TargetSize != 15 || sess.Skipped != 0 {
+		t.Fatalf("session = %+v", sess)
+	}
+	for i, ex := range sess.Exercises {
+		sc := sceneOf(t, ex)
+		if ex.Kind != api.VerbPair || ex.ItemKind != "vocabulary" || ex.Answered || ex.Options != nil ||
+			ex.Cue == nil || *ex.Cue != sc.Cue || ex.Form == nil || *ex.Form != sc.Form ||
+			ex.BlankHasParticle == nil || *ex.BlankHasParticle != sc.BlankHasParticle ||
+			ex.Attempts == nil || *ex.Attempts != 0 ||
+			ex.Instruction == nil || *ex.Instruction != "Type the missing verb." {
+			t.Errorf("exercise %d = %+v", i, ex)
+		}
+		assertNothingRevealed(t, raw, i)
+	}
+}
+
+func TestSpeedRunAnswering(t *testing.T) {
+	o := newPracticeEnv(t)
+	sess := o.start(t, "alice", map[string]any{"mode": "verb_pairs", "seed": 4})
+	scenes := make([]practice.Scene, len(sess.Exercises))
+	for i, ex := range sess.Exercises {
+		scenes[i] = sceneOf(t, ex)
+	}
+	id := func(i int) string { return sess.Exercises[i].Id }
+	check := func(name string, res api.PracticeAnswerResult, correct bool, verdict api.PracticeVerdict, retry bool) {
+		t.Helper()
+		if res.Correct != correct || res.Verdict == nil || *res.Verdict != verdict ||
+			res.Retry == nil || *res.Retry != retry || res.CorrectOptionId != nil {
+			t.Errorf("%s: %+v", name, res)
+		}
+	}
+
+	check("right", o.answerOK(t, sess.Id, map[string]any{"exerciseId": id(0), "text": scenes[0].Accept[1]}),
+		true, api.Correct, false)
+	check("partner", o.answerOK(t, sess.Id, map[string]any{"exerciseId": id(1), "text": scenes[1].Partner[0]}),
+		false, api.Partner, false)
+	check("first miss", o.answerOK(t, sess.Id, map[string]any{"exerciseId": id(2), "text": "ねこ"}),
+		false, api.Unrecognised, true)
+
+	mid, raw := o.get(t, sess.Id)
+	assertNothingRevealed(t, raw, 2)
+	if ex := mid.Exercises[2]; ex.Answered || ex.Attempts == nil || *ex.Attempts != 1 {
+		t.Errorf("after one miss: %+v", ex)
+	}
+	if n := len(o.store.Practice[o.uid]); n != 2 {
+		t.Errorf("records after one miss = %d, want 2", n)
+	}
+
+	check("then right", o.answerOK(t, sess.Id, map[string]any{"exerciseId": id(2), "text": scenes[2].Accept[0]}),
+		true, api.Correct, false)
+	check("give up", o.answerOK(t, sess.Id, map[string]any{"exerciseId": id(3), "giveUp": true}),
+		false, api.Unrecognised, false)
+
+	got, _ := o.get(t, sess.Id)
+	wantGiven := []string{scenes[0].Accept[1], scenes[1].Partner[0], scenes[2].Accept[0], ""}
+	wantVerdict := []api.PracticeVerdict{api.Correct, api.Partner, api.Correct, api.Unrecognised}
+	for i, given := range wantGiven {
+		ex := got.Exercises[i]
+		if !ex.Answered || ex.Correct == nil || ex.Verdict == nil || *ex.Verdict != wantVerdict[i] ||
+			ex.AnswerText == nil || *ex.AnswerText != scenes[i].Accept[0] ||
+			ex.PartnerText == nil || *ex.PartnerText != scenes[i].Partner[0] ||
+			ex.Reason == nil || *ex.Reason != scenes[i].Reason ||
+			ex.ChosenOptionId != nil || ex.CorrectOptionId != nil {
+			t.Errorf("finished exercise %d = %+v", i, ex)
+		}
+		switch {
+		case given == "" && ex.GivenText != nil:
+			t.Errorf("exercise %d givenText = %q after giveUp", i, *ex.GivenText)
+		case given != "" && (ex.GivenText == nil || *ex.GivenText != given):
+			t.Errorf("exercise %d givenText = %v, want %q", i, ex.GivenText, given)
+		}
+	}
+	if n := len(o.store.Practice[o.uid]); n != 4 {
+		t.Errorf("records = %d, want 4", n)
+	}
+	wantError(t, o.answer(t, "alice", sess.Id, map[string]any{"exerciseId": id(0), "giveUp": true}),
+		http.StatusConflict, "already_answered")
+
+	for i := 4; i < len(sess.Exercises); i++ {
+		o.answerOK(t, sess.Id, map[string]any{"exerciseId": id(i), "text": scenes[i].Accept[0]})
+	}
+	done, _ := o.get(t, sess.Id)
+	if done.State != api.Complete || done.Results == nil || done.Results.Total != 15 || done.Results.Correct != 13 {
+		t.Errorf("state=%q results=%+v, want complete 13/15", done.State, done.Results)
+	}
+}
+
+func TestSpeedRunBadRequests(t *testing.T) {
+	o := newPracticeEnv(t)
+	seedPracticeFixtures(o.store, o.uid)
+	run := o.start(t, "alice", map[string]any{"mode": "verb_pairs"})
+	focus := o.start(t, "alice", nil)
+	scene, option := run.Exercises[0].Id, focus.Exercises[0]
+	for name, c := range map[string]struct {
+		session string
+		body    map[string]any
+	}{
+		"nothing":            {run.Id, map[string]any{"exerciseId": scene}},
+		"giveUp false alone": {run.Id, map[string]any{"exerciseId": scene, "giveUp": false}},
+		"text and giveUp":    {run.Id, map[string]any{"exerciseId": scene, "text": "x", "giveUp": true}},
+		"option for a scene": {run.Id, map[string]any{"exerciseId": scene, "optionId": "a"}},
+		"empty text":         {run.Id, map[string]any{"exerciseId": scene, "text": " "}},
+		"too long":           {run.Id, map[string]any{"exerciseId": scene, "text": strings.Repeat("あ", 101)}},
+		"text for options":   {focus.Id, map[string]any{"exerciseId": option.Id, "text": "school"}},
+		"give up on options": {focus.Id, map[string]any{"exerciseId": option.Id, "giveUp": true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantError(t, o.answer(t, "alice", c.session, c.body), http.StatusBadRequest, "bad_request")
+		})
+	}
+	// giveUp false counts as absent beside another answer.
+	o.answerOK(t, focus.Id, map[string]any{"exerciseId": option.Id, "optionId": (*option.Options)[0].Id, "giveUp": false})
+
+	wantError(t, o.e.do(t, "POST", "/practice/sessions", "Bearer "+o.e.login(t, "alice"), map[string]any{"mode": "race"}),
+		http.StatusBadRequest, "bad_request")
+}
+
+func TestStartPracticeSessionModeFocusIsTheDefault(t *testing.T) {
+	o := newPracticeEnv(t)
+	seedPracticeFixtures(o.store, o.uid)
+	omitted := o.start(t, "alice", map[string]any{"seed": 7})
+	focus := o.start(t, "alice", map[string]any{"seed": 7, "mode": "focus"})
+	if !reflect.DeepEqual(omitted.Exercises, focus.Exercises) || omitted.Exercises[0].Kind != api.Recognition {
+		t.Errorf("omitted=%+v focus=%+v", omitted.Exercises, focus.Exercises)
+	}
 }

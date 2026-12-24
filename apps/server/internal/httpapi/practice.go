@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
+
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/api"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/auth"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/practice"
@@ -40,11 +42,25 @@ func (s *server) StartPracticeSession(ctx context.Context, request api.StartPrac
 	if !ok {
 		return nil, auth.ErrUnauthenticated // unreachable behind requireSession; fail closed
 	}
-	seed := int64(0)
-	if request.Body != nil && request.Body.Seed != nil {
-		seed = *request.Body.Seed
+	seed, mode := int64(0), api.Focus
+	if request.Body != nil {
+		if request.Body.Seed != nil {
+			seed = *request.Body.Seed
+		}
+		if request.Body.Mode != nil {
+			mode = *request.Body.Mode
+		}
 	}
-	sessionID, err := svc.StartSession(ctx, id.ID, seed)
+	var start func(context.Context, uuid.UUID, int64) (string, error)
+	switch mode {
+	case api.Focus:
+		start = svc.StartSession
+	case api.VerbPairs:
+		start = svc.StartVerbPairSession
+	default:
+		return api.StartPracticeSession400JSONResponse{Code: "bad_request", Message: "mode must be focus or verb_pairs"}, nil
+	}
+	sessionID, err := start(ctx, id.ID, seed)
 	if err != nil {
 		if pErr, is := asPracticeError(err); is && pErr.Status == 409 {
 			return api.StartPracticeSession409JSONResponse{Code: pErr.Code, Message: pErr.Message}, nil
@@ -87,9 +103,13 @@ func (s *server) AnswerPracticeExercise(ctx context.Context, request api.AnswerP
 		return nil, auth.ErrUnauthenticated
 	}
 	if request.Body == nil {
-		return api.AnswerPracticeExercise400JSONResponse{Code: "bad_request", Message: "exerciseId and optionId are required"}, nil
+		return api.AnswerPracticeExercise400JSONResponse{Code: "bad_request", Message: "exerciseId and an answer are required"}, nil
 	}
-	out, err := svc.SubmitAnswer(ctx, id.ID, string(request.SessionId), request.Body.ExerciseId, request.Body.OptionId)
+	out, err := svc.Submit(ctx, id.ID, string(request.SessionId), request.Body.ExerciseId, practice.Input{
+		OptionID: request.Body.OptionId,
+		Text:     request.Body.Text,
+		GiveUp:   request.Body.GiveUp != nil && *request.Body.GiveUp,
+	})
 	if err != nil {
 		if pErr, is := asPracticeError(err); is {
 			switch pErr.Status {
@@ -103,16 +123,23 @@ func (s *server) AnswerPracticeExercise(ctx context.Context, request api.AnswerP
 		}
 		return nil, err
 	}
-	return api.AnswerPracticeExercise200JSONResponse{
-		Correct:         out.Correct,
-		CorrectOptionId: out.CorrectOptionID,
-		State:           api.PracticeState(out.State),
-	}, nil
+	res := api.AnswerPracticeExercise200JSONResponse{
+		Correct: out.Correct,
+		State:   api.PracticeState(out.State),
+	}
+	if out.Verdict != "" { // verb_pair
+		verdict := api.PracticeVerdict(out.Verdict)
+		res.Verdict, res.Retry = &verdict, &out.Retry
+	} else {
+		res.CorrectOptionId = &out.CorrectOptionID
+	}
+	return res, nil
 }
 
 // practiceSessionView maps the stored session to the API view. Once an
-// exercise has been answered its chosen and correct options are revealed, so
-// a resumed session shows the same feedback; nothing is revealed before.
+// exercise has been answered the Learner's answer and the right one are
+// revealed, so a resumed session shows the same feedback; nothing is revealed
+// before.
 func practiceSessionView(sess *practice.Session) api.PracticeSession {
 	view := api.PracticeSession{
 		Id:         sess.ID,
@@ -129,21 +156,26 @@ func practiceSessionView(sess *practice.Session) api.PracticeSession {
 			ItemRef:     e.Item.Ref,
 			Prompt:      e.Prompt,
 			Instruction: &e.Instruction,
-			Options:     &[]api.PracticeOption{},
 		}
-		opts := make([]api.PracticeOption, 0, len(e.Options))
-		for _, o := range e.Options {
-			opts = append(opts, api.PracticeOption{Id: o.ID, Text: o.Text})
-		}
-		ex.Options = &opts
 		if sess.Done[i] {
 			ex.Answered = true
 			correct := sess.Answers[i].Correct
 			ex.Correct = &correct
-			chosen := sess.Answers[i].OptionID
-			ex.ChosenOptionId = &chosen
-			right := e.CorrectOptionID
-			ex.CorrectOptionId = &right
+		}
+		if e.Kind == practice.ExerciseVerbPair {
+			sceneView(&ex, e.Scene, sess.Attempts[i], sess.Done[i], sess.Answers[i])
+		} else {
+			opts := make([]api.PracticeOption, 0, len(e.Options))
+			for _, o := range e.Options {
+				opts = append(opts, api.PracticeOption{Id: o.ID, Text: o.Text})
+			}
+			ex.Options = &opts
+			if sess.Done[i] {
+				chosen := sess.Answers[i].OptionID
+				ex.ChosenOptionId = &chosen
+				right := e.CorrectOptionID
+				ex.CorrectOptionId = &right
+			}
 		}
 		view.Exercises = append(view.Exercises, ex)
 	}
@@ -164,4 +196,19 @@ func practiceSessionView(sess *practice.Session) api.PracticeSession {
 		view.Results = &api.PracticeResults{Total: total, Correct: right, Items: &items}
 	}
 	return view
+}
+
+// sceneView adds the verb_pair fields; the Scene's answers only once done.
+func sceneView(ex *api.PracticeExercise, scene *practice.Scene, attempts int, done bool, answer practice.Answer) {
+	ex.Cue, ex.Form, ex.BlankHasParticle = &scene.Cue, &scene.Form, &scene.BlankHasParticle
+	ex.Attempts = &attempts
+	if !done {
+		return
+	}
+	verdict := api.PracticeVerdict(answer.Verdict)
+	ex.Verdict = &verdict
+	ex.AnswerText, ex.PartnerText, ex.Reason = &scene.Accept[0], &scene.Partner[0], &scene.Reason
+	if answer.GivenText != "" {
+		ex.GivenText = &answer.GivenText
+	}
 }
