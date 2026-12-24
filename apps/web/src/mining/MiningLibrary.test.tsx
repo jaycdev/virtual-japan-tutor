@@ -51,12 +51,23 @@ afterEach(() => {
 
 function renderLibrary(
   sentences: MinedSentence[],
-  opts: { path?: string; api?: FakeApiOptions } = {},
+  opts: { path?: string; api?: FakeApiOptions; holdReread?: Promise<void> } = {},
 ) {
   api = fakeApi({ mined: sentences, miningWords: WORDS, ...opts.api });
+  const { holdReread } = opts;
+  // Holds each re-read of a single Mined Sentence until the test releases it.
+  const client = holdReread
+    ? createApiClient({
+        baseUrl: "http://api.test",
+        fetch: async (req) => {
+          if (req.method === "GET" && /^\/mining\/sentences\/[^/]+$/.test(new URL(req.url).pathname)) await holdReread;
+          return api.fetch(req);
+        },
+      })
+    : api.client;
   const router = createMemoryRouter(
     [
-      { path: "/mining", element: <MiningLibrary client={api.client} translationDelaysMs={[20, 20]} /> },
+      { path: "/mining", element: <MiningLibrary client={client} translationDelaysMs={[20, 20]} /> },
       { path: "/settings/:section", element: <p>settings page</p> },
     ],
     { initialEntries: [opts.path ?? "/mining"] },
@@ -509,7 +520,8 @@ describe("Mining Library: mining by hand", () => {
   });
 
   it("reads the new sentence again for its translation, which the server makes in the background", async () => {
-    renderLibrary([]);
+    let release!: () => void;
+    renderLibrary([], { holdReread: new Promise<void>((resolve) => (release = resolve)) });
     const dialog = await openAdd();
     await typeText(dialog, "毎日学校に行く。");
     await userEvent.click(await within(dialog).findByRole("button", { name: "学校" }));
@@ -518,6 +530,7 @@ describe("Mining Library: mining by hand", () => {
     expect(within(row).getByText("No translation yet")).toBeTruthy();
     // The background job finishes; the page finds it on its own, without a reload.
     api.mining.sentences[0]!.translation = "I go to school every day.";
+    release();
     expect(await within(row).findByText("I go to school every day.")).toBeTruthy();
     expect(calls("GET", `/mining/sentences/${api.mining.sentences[0]!.id}`).length).toBeGreaterThanOrEqual(1);
   });
