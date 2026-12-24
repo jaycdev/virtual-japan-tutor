@@ -35,7 +35,10 @@ export function TypedCard({
   onRetry,
   onSubmit,
   onGiveUp,
+  onSkip,
 }: TypedActions & {
+  /** Adds a Skip button (Listening Dictation). */
+  onSkip?: () => void;
   practice: PracticeView;
   current: ExerciseView;
   /** The free retry is used and the answer is still open. */
@@ -130,6 +133,11 @@ export function TypedCard({
           />
           {settled ? null : (
             <div className="flex flex-wrap justify-end gap-2">
+              {onSkip ? (
+                <Button variant="ghost" disabled={pending} onClick={onSkip}>
+                  <T k="practice.skip" />
+                </Button>
+              ) : null}
               <Button variant="ghost" disabled={pending} onClick={onGiveUp}>
                 <T k="practice.showAnswer" />
               </Button>

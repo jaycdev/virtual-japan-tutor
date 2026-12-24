@@ -14,6 +14,7 @@ import {
   type InterfaceLanguage,
   type PracticeMode,
   type PracticeView,
+  type ReadAloudPlayer,
   type RunMode,
 } from "@vjt/core";
 import { CircleX } from "lucide-react";
@@ -25,14 +26,24 @@ import { T } from "@/components/Text.tsx";
 import { EmptyState, ErrorState, SkeletonLines } from "@/components/states";
 import { ChoiceCard } from "./ChoiceCard.tsx";
 import { ConfusableCard } from "./ConfusableCard.tsx";
+import { DictationCard } from "./DictationCard.tsx";
 import { KanjiWordCard } from "./KanjiWordCard.tsx";
 import { RunResults } from "./RunResults.tsx";
 import { SceneCard } from "./SceneCard.tsx";
 import { PracticeCard, PromptText } from "./shared.tsx";
 
-export function Practice({ client, seed }: { client: ApiClient; seed?: number }) {
+export function Practice({
+  client,
+  seed,
+  createPlayer,
+}: {
+  client: ApiClient;
+  seed?: number;
+  /** Listening Dictation's audio player; tests pass a fake. */
+  createPlayer?: () => ReadAloudPlayer;
+}) {
   const practice = usePractice(client);
-  const { start, again, answer, submitText, giveUp, refresh, retry } = practice;
+  const { start, again, answer, submitText, giveUp, skip, refresh, retry } = practice;
   // The exercise on screen. It stays up after answering so the Learner sees
   // what was right, even when the last answer has finished the session;
   // Continue is what moves on to the results.
@@ -88,6 +99,11 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
     void giveUp(exerciseId);
   };
 
+  const skipShown = (exerciseId: string) => {
+    setShownId(exerciseId);
+    void skip(exerciseId);
+  };
+
   const runMode = PRACTICE_MODES.find((m) => m.mode === practice.mode);
 
   const shown = shownId ? practice.exercises.find((ex) => ex.id === shownId) : undefined;
@@ -114,6 +130,18 @@ export function Practice({ client, seed }: { client: ApiClient; seed?: number })
     );
   } else if (practice.state === "starting") {
     body = <StartingCard />;
+  } else if (card?.dictation) {
+    body = (
+      <DictationCard
+        client={client}
+        practice={practice}
+        current={card}
+        dictation={card.dictation}
+        createPlayer={createPlayer}
+        onSkip={() => skipShown(card.id)}
+        {...typed!}
+      />
+    );
   } else if (card?.scene) {
     body = <SceneCard practice={practice} current={card} scene={card.scene} {...typed!} />;
   } else if (card?.kanji) {

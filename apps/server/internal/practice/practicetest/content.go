@@ -31,6 +31,8 @@ type Content struct {
 
 	GrammarPoints map[practice.GrammarRef]int64 // catalogue ids
 
+	Sentences map[uuid.UUID][]practice.DictationSentence // Listening Dictation
+
 	mu    sync.Mutex
 	Calls []string // every lookup, in call order, for assertions
 }

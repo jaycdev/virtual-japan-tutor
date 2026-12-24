@@ -29,6 +29,9 @@ import type { VerbPairWords } from "./speedRun.ts";
  * In Kanji Detective a `kanji_word` takes two answers: the typed reading, then
  * a picked meaning.
  *
+ * In Listening Dictation a `dictation` is typed like a Scene, and can also be
+ * skipped, which records nothing.
+ *
  * In Synonym Showdown a `confusable` is picked like any options exercise, and
  * once answered also says what fills the blank and why.
  *
@@ -71,11 +74,14 @@ export interface AnswerFeedback {
   partnerText?: string;
   /** In English, never translated. */
   reason?: string;
+  /** Listening Dictation only, as is `skipped`: the sentence's translation. */
+  translation?: string;
+  skipped?: boolean;
   /** The pair's dictionary words. */
   pair?: VerbPairWords;
 }
 
-type AnswerBody = { optionId: string } | { text: string } | { giveUp: true };
+type AnswerBody = { optionId: string } | { text: string } | { giveUp: true } | { skip: true };
 
 /** What a Scene adds to its exercise. */
 export interface SceneView {
@@ -104,6 +110,14 @@ export interface ConfusableView {
   cue: string;
 }
 
+/** What a Listening Dictation sentence adds to its exercise. */
+export interface DictationView {
+  storyId: string;
+  sentenceIndex: number;
+  /** The free retry is used and the answer is still open. */
+  retry: boolean;
+}
+
 export type PracticeMode = NonNullable<PracticeSessionStart["mode"]>;
 
 /** One exercise as the screen sees it. */
@@ -122,6 +136,8 @@ export interface ExerciseView {
   kanji: KanjiWordView | null;
   /** Null except for `confusable`. */
   confusable: ConfusableView | null;
+  /** Null except for `dictation`. */
+  dictation: DictationView | null;
 }
 
 export interface PracticeView {
@@ -157,6 +173,8 @@ export interface PracticeView {
   submitText(exerciseId: string, text: string): Promise<boolean>;
   /** Shows the answer and records the exercise as incorrect. Resolves like submitText. */
   giveUp(exerciseId: string): Promise<boolean>;
+  /** Finishes a dictation exercise with no record. Resolves like submitText. */
+  skip(exerciseId: string): Promise<boolean>;
   /**
    * Re-fetches the session (used when an answer landed but the automatic
    * refresh after it failed). Resolves true when the session view is back in
@@ -328,6 +346,7 @@ export function usePractice(client: ApiClient): PracticeView {
               chosenOptionId: "optionId" in body ? body.optionId : "",
               correctOptionId: data.correctOptionId ?? "",
               correct: data.correct,
+              ...("skip" in body ? { skipped: true } : {}),
               ...(data.verdict ? { verdict: data.verdict } : {}),
             }),
           );
@@ -387,6 +406,8 @@ export function usePractice(client: ApiClient): PracticeView {
 
   const giveUp = useCallback((exerciseId: string) => post(exerciseId, { giveUp: true }), [post]);
 
+  const skip = useCallback((exerciseId: string) => post(exerciseId, { skip: true }), [post]);
+
   const exercises = useMemo<ExerciseView[]>(() => {
     if (!session) return [];
     return session.exercises.map((ex) => {
@@ -405,6 +426,15 @@ export function usePractice(client: ApiClient): PracticeView {
               ? { answerText: ex.answerText, meaning: ex.meaning, readingCorrect: ex.readingCorrect }
               : {}),
             ...(ex.kind === "confusable" ? { answerText: ex.answerText, reason: ex.reason } : {}),
+            ...(ex.kind === "dictation"
+              ? {
+                  verdict: ex.verdict,
+                  givenText: ex.givenText,
+                  answerText: ex.answerText,
+                  translation: ex.translation,
+                  ...(ex.skipped ? { skipped: true } : {}),
+                }
+              : {}),
             ...(ex.kind === "verb_pair"
               ? {
                   verdict: ex.verdict,
@@ -454,6 +484,14 @@ export function usePractice(client: ApiClient): PracticeView {
         scene,
         kanji,
         confusable: ex.kind === "confusable" ? { cue: ex.cue ?? "" } : null,
+        dictation:
+          ex.kind === "dictation" && ex.storyId !== undefined && ex.sentenceIndex !== undefined
+            ? {
+                storyId: ex.storyId,
+                sentenceIndex: ex.sentenceIndex,
+                retry: feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
+              }
+            : null,
       };
     });
   }, [session, answers, retried, language]);
@@ -482,6 +520,7 @@ export function usePractice(client: ApiClient): PracticeView {
     answer,
     submitText,
     giveUp,
+    skip,
     refresh,
     retry,
   };

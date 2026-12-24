@@ -3,13 +3,14 @@
  * the streak nor the time.
  */
 
-/** The longest run of correct answers, in exercise order. */
+/** The longest run of correct answers, in exercise order; skipped ones don't count. */
 export function longestStreak(
-  exercises: readonly { feedback: { correct: boolean } | null }[],
+  exercises: readonly { feedback: { correct: boolean; skipped?: boolean } | null }[],
 ): number {
   let best = 0;
   let run = 0;
   for (const exercise of exercises) {
+    if (exercise.feedback?.skipped) continue;
     run = exercise.feedback?.correct ? run + 1 : 0;
     best = Math.max(best, run);
   }
