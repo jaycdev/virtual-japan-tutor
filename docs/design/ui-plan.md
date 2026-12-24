@@ -175,6 +175,14 @@ A typed answer uses one text box on the card. Enter (or the send key) submits, t
 - Then: the verdict, the full sentence and its translation. It can still be played.
 - The missed list is each word in its sentence, with the translation. A run where everything was skipped says so instead of a score.
 
+**Mined Sentence Recall.** A run of up to 10 of the Learner's Mined Sentences.
+
+- The card shows the sentence with a Target Word blanked, its Source, a cue (the translation, or the word's first meaning) and one text box. The blank covers the whole inflected word.
+- The Snapshot and Voice Clip are not shown or offered.
+- Then: the verdict, the full sentence and the word's meaning.
+- The missed list is each word in its sentence, with its meaning.
+- With nothing to ask, starting says to mine a sentence.
+
 ### 4.4 Today
 
 Top to bottom:

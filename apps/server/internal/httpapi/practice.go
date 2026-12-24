@@ -171,6 +171,8 @@ func practiceSessionView(sess *practice.Session) api.PracticeSession {
 			confusableView(&ex, e, sess.Done[i], sess.Answers[i])
 		case practice.ExerciseDictation:
 			dictationView(&ex, e, sess.Attempts[i], sess.Done[i], sess.Answers[i])
+		case practice.ExerciseMinedWord:
+			minedView(&ex, e, sess.Attempts[i], sess.Done[i], sess.Answers[i])
 		default:
 			optionsView(&ex, e, sess.Done[i], sess.Answers[i])
 		}

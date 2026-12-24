@@ -72,6 +72,10 @@ export const strings = {
     en: "Listening Dictation needs a Story you have read. Read one and mark it Read, then try again",
     ja: "聞《き》き取《と》りには読《よ》んだ物語《ものがたり》が必要《ひつよう》です。物語《ものがたり》を読《よ》んで既読《きどく》にしてから、もう一度《いちど》試《ため》してください",
   },
+  "errors.mined_recall_no_items": {
+    en: "Mined Sentence Recall needs a Mined Sentence with a word it can blank. Mine a sentence, then try again",
+    ja: "採集文《さいしゅうぶん》の穴埋《あなう》めには、言葉《ことば》を抜《ぬ》ける採集《さいしゅう》した文《ぶん》が必要《ひつよう》です。文《ぶん》を採集《さいしゅう》してから、もう一度《いちど》試《ため》してください",
+  },
   "errors.already_answered": { en: "Already answered", ja: "すでに回答《かいとう》しました" },
   "errors.duplicate_name": { en: "Duplicate name", ja: "同《おな》じ名前《なまえ》がすでに使《つか》われています" },
   "errors.reserved_list": { en: "Reserved list name", ja: "この名前《なまえ》は使《つか》えません" },
@@ -422,6 +426,10 @@ export const strings = {
     ja: "合《あ》う表現《ひょうげん》を選《えら》んでください。",
   },
   "exercise.dictation": {
+    en: "Type the missing word.",
+    ja: "抜《ぬ》けている言葉《ことば》を入力《にゅうりょく》してください。",
+  },
+  "exercise.mined_word": {
     en: "Type the missing word.",
     ja: "抜《ぬ》けている言葉《ことば》を入力《にゅうりょく》してください。",
   },
@@ -1106,6 +1114,21 @@ export const strings = {
   },
   "practice.listeningDictationComplete": { en: "Listening Dictation complete", ja: "聞《き》き取《と》り完了《かんりょう》" },
   "practice.listeningDictationMissed": { en: "Missed words", ja: "間違《まちが》えた言葉《ことば》" },
+  "practice.minedRecall": { en: "Mined Sentence Recall", ja: "採集文《さいしゅうぶん》の穴埋《あなう》め" },
+  "practice.minedRecallIntro": {
+    en: "Type the word missing from a sentence you mined.",
+    ja: "採集《さいしゅう》した文《ぶん》の抜《ぬ》けている言葉《ことば》を入力《にゅうりょく》します。",
+  },
+  "practice.minedRecallBuilding": {
+    en: "Building your Mined Sentence Recall…",
+    ja: "採集文《さいしゅうぶん》の穴埋《あなう》めを作《つく》っています…",
+  },
+  "practice.minedRecallComplete": {
+    en: "Mined Sentence Recall complete",
+    ja: "採集文《さいしゅうぶん》の穴埋《あなう》め完了《かんりょう》",
+  },
+  "practice.minedRecallMissed": { en: "Missed words", ja: "間違《まちが》えた言葉《ことば》" },
+  "practice.minedSource": { en: "Source: {source}", ja: "出典《しゅってん》: {source}" },
   "practice.playAgain": { en: "Play again", ja: "もう一度《いちど》聞《き》く" },
   "practice.playSlower": { en: "Slower", ja: "ゆっくり" },
   "practice.audioLoading": { en: "Loading the audio…", ja: "音声《おんせい》を読《よ》み込《こ》んでいます…" },

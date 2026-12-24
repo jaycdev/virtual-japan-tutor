@@ -20,6 +20,7 @@ import { ChoiceCard } from "./practice/ChoiceCard.tsx";
 import { ConfusableCard } from "./practice/ConfusableCard.tsx";
 import { DictationCard } from "./practice/DictationCard.tsx";
 import { KanjiWordCard } from "./practice/KanjiWordCard.tsx";
+import { MinedCard } from "./practice/MinedCard.tsx";
 import { RunResults } from "./practice/RunResults.tsx";
 import { SceneCard } from "./practice/SceneCard.tsx";
 import { Card, PrimaryAction, SecondaryAction } from "./practice/shared.tsx";
@@ -134,7 +135,7 @@ export function Practice({
   const card = practice.state === "done" ? (shown?.feedback ? shown : null) : (shown ?? practice.current);
   const typedUp =
     (practice.state === "active" || practice.state === "done") &&
-    Boolean(card?.scene || card?.kanji?.step === "reading" || card?.dictation);
+    Boolean(card?.scene || card?.kanji?.step === "reading" || card?.dictation || card?.mined);
   // While a text box is up, keep the bottom of the card (the box, its buttons and
   // Continue) in view as the keyboard or the feedback changes the space.
   const followScene = () => {
@@ -185,6 +186,8 @@ export function Practice({
               onSkip={() => skipShown(card.id)}
               {...typed!}
             />
+          ) : card?.mined ? (
+            <MinedCard key={card.id} practice={practice} current={card} mined={card.mined} {...typed!} />
           ) : card?.scene ? (
             <SceneCard key={card.id} practice={practice} current={card} scene={card.scene} {...typed!} />
           ) : card?.kanji ? (

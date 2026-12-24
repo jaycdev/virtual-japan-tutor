@@ -5,6 +5,7 @@
 import type { StringKey } from "./i18n/strings.ts";
 import { missedKanjiWords } from "./kanjiDetective.ts";
 import { missedDictation } from "./listeningDictation.ts";
+import { missedMinedWords } from "./minedRecall.ts";
 import { missedPairs } from "./speedRun.ts";
 import { missedExpressions } from "./synonymShowdown.ts";
 import type { ExerciseView, PracticeMode } from "./usePractice.ts";
@@ -67,5 +68,14 @@ export const PRACTICE_MODES: readonly RunMode[] = [
     complete: "practice.listeningDictationComplete",
     missedHeading: "practice.listeningDictationMissed",
     missed: missedDictation,
+  },
+  {
+    mode: "mined_recall",
+    name: "practice.minedRecall",
+    intro: "practice.minedRecallIntro",
+    building: "practice.minedRecallBuilding",
+    complete: "practice.minedRecallComplete",
+    missedHeading: "practice.minedRecallMissed",
+    missed: missedMinedWords,
   },
 ];

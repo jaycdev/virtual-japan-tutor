@@ -1302,6 +1302,11 @@ paths:
         Exercises, sentences of the Stories the Learner has opened, each missing a Known word
         they know least first. The sentence is heard through
         `GET /stories/{storyId}/sentences/{index}/audio`, so it needs an AI Provider for speech.
+
+        With `mode: mined_recall` it is a Mined Sentence Recall run: up to 10 `mined_word`
+        Exercises, each one of the Learner's own Mined Sentences with a Target Word blanked, the
+        words they know least first. A Target Word whose whole inflected form can't be located
+        exactly once is skipped. No AI Provider is involved.
       requestBody:
         required: false
         content:
@@ -1327,8 +1332,9 @@ paths:
             (code `practice_no_items`), no N3 word is made only of kanji the Learner knows
             (code `kanji_detective_no_items`), the Grammar Catalogue isn't imported
             (code `synonym_showdown_no_items`), no opened Story has a usable sentence
-            (code `listening_dictation_no_items`), or no AI Provider is assigned to speech
-            (code `speech_not_assigned`, `listening_dictation` only)
+            (code `listening_dictation_no_items`), no AI Provider is assigned to speech
+            (code `speech_not_assigned`, `listening_dictation` only), or no Mined Sentence has a
+            Target Word that can be blanked (code `mined_recall_no_items`)
           content:
             application/json:
               schema:
@@ -3106,13 +3112,14 @@ components:
       properties:
         mode:
           type: string
-          enum: [focus, verb_pairs, kanji_detective, synonym_showdown, listening_dictation]
+          enum: [focus, verb_pairs, kanji_detective, synonym_showdown, listening_dictation, mined_recall]
           description: >
             `focus` (the default) is the usual Practice Session from the Focus Set; `verb_pairs`
             is a Speed-Run of transitive and intransitive Verb Pairs; `kanji_detective` is a run
             of unknown N3 words made of known kanji; `synonym_showdown` is a run of sentences,
             each picking between the expressions of a Confusable Set; `listening_dictation` is a
-            run of Story sentences heard with one word missing from the text.
+            run of Story sentences heard with one word missing from the text; `mined_recall` is
+            a run of the Learner's Mined Sentences with a Target Word missing.
         seed:
           type: integer
           format: int64
@@ -3163,7 +3170,8 @@ components:
         resumed session shows the same feedback; a finished `confusable` also has `answerText` and
         `reason`. `dictation` shows a Story sentence with one word replaced by ＿＿＿, to be heard
         (`storyId`, `sentenceIndex`) and typed; once finished it has `answerText` and
-        `translation`.
+        `translation`. `mined_word` shows a Mined Sentence with a Target Word replaced by ＿＿＿,
+        its `source` and a `cue`, to be typed; once finished it has `answerText` and `meaning`.
       required: [id, kind, itemKind, itemRef, prompt, answered]
       properties:
         id:
@@ -3171,21 +3179,21 @@ components:
           description: The exercise id within its session, used when answering.
         kind:
           type: string
-          enum: [recognition, grammar_cloze, verb_pair, kanji_word, confusable, dictation]
+          enum: [recognition, grammar_cloze, verb_pair, kanji_word, confusable, dictation, mined_word]
         itemKind:
           $ref: "#/components/schemas/ItemKind"
         itemRef:
           type: string
           description: >
             The Focus Set item ref this exercise practises (same addressing as the Practice Record).
-            Empty on a `dictation` Exercise until it is finished, as it would name the word.
+            Empty on a `dictation` or `mined_word` Exercise until it is finished, as it would name the word.
         prompt:
           type: string
           description: >
             The Japanese side: the vocabulary's kanji form (reading when it has none), the
             kanji, the example sentence with the grammar pattern replaced by ＿＿＿, the
-            Scene with the verb replaced by ＿＿＿, or the Story sentence with the word replaced
-            by ＿＿＿.
+            Scene with the verb replaced by ＿＿＿, or the Story or Mined Sentence with the word
+            replaced by ＿＿＿.
         instruction:
           type: string
           description: What to do, in English ("What does this mean?" / "Which pattern completes the sentence?" / "Type the missing verb." / "Type the reading." / "Pick the meaning." / "Pick the expression that fits." / "Type the missing word.").
@@ -3207,7 +3215,10 @@ components:
           description: Present once answered — the option that holds the right answer.
         cue:
           type: string
-          description: "`verb_pair` and `confusable` — the English meaning of the sentence."
+          description: "`verb_pair` and `confusable` — the English meaning of the sentence. `mined_word` — the sentence's translation, or the word's first dictionary meaning."
+        source:
+          type: string
+          description: "`mined_word` only — the Mined Sentence's Source. Absent when it has none, or would name the word."
         form:
           $ref: "#/components/schemas/PracticeVerbForm"
         blankHasParticle:
@@ -3221,11 +3232,11 @@ components:
         givenText:
           type: string
           description: >
-            `verb_pair` and `dictation`, once answered — what the Learner typed. Absent after
+            `verb_pair`, `dictation` and `mined_word`, once answered — what the Learner typed. Absent after
             `giveUp` and `skip`.
         answerText:
           type: string
-          description: "`verb_pair`, `confusable` and `dictation`, once answered — the answer to fill the blank with. `kanji_word`, from the `meaning` step on or once answered — the reading."
+          description: "`verb_pair`, `confusable`, `dictation` and `mined_word`, once answered — the answer to fill the blank with. `kanji_word`, from the `meaning` step on or once answered — the reading."
         partnerText:
           type: string
           description: "`verb_pair` only, once answered — the same blank with the other verb of the pair."
@@ -3241,7 +3252,7 @@ components:
           description: "`kanji_word` only, with `answerText` — whether the reading step was right."
         meaning:
           type: string
-          description: "`kanji_word` only, once answered — the word's meaning."
+          description: "`kanji_word` and `mined_word`, once answered — the word's meaning."
         intransitiveWord:
           type: string
           description: "`verb_pair` only, once answered — the dictionary form of the pair's intransitive verb."

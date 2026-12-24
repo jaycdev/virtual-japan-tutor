@@ -12,6 +12,7 @@ export { usePractice } from "./usePractice.ts";
 export type {
   AnswerFeedback,
   DictationView,
+  MinedView,
   ExerciseView,
   KanjiWordView,
   ConfusableView,
@@ -26,6 +27,7 @@ export { readingVerdictLine } from "./kanjiDetective.ts";
 export type { PracticeStep } from "./kanjiDetective.ts";
 export { missedExpressions } from "./synonymShowdown.ts";
 export { dictationVerdictLine, missedDictation } from "./listeningDictation.ts";
+export { missedMinedWords } from "./minedRecall.ts";
 export { useDictationAudio } from "./useDictationAudio.ts";
 export type { DictationAudio, DictationClip } from "./useDictationAudio.ts";
 export { fillScene, missedPairs, sceneVerdictLine } from "./speedRun.ts";

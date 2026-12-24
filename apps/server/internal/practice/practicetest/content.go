@@ -33,6 +33,8 @@ type Content struct {
 
 	Sentences map[uuid.UUID][]practice.DictationSentence // Listening Dictation
 
+	Mined map[uuid.UUID][]practice.MinedSentence // Mined Sentence Recall
+
 	mu    sync.Mutex
 	Calls []string // every lookup, in call order, for assertions
 }
