@@ -201,6 +201,18 @@ describe("mobile Practice: Listening Dictation", () => {
     spy.mockRestore();
   });
 
+  it("does not autoplay when the card appears while the app is in the background", async () => {
+    const was = AppState.currentState;
+    Object.defineProperty(AppState, "currentState", { configurable: true, value: "background" });
+    renderPractice();
+    await press("Listening Dictation");
+    await screen.findByText("Exercise 1 of 3");
+    await waitFor(() => expect(screen.queryByText("Loading the audio…")).toBeNull());
+    await act(async () => new Promise((done) => setTimeout(done, 20)));
+    expect(heard).toEqual([]);
+    Object.defineProperty(AppState, "currentState", { configurable: true, value: was });
+  });
+
   it("does not start without a speech provider, and says what to do", async () => {
     speech = false;
     renderPractice();

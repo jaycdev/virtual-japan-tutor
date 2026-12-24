@@ -34,6 +34,9 @@ import type { VerbPairWords } from "./speedRun.ts";
  *
  * In Mined Sentence Recall a `mined_word` is typed like a Scene.
  *
+ * In Particle Sprint a `particle` is typed like a Scene. A particle that could
+ * also fit leaves it open without using the free retry.
+ *
  * In Synonym Showdown a `confusable` is picked like any options exercise, and
  * once answered also says what fills the blank and why.
  *
@@ -60,12 +63,12 @@ export interface AnswerFeedback {
   correctOptionId: string;
   correct: boolean;
   /**
-   * Scenes only, as are `givenText`, `partnerText`, `reason` and `pair`; both
-   * ids above are then "". The texts here and below come with the refetched
-   * session, so they are absent if that refetch failed.
+   * Typed answers only, as is `givenText`; both ids above are then "". The texts
+   * here and below come with the refetched session, so they are absent if that
+   * refetch failed.
    */
   verdict?: PracticeExercise["verdict"];
-  /** What the Learner typed; absent after giving up. */
+  /** What the Learner typed; absent after giving up or skipping. */
   givenText?: string;
   /** Fills the blank; in Kanji Detective, the reading. */
   answerText?: string;
@@ -73,10 +76,12 @@ export interface AnswerFeedback {
   meaning?: string;
   /** Kanji Detective only. */
   readingCorrect?: boolean;
-  /** Fills the blank with the other verb of the pair. */
+  /** Scenes only, as is `pair`: fills the blank with the other verb of the pair. */
   partnerText?: string;
   /** In English, never translated. */
   reason?: string;
+  /** Particle Sprint only: the other accepted particles. */
+  otherAnswers?: string[];
   /** Listening Dictation only, as is `skipped`: the sentence's translation. */
   translation?: string;
   skipped?: boolean;
@@ -122,6 +127,16 @@ export interface MinedView {
   retry: boolean;
 }
 
+/** What a Particle Sprint sentence adds to its exercise. */
+export interface ParticleView {
+  /** The English meaning, never translated. */
+  cue: string;
+  /** The free retry is used and the answer is still open. */
+  retry: boolean;
+  /** The last answer could fit, but another particle is wanted. */
+  alsoFits: boolean;
+}
+
 /** What a Listening Dictation sentence adds to its exercise. */
 export interface DictationView {
   storyId: string;
@@ -152,6 +167,8 @@ export interface ExerciseView {
   dictation: DictationView | null;
   /** Null except for `mined_word`. */
   mined: MinedView | null;
+  /** Null except for `particle`. */
+  particle: ParticleView | null;
 }
 
 export interface PracticeView {
@@ -214,6 +231,8 @@ export function usePractice(client: ApiClient): PracticeView {
   const [mode, setMode] = useState<PracticeMode>("focus");
   // Exercises whose retry the server granted, until the session view says so.
   const [retried, setRetried] = useState<ReadonlySet<string>>(() => new Set());
+  // The exercise whose last answer also fits.
+  const [alsoFitsId, setAlsoFitsId] = useState<string | null>(null);
   const [timing, setTiming] = useState<{ start: number; end: number | null } | null>(null);
   // Ref, not state: answer() must see the in-flight flag synchronously,
   // before React re-renders. It stops a double-click posting the same answer
@@ -243,6 +262,7 @@ export function usePractice(client: ApiClient): PracticeView {
       }
       setAnswers(new Map());
       setRetried(new Set());
+      setAlsoFitsId(null);
       unconfirmed.current = null;
       setTiming({ start: Date.now(), end: null });
       setSession(data);
@@ -324,6 +344,7 @@ export function usePractice(client: ApiClient): PracticeView {
       const attempts = Math.max(before?.attempts ?? 0, retried.has(exerciseId) ? 1 : 0);
       unconfirmed.current = { exerciseId, body, attempts, step: before?.step };
       setFailure(null);
+      setAlsoFitsId(null);
       try {
         const { data, error: err, response } = await client.POST(
           "/practice/sessions/{sessionId}/answers",
@@ -351,7 +372,10 @@ export function usePractice(client: ApiClient): PracticeView {
         // meaning step, so a failed refresh cannot lead to sending it again.
         if (data.retry || !data.step) unconfirmed.current = null;
         // Mark it before refetching, so a failing refresh still shows feedback.
-        if (data.retry) {
+        if (data.verdict === "also_fits") {
+          // Uses no try, so it is not one of `retried`.
+          setAlsoFitsId(exerciseId);
+        } else if (data.retry) {
           setRetried((prev) => new Set(prev).add(exerciseId));
         } else if (!data.step) {
           if (data.state === "complete") finish();
@@ -443,6 +467,15 @@ export function usePractice(client: ApiClient): PracticeView {
             ...(ex.kind === "mined_word"
               ? { verdict: ex.verdict, givenText: ex.givenText, answerText: ex.answerText, meaning: ex.meaning }
               : {}),
+            ...(ex.kind === "particle"
+              ? {
+                  verdict: ex.verdict,
+                  givenText: ex.givenText,
+                  answerText: ex.answerText,
+                  reason: ex.reason,
+                  ...(ex.otherAnswers ? { otherAnswers: ex.otherAnswers } : {}),
+                }
+              : {}),
             ...(ex.kind === "dictation"
               ? {
                   verdict: ex.verdict,
@@ -467,6 +500,8 @@ export function usePractice(client: ApiClient): PracticeView {
           }
         : null;
       const feedback: AnswerFeedback | null = local ? { ...revealed, ...local } : revealed;
+      // A typed answer that used its free retry and is still open.
+      const tried = feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id));
       // The server always sends a Scene's form.
       const scene: SceneView | null =
         ex.kind === "verb_pair" && ex.form
@@ -474,7 +509,7 @@ export function usePractice(client: ApiClient): PracticeView {
               cue: ex.cue ?? "",
               form: ex.form,
               blankHasParticle: ex.blankHasParticle === true,
-              retry: feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
+              retry: tried,
             }
           : null;
       const step = ex.step ?? "reading";
@@ -482,7 +517,7 @@ export function usePractice(client: ApiClient): PracticeView {
         ex.kind === "kanji_word"
           ? {
               step,
-              retry: feedback === null && step === "reading" && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
+              retry: tried && step === "reading",
               ...(ex.answerText === undefined ? {} : { reading: ex.answerText, readingCorrect: ex.readingCorrect }),
             }
           : null;
@@ -506,7 +541,7 @@ export function usePractice(client: ApiClient): PracticeView {
             ? {
                 storyId: ex.storyId,
                 sentenceIndex: ex.sentenceIndex,
-                retry: feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
+                retry: tried,
               }
             : null,
         mined:
@@ -514,12 +549,20 @@ export function usePractice(client: ApiClient): PracticeView {
             ? {
                 cue: ex.cue ?? "",
                 ...(ex.source === undefined ? {} : { source: ex.source }),
-                retry: feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
+                retry: tried,
+              }
+            : null,
+        particle:
+          ex.kind === "particle"
+            ? {
+                cue: ex.cue ?? "",
+                retry: tried,
+                alsoFits: feedback === null && alsoFitsId === ex.id,
               }
             : null,
       };
     });
-  }, [session, answers, retried, language]);
+  }, [session, answers, retried, alsoFitsId, language]);
 
   const current = useMemo(() => exercises.find((ex) => !ex.answered) ?? null, [exercises]);
 

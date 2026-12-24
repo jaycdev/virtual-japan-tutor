@@ -54,7 +54,7 @@ func mustShowdown(t *testing.T, e *env, userID uuid.UUID, seed int64) *practice.
 func setOf(t *testing.T, ex practice.Exercise) practice.ConfusableSet {
 	t.Helper()
 	for _, set := range shippedSets(t) {
-		for _, sc := range set.Scenes {
+		for _, sc := range set.Sentences {
 			if sc.Text == ex.Prompt {
 				return set
 			}

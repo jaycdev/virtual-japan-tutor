@@ -9,7 +9,8 @@
 import type { ApiClient } from "@vjt/api-client";
 import {
   dictationVerdictLine,
-  fillScene,
+  fillBlank,
+  nextDictationClip,
   useDictationAudio,
   type AnswerFeedback,
   type DictationView,
@@ -17,14 +18,13 @@ import {
   type PracticeView,
   type ReadAloudPlayer,
 } from "@vjt/core";
-import { CircleAlert, CircleCheck, CircleX, Volume2 } from "lucide-react";
+import { Volume2 } from "lucide-react";
 import { useEffect, useId, type MouseEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { T } from "@/components/Text.tsx";
-import { cn } from "@/lib/utils";
 import { createHtmlAudioPlayer } from "../reader/audioPlayer.ts";
-import { PromptText } from "./shared.tsx";
+import { Instruction, PromptText, VerdictBlock } from "./shared.tsx";
 import { TypedCard, type TypedActions } from "./TypedCard.tsx";
 
 /** Keeps a click from taking focus out of the text box. */
@@ -46,7 +46,7 @@ export function DictationCard({
   createPlayer?: () => ReadAloudPlayer;
 }) {
   const promptId = useId();
-  const next = practice.exercises[practice.exercises.findIndex((ex) => ex.id === current.id) + 1]?.dictation ?? null;
+  const next = nextDictationClip(practice.exercises, current.id);
   const audio = useDictationAudio({ client, current: dictation, next, createPlayer });
   const { play, playSlowly, stop } = audio;
 
@@ -54,6 +54,8 @@ export function DictationCard({
     const onVisibility = () => {
       if (document.visibilityState === "hidden") stop();
     };
+    // The card can appear on a page that is already hidden: no autoplay then.
+    onVisibility();
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [stop]);
@@ -80,9 +82,7 @@ export function DictationCard({
       describedBy={promptId}
       prompt={
         <>
-          <p className="text-small text-muted-foreground">
-            <T k="exercise.dictation" />
-          </p>
+          <Instruction current={current} />
           <p id={promptId} lang="ja" className="font-serif text-display text-foreground">
             <PromptText text={current.prompt} />
           </p>
@@ -112,27 +112,18 @@ export function DictationCard({
 /** The verdict, the full sentence and its translation. */
 function Verdict({ prompt, feedback }: { prompt: string; feedback: AnswerFeedback }) {
   const { correct, skipped, answerText, translation } = feedback;
-  const Icon = skipped ? CircleAlert : correct ? CircleCheck : CircleX;
-  const tone = skipped ? "text-foreground" : correct ? "text-success" : "text-destructive";
-
   return (
-    <>
-      <Icon aria-hidden="true" className={cn("mt-0.5 size-5 shrink-0", tone)} />
-      <div className="flex min-w-0 flex-col gap-2">
-        <span className={cn("text-body font-semibold", tone)}>
-          <T {...dictationVerdictLine(feedback)} />
+    <VerdictBlock correct={correct} skipped={skipped} line={dictationVerdictLine(feedback)}>
+      {answerText === undefined ? null : (
+        <span lang="ja" className="font-serif text-body text-foreground">
+          {fillBlank(prompt, answerText)}
         </span>
-        {answerText === undefined ? null : (
-          <span lang="ja" className="font-serif text-body text-foreground">
-            {fillScene(prompt, answerText)}
-          </span>
-        )}
-        {translation === undefined ? null : (
-          <span lang="en" className="text-small text-muted-foreground">
-            {translation}
-          </span>
-        )}
-      </div>
-    </>
+      )}
+      {translation === undefined ? null : (
+        <span lang="en" className="text-small text-muted-foreground">
+          {translation}
+        </span>
+      )}
+    </VerdictBlock>
   );
 }

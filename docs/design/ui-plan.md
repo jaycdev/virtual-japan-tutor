@@ -168,7 +168,7 @@ A typed answer uses one text box on the card. Enter (or the send key) submits, t
 - Then, right or wrong: the verdict, the full sentence and a one-line reason.
 - The missed list is each expression with its reason.
 
-**Listening Dictation.** A run of up to 10 sentences from opened Stories.
+**Listening Dictation.** A run of up to 10 sentences from Stories marked Read or with comprehension questions answered.
 
 - The card shows the sentence with one word blanked, Play again, Slower (0.75x) and one text box. The sentence plays by itself; a failed or blocked clip says so, and Play again retries. On web, Alt+R plays again and Alt+S plays slower, with focus left in the box.
 - Skip, beside Show answer, finishes the sentence without counting it.
@@ -182,6 +182,14 @@ A typed answer uses one text box on the card. Enter (or the send key) submits, t
 - Then: the verdict, the full sentence and the word's meaning.
 - The missed list is each word in its sentence, with its meaning.
 - With nothing to ask, starting says to mine a sentence.
+
+**Particle Sprint.** A run of 15 short sentences.
+
+- The card shows the sentence with one particle blanked, the English meaning and one text box.
+- A particle that could also fit says "That can fit too, but another particle is wanted", selects the text and asks again. It records nothing and keeps the free retry.
+- Any other particle is a miss. Text that is not a particle gets the usual free retry.
+- Then: the verdict, the full sentence, the reason and, when there are several, the other accepted particles.
+- The missed list is each particle in its sentence, with the reason.
 
 ### 4.4 Today
 

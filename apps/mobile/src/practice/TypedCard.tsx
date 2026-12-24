@@ -25,6 +25,7 @@ export function TypedCard({
   practice,
   current,
   retry,
+  alsoFits = false,
   prompt,
   verdict,
   onContinue,
@@ -39,6 +40,8 @@ export function TypedCard({
   current: ExerciseView;
   /** The free retry is used and the answer is still open. */
   retry: boolean;
+  /** The last answer could fit but isn't wanted (Particle Sprint). */
+  alsoFits?: boolean;
   prompt: ReactNode;
   /** Shown once the exercise is finished. */
   verdict: ReactNode;
@@ -56,10 +59,10 @@ export function TypedCard({
   const typed = useRef("");
 
   useEffect(() => {
-    if (!retry) return;
+    if (!retry && !alsoFits) return;
     inputRef.current?.focus();
     inputRef.current?.setSelection?.(0, typed.current.length);
-  }, [retry]);
+  }, [retry, alsoFits]);
 
   // Only the not-settled to settled change, so an exercise that loads already
   // answered does not take focus.
@@ -140,11 +143,14 @@ export function TypedCard({
         >
           {settled ? (
             verdict
-          ) : retry ? (
+          ) : retry || alsoFits ? (
             <>
               <Icon name="circle-alert" size="sm" className="text-foreground" />
               <View className="min-w-0 flex-1">
-                <T k="practice.checkSpelling" className="text-body font-semibold text-foreground" />
+                <T
+                  k={alsoFits ? "practice.particleAlsoFits" : "practice.checkSpelling"}
+                  className="text-body font-semibold text-foreground"
+                />
               </View>
             </>
           ) : null}

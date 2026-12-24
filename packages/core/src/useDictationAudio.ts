@@ -108,12 +108,6 @@ export function useDictationAudio({
     [request],
   );
 
-  const stop = useCallback(() => {
-    turn.current += 1;
-    player.current?.pause();
-    setOutcome((prev) => (prev ? { ...prev, loading: false } : prev));
-  }, []);
-
   // Declared first, so on unmount everything is dropped before anything else.
   useEffect(() => {
     const held = requests.current;
@@ -128,6 +122,16 @@ export function useDictationAudio({
 
   const { storyId, sentenceIndex } = current;
   const currentKey = keyOf(current);
+  // After a stop nothing is loading, whether or not the clip had settled.
+  const stop = useCallback(() => {
+    turn.current += 1;
+    player.current?.pause();
+    setOutcome((prev) => ({
+      key: currentKey,
+      loading: false,
+      problem: prev?.key === currentKey ? prev.problem : null,
+    }));
+  }, [currentKey]);
   const nextStoryId = next?.storyId;
   const nextIndex = next?.sentenceIndex;
 

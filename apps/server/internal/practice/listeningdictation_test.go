@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -286,5 +287,24 @@ func TestSkipIsForDictationOnly(t *testing.T) {
 	var pErr *practice.Error
 	if !errors.As(err, &pErr) || pErr.Status != 400 {
 		t.Fatalf("err = %v, want a 400", err)
+	}
+}
+
+// One prompt must not show the answer of another Exercise.
+func TestDictationNeverShowsAnotherAnswer(t *testing.T) {
+	// Each row is two sentences and their words; only one can be asked.
+	for name, c := range map[string][2][2]string{
+		"the second prompt shows the first answer": {{"今日は学校へ行きました。", "学校"}, {"学校の前に公園があります。", "公園"}},
+		"the same text in two Stories":             {{"学校の前に公園があります。", "学校"}, {"学校の前に公園があります。", "公園"}},
+	} {
+		e := dictationEnv(t)
+		for i, s := range c {
+			entSeq := int64(i + 1)
+			knowWord(e, entSeq, 1+i)
+			e.content.AddSentences(bobUID, sentence(uuid.New(), 0, s[0], s[1], "よみ", entSeq))
+		}
+		if got := runItems(mustDictation(t, e, 1)); !slices.Equal(got, []string{"1"}) {
+			t.Errorf("%s: items = %v, want the weakest only", name, got)
+		}
 	}
 }

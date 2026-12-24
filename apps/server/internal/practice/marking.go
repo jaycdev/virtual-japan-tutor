@@ -11,6 +11,9 @@ const (
 	VerdictCorrect      = "correct"
 	VerdictPartner      = "partner" // verb_pair only: the other verb of the pair
 	VerdictUnrecognised = "unrecognised"
+	// particle only: one that could also fit, and any other particle.
+	VerdictAlsoFits      = "also_fits"
+	VerdictOtherParticle = "other_particle"
 )
 
 const (
@@ -21,26 +24,42 @@ const (
 	typedTries = 2
 )
 
-// submitScene marks a text or a give-up on a verb_pair exercise. The caller
-// holds s.mu and has checked the exercise is open.
-func (s *Service) submitScene(ctx context.Context, sess *Session, idx int, in Input) (AnswerResult, error) {
+// submitTyped marks a text, a give-up or a skip (Submit allows that for
+// dictation only) on a typed exercise; classify names the verdict on the
+// normalised text. A particle that also fits asks again without using a try.
+// The caller holds s.mu and has checked the exercise is open.
+func (s *Service) submitTyped(ctx context.Context, sess *Session, idx int, in Input, classify func(string) string) (AnswerResult, error) {
 	switch {
 	case in.OptionID != nil:
-		return AnswerResult{}, BadRequestError("exercise %q is answered with text or giveUp", sess.Exercises[idx].ID)
+		ways := "text or giveUp"
+		if sess.Exercises[idx].Kind == ExerciseDictation {
+			ways = "text, giveUp or skip"
+		}
+		return AnswerResult{}, BadRequestError("exercise %q is answered with %s", sess.Exercises[idx].ID, ways)
+	case in.Skip:
+		return s.finish(ctx, sess, idx, Answer{Skipped: true})
 	case in.GiveUp:
 		return s.finish(ctx, sess, idx, Answer{Verdict: VerdictUnrecognised})
 	}
 
-	verdict, retry, err := s.markTyped(ctx, sess, idx, *in.Text, func(answer string) string {
-		return mark(sess.Exercises[idx].Scene, answer)
-	})
+	verdict, retry, err := s.markTyped(ctx, sess, idx, *in.Text, classify)
 	if err != nil {
 		return AnswerResult{}, err
 	}
-	if retry {
+	if retry || verdict == VerdictAlsoFits {
 		return AnswerResult{Verdict: verdict, Retry: true, State: sess.State}, nil
 	}
 	return s.finish(ctx, sess, idx, Answer{GivenText: *in.Text, Verdict: verdict, Correct: verdict == VerdictCorrect})
+}
+
+// accepting classifies an answer as correct when it is on the accept list.
+func accepting(accept ...string) func(string) string {
+	return func(answer string) string {
+		if matchesAny(accept, answer) {
+			return VerdictCorrect
+		}
+		return VerdictUnrecognised
+	}
 }
 
 // markTyped judges a typed answer for any typed Exercise kind: classify names

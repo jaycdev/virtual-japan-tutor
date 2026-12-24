@@ -28,6 +28,7 @@ export function TypedCard({
   practice,
   current,
   retry,
+  alsoFits = false,
   prompt,
   describedBy,
   verdict,
@@ -43,6 +44,8 @@ export function TypedCard({
   current: ExerciseView;
   /** The free retry is used and the answer is still open. */
   retry: boolean;
+  /** The last answer could fit but isn't wanted (Particle Sprint). */
+  alsoFits?: boolean;
   prompt: ReactNode;
   /** Ids in `prompt` that describe the text box. */
   describedBy: string;
@@ -66,10 +69,10 @@ export function TypedCard({
   }, [current.id]);
 
   useEffect(() => {
-    if (!retry) return;
+    if (!retry && !alsoFits) return;
     inputRef.current?.focus();
     inputRef.current?.select();
-  }, [current.id, retry]);
+  }, [current.id, retry, alsoFits]);
 
   // On the next frame, so the verdict is in the live region before focus moves,
   // and only if the Learner has not moved elsewhere on the page.
@@ -151,11 +154,11 @@ export function TypedCard({
         <div role="status" aria-live="polite" className="flex min-h-6 items-start gap-2">
           {settled ? (
             verdict
-          ) : retry ? (
+          ) : retry || alsoFits ? (
             <>
               <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-foreground" />
               <span className="text-body font-semibold text-foreground">
-                <T k="practice.checkSpelling" />
+                <T k={alsoFits ? "practice.particleAlsoFits" : "practice.checkSpelling"} />
               </span>
             </>
           ) : null}

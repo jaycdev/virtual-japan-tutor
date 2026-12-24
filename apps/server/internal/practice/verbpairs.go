@@ -161,7 +161,7 @@ func validateScene(sc Scene) error {
 
 // hasOneBlank reports whether text has exactly one ＿＿＿ blank.
 func hasOneBlank(text string) bool {
-	return strings.Count(text, clozeBlank) == 1 && strings.Count(text, "＿") == strings.Count(clozeBlank, "＿")
+	return strings.Count(text, blankMark) == 1 && strings.Count(text, "＿") == strings.Count(blankMark, "＿")
 }
 
 // normaliseAnswer is applied to both sides before comparing: NFKC, no

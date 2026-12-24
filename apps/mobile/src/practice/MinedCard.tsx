@@ -1,19 +1,19 @@
 // One Mined Sentence Recall word on the phone (web twin:
 // apps/web/src/practice/MinedCard.tsx).
 import {
+  answerVerdictLine,
   displayPrompt,
-  fillScene,
-  sceneVerdictLine,
+  fillBlank,
   type AnswerFeedback,
   type ExerciseView,
   type MinedView,
   type PracticeView,
 } from "@vjt/core";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 
 import { T } from "../components/Text.tsx";
-import { Icon } from "../components/ui/icon.tsx";
 import { useJapaneseFont } from "../japaneseFont/index.tsx";
+import { Instruction, VerdictBlock } from "./shared.tsx";
 import { TypedCard, type TypedActions } from "./TypedCard.tsx";
 
 export function MinedCard({
@@ -36,7 +36,7 @@ export function MinedCard({
       retry={mined.retry}
       prompt={
         <>
-          <T k="exercise.mined_word" className="text-small text-muted-foreground" />
+          <Instruction current={current} />
           <Text testID="practice-prompt" className={`text-display text-foreground ${jp.regular}`}>
             {displayPrompt(current.prompt)}
           </Text>
@@ -56,22 +56,16 @@ export function MinedCard({
 function Verdict({ prompt, feedback }: { prompt: string; feedback: AnswerFeedback }) {
   const jp = useJapaneseFont();
   const { correct, answerText, meaning } = feedback;
-  const tone = correct ? "text-success" : "text-destructive";
-
   return (
-    <>
-      <Icon name={correct ? "circle-check" : "circle-x"} size="sm" className={tone} />
-      <View className="min-w-0 flex-1 gap-2">
-        <T {...sceneVerdictLine(feedback)} className={`text-body font-semibold ${tone}`} />
-        {answerText === undefined ? null : (
-          <Text testID="scene-japanese" className={`text-body text-foreground ${jp.regular}`}>
-            {fillScene(prompt, answerText)}
-          </Text>
-        )}
-        {meaning ? (
-          <T k="practice.meaning" params={{ meaning }} className="text-small text-muted-foreground" />
-        ) : null}
-      </View>
-    </>
+    <VerdictBlock correct={correct} line={answerVerdictLine(feedback)}>
+      {answerText === undefined ? null : (
+        <Text testID="scene-japanese" className={`text-body text-foreground ${jp.regular}`}>
+          {fillBlank(prompt, answerText)}
+        </Text>
+      )}
+      {meaning ? (
+        <T k="practice.meaning" params={{ meaning }} className="text-small text-muted-foreground" />
+      ) : null}
+    </VerdictBlock>
   );
 }

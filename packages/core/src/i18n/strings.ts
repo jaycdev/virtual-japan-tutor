@@ -61,12 +61,12 @@ export const strings = {
   "errors.no_story": { en: "No story", ja: "物語《ものがたり》がありません" },
   "errors.practice_no_items": { en: "No items to practice", ja: "練習《れんしゅう》できる項目《こうもく》がありません" },
   "errors.kanji_detective_no_items": {
-    en: "No N3 words are made only of kanji you know yet",
-    ja: "知《し》っている漢字《かんじ》だけでできたN3の言葉《ことば》はまだありません",
+    en: "No new N3 words are made only of kanji you know or N5 and N4 kanji",
+    ja: "知《し》っている漢字《かんじ》かN5・N4の漢字《かんじ》だけでできた新《あたら》しいN3の言葉《ことば》はありません",
   },
   "errors.synonym_showdown_no_items": {
     en: "Synonym Showdown needs the Grammar Catalogue, which isn't imported yet",
-    ja: "類義語《るいぎご》対決《たいけつ》に必要《ひつよう》な文法《ぶんぽう》カタログが、まだ取《と》り込《こ》まれていません",
+    ja: "類義語《るいぎご》対決《たいけつ》には文法《ぶんぽう》カタログが必要《ひつよう》ですが、まだ取《と》り込《こ》まれていません",
   },
   "errors.listening_dictation_no_items": {
     en: "Listening Dictation needs a Story you have read. Read one and mark it Read, then try again",
@@ -75,6 +75,10 @@ export const strings = {
   "errors.mined_recall_no_items": {
     en: "Mined Sentence Recall needs a Mined Sentence with a word it can blank. Mine a sentence, then try again",
     ja: "採集文《さいしゅうぶん》の穴埋《あなう》めには、言葉《ことば》を抜《ぬ》ける採集《さいしゅう》した文《ぶん》が必要《ひつよう》です。文《ぶん》を採集《さいしゅう》してから、もう一度《いちど》試《ため》してください",
+  },
+  "errors.particle_sprint_no_items": {
+    en: "Particle Sprint needs the Grammar Catalogue, which isn't imported yet",
+    ja: "助詞《じょし》スプリントには文法《ぶんぽう》カタログが必要《ひつよう》ですが、まだ取《と》り込《こ》まれていません",
   },
   "errors.already_answered": { en: "Already answered", ja: "すでに回答《かいとう》しました" },
   "errors.duplicate_name": { en: "Duplicate name", ja: "同《おな》じ名前《なまえ》がすでに使《つか》われています" },
@@ -92,8 +96,8 @@ export const strings = {
   "errors.no_ai_provider": { en: "No AI provider", ja: "AIプロバイダーがありません" },
   // Read Aloud: the speech provider's failures, one line per code.
   "errors.speech_not_assigned": {
-    en: "No speech provider is assigned",
-    ja: "音声《おんせい》のAIプロバイダーが設定《せってい》されていません",
+    en: "No speech provider is assigned; choose one in Settings",
+    ja: "音声《おんせい》のAIプロバイダーがありません。設定《せってい》で選《えら》んでください",
   },
   "errors.speech_auth": {
     en: "The speech provider rejected the API key",
@@ -432,6 +436,10 @@ export const strings = {
   "exercise.mined_word": {
     en: "Type the missing word.",
     ja: "抜《ぬ》けている言葉《ことば》を入力《にゅうりょく》してください。",
+  },
+  "exercise.particle": {
+    en: "Type the missing particle.",
+    ja: "抜《ぬ》けている助詞《じょし》を入力《にゅうりょく》してください。",
   },
   "exercise.kanji_word": { en: "Type the reading.", ja: "読《よ》みを入力《にゅうりょく》してください。" },
   "exercise.kanji_word_meaning": { en: "Pick the meaning.", ja: "意味《いみ》を選《えら》んでください。" },
@@ -1029,7 +1037,7 @@ export const strings = {
   "practice.again": { en: "Practice again", ja: "もう一度《いちど》練習《れんしゅう》" },
 
   // — The Speed-Run, web and mobile —
-  "practice.speedRunStart": { en: "Speed-Run", ja: "スピードラン" },
+  "practice.speedRun": { en: "Speed-Run", ja: "スピードラン" },
   "practice.speedRunIntro": {
     en: "Type the right verb of a transitive and intransitive pair, one short scene at a time.",
     ja: "短《みじか》い場面《ばめん》を読《よ》んで、自他動詞《じたどうし》ペアの正《ただ》しい動詞《どうし》を入力《にゅうりょく》します。",
@@ -1070,8 +1078,8 @@ export const strings = {
   "practice.modesHeading": { en: "Practice Modes", ja: "練習《れんしゅう》モード" },
   "practice.kanjiDetective": { en: "Kanji Detective", ja: "漢字《かんじ》探偵《たんてい》" },
   "practice.kanjiDetectiveIntro": {
-    en: "Work out the reading and meaning of new N3 words made of kanji you know.",
-    ja: "知《し》っている漢字《かんじ》でできた新《あたら》しいN3の言葉《ことば》の読《よ》みと意味《いみ》を考《かんが》えます。",
+    en: "Work out the reading and meaning of new N3 words made of kanji you know, or N5 and N4 kanji.",
+    ja: "知《し》っている漢字《かんじ》やN5・N4の漢字《かんじ》でできた新《あたら》しいN3の言葉《ことば》の読《よ》みと意味《いみ》を考《かんが》えます。",
   },
   "practice.kanjiDetectiveBuilding": {
     en: "Finding words for Kanji Detective…",
@@ -1129,6 +1137,22 @@ export const strings = {
   },
   "practice.minedRecallMissed": { en: "Missed words", ja: "間違《まちが》えた言葉《ことば》" },
   "practice.minedSource": { en: "Source: {source}", ja: "出典《しゅってん》: {source}" },
+  "practice.particleSprint": { en: "Particle Sprint", ja: "助詞《じょし》スプリント" },
+  "practice.particleSprintIntro": {
+    en: "Type the particle missing from a short sentence.",
+    ja: "短《みじか》い文《ぶん》の抜《ぬ》けている助詞《じょし》を入力《にゅうりょく》します。",
+  },
+  "practice.particleSprintBuilding": {
+    en: "Building your Particle Sprint…",
+    ja: "助詞《じょし》スプリントを作《つく》っています…",
+  },
+  "practice.particleSprintComplete": { en: "Particle Sprint complete", ja: "助詞《じょし》スプリント完了《かんりょう》" },
+  "practice.particleSprintMissed": { en: "Missed particles", ja: "間違《まちが》えた助詞《じょし》" },
+  "practice.particleAlsoFits": {
+    en: "That can fit too, but another particle is wanted",
+    ja: "それも使《つか》えますが、ここでは別《べつ》の助詞《じょし》です",
+  },
+  "practice.particleOthers": { en: "Also accepted: {particles}", ja: "ほかの正解《せいかい》: {particles}" },
   "practice.playAgain": { en: "Play again", ja: "もう一度《いちど》聞《き》く" },
   "practice.playSlower": { en: "Slower", ja: "ゆっくり" },
   "practice.audioLoading": { en: "Loading the audio…", ja: "音声《おんせい》を読《よ》み込《こ》んでいます…" },

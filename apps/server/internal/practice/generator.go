@@ -12,7 +12,6 @@ import (
 const (
 	instructionRecognition = "What does this mean?"
 	instructionCloze       = "Which pattern completes the sentence?"
-	clozeBlank             = "＿＿＿" // three full-width underscores
 )
 
 // minExerciseOptions is the fewest options an Exercise may ship with: a
@@ -155,12 +154,11 @@ func (g *generator) addCloze(ctx context.Context, key mastery.ItemKey) (bool, er
 		return false, nil
 	}
 
-	runes := []rune(cloze.Sentence)
 	ex := Exercise{
 		ID:              g.nextID(),
 		Kind:            ExerciseGrammarCloze,
 		Item:            key,
-		Prompt:          string(runes[:cloze.SpanStart]) + clozeBlank + string(runes[cloze.SpanEnd:]),
+		Prompt:          blankOut(cloze.Sentence, cloze.SpanStart, cloze.SpanEnd),
 		Instruction:     instructionCloze,
 		Options:         opts,
 		CorrectOptionID: correctID,

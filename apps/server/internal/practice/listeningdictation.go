@@ -25,7 +25,6 @@ const (
 	minDictationRunes = 8
 	maxDictationRunes = 60
 
-	dictationBlank       = "＿＿＿"
 	instructionDictation = "Type the missing word."
 )
 
@@ -37,7 +36,8 @@ var (
 	ErrNoSpeech = &Error{Status: 409, Code: "speech_not_assigned", Message: "No AI provider is assigned to speech; choose one in Settings to use Listening Dictation."}
 )
 
-// DictationSentence is a sentence of a Story the Learner has opened.
+// DictationSentence is a sentence of a Story the Learner has marked Read or
+// answered comprehension questions on.
 type DictationSentence struct {
 	StoryID uuid.UUID
 	Index   int // position in the Story, as the sentence audio route takes it
@@ -110,12 +110,11 @@ func (s *Service) StartListeningDictation(ctx context.Context, userID uuid.UUID,
 
 	exercises := make([]Exercise, len(run))
 	for i, p := range run {
-		runes := []rune(p.sentence.JA)
 		exercises[i] = Exercise{
 			ID:          "e" + strconv.Itoa(i+1),
 			Kind:        ExerciseDictation,
 			Item:        p.item,
-			Prompt:      string(runes[:p.word.Start]) + dictationBlank + string(runes[p.word.End:]),
+			Prompt:      blankOut(p.sentence.JA, p.word.Start, p.word.End),
 			Instruction: instructionDictation,
 			Dictation: &DictationAnswer{
 				StoryID:       p.sentence.StoryID.String(),
@@ -135,7 +134,8 @@ func (s *Service) StartListeningDictation(ctx context.Context, userID uuid.UUID,
 }
 
 // selectDictation picks up to DictationSize sentences, the weakest words first:
-// no Item and no sentence twice.
+// no Item and no sentence twice, and none whose prompt shows another's answer
+// or whose answer another's prompt shows.
 func selectDictation(sentences []DictationSentence, scored []mastery.ScoredItem, rng *rand.Rand) []dictationPick {
 	known := map[mastery.ItemKey]float64{}
 	for _, it := range scored {
@@ -173,6 +173,7 @@ func selectDictation(sentences []DictationSentence, scored []mastery.ScoredItem,
 	usedItems, usedSentences := map[mastery.ItemKey]bool{}, map[place]bool{}
 	perStory := map[uuid.UUID]int{}
 	var run []dictationPick
+	var picked []blanked
 	// The second pass lifts the per-Story limit for a run still short.
 	for _, limit := range []int{dictationPerStory, DictationSize} {
 		for _, c := range candidates {
@@ -180,9 +181,11 @@ func selectDictation(sentences []DictationSentence, scored []mastery.ScoredItem,
 			if len(run) == DictationSize {
 				break
 			}
-			if usedItems[c.item] || usedSentences[at] || perStory[at.story] >= limit {
+			next := blanked{blankOut(c.sentence.JA, c.word.Start, c.word.End), c.word.Surface}
+			if usedItems[c.item] || usedSentences[at] || perStory[at.story] >= limit || givesAway(picked, next) {
 				continue
 			}
+			picked = append(picked, next)
 			usedItems[c.item], usedSentences[at] = true, true
 			perStory[at.story]++
 			run = append(run, c)
@@ -202,31 +205,4 @@ func shortKana(s string) bool {
 	return utf8.RuneCountInString(s) <= 2 && strings.IndexFunc(s, func(r rune) bool {
 		return !unicode.In(r, unicode.Hiragana, unicode.Katakana) && r != 'ー'
 	}) < 0
-}
-
-// submitDictation marks a text, a give-up or a skip. The caller holds s.mu and
-// has checked the exercise is open.
-func (s *Service) submitDictation(ctx context.Context, sess *Session, idx int, in Input) (AnswerResult, error) {
-	ex := sess.Exercises[idx]
-	switch {
-	case in.OptionID != nil:
-		return AnswerResult{}, BadRequestError("exercise %q is answered with text, giveUp or skip", ex.ID)
-	case in.Skip:
-		return s.finish(ctx, sess, idx, Answer{Skipped: true})
-	case in.GiveUp:
-		return s.finish(ctx, sess, idx, Answer{Verdict: VerdictUnrecognised})
-	}
-	verdict, retry, err := s.markTyped(ctx, sess, idx, *in.Text, func(answer string) string {
-		if matchesAny([]string{ex.Dictation.Answer, ex.Dictation.Reading}, answer) {
-			return VerdictCorrect
-		}
-		return VerdictUnrecognised
-	})
-	if err != nil {
-		return AnswerResult{}, err
-	}
-	if retry {
-		return AnswerResult{Verdict: verdict, Retry: true, State: sess.State}, nil
-	}
-	return s.finish(ctx, sess, idx, Answer{GivenText: *in.Text, Verdict: verdict, Correct: verdict == VerdictCorrect})
 }

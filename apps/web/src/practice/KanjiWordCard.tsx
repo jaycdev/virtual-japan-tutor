@@ -2,7 +2,6 @@
 // Show answer ends at the reading step, so that step also shows a verdict.
 import {
   readingVerdictLine,
-  useT,
   type AnswerFeedback,
   type ExerciseView,
   type KanjiWordView,
@@ -14,6 +13,7 @@ import { useId } from "react";
 import { T } from "@/components/Text.tsx";
 import { cn } from "@/lib/utils";
 import { ChoiceCard } from "./ChoiceCard.tsx";
+import { Instruction } from "./shared.tsx";
 import { TypedCard, type TypedActions } from "./TypedCard.tsx";
 
 export function KanjiWordCard({
@@ -28,7 +28,6 @@ export function KanjiWordCard({
   word: KanjiWordView;
   onAnswer: (exerciseId: string, optionId: string) => void;
 }) {
-  const { language } = useT();
   const promptId = useId();
   const feedback = current.feedback;
   const written = (
@@ -67,9 +66,7 @@ export function KanjiWordCard({
       describedBy={promptId}
       prompt={
         <>
-          <p className="text-small text-muted-foreground">
-            {language === "en" ? current.instruction : <T k="exercise.kanji_word" />}
-          </p>
+          <Instruction current={current} />
           {written}
         </>
       }

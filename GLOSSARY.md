@@ -107,7 +107,7 @@ _Japanese_: 練習モード
 _Avoid_: Game, mini-game, quiz
 
 **Kanji Detective**:
-A Practice Mode where the Learner works out the reading and then the meaning of N3 words they don't know yet, made only of kanji they do know.
+A Practice Mode where the Learner works out the reading and then the meaning of N3 words they don't know yet, made only of kanji they know. A short run is filled with words that also use N5 and N4 kanji, which they may not know.
 _Japanese_: 漢字探偵
 _Avoid_: Kanji quiz
 

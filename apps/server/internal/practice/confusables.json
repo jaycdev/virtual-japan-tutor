@@ -30,7 +30,7 @@
         }
       }
     ],
-    "scenes": [
+    "sentences": [
       {
         "id": "cause-seide-1",
         "answer": "seide",
@@ -106,7 +106,7 @@
         }
       }
     ],
-    "scenes": [
+    "sentences": [
       {
         "id": "occasion-uchini-1",
         "answer": "uchini",
@@ -182,7 +182,7 @@
         }
       }
     ],
-    "scenes": [
+    "sentences": [
       {
         "id": "judgement-hazu-1",
         "answer": "hazu",
@@ -258,7 +258,7 @@
         }
       }
     ],
-    "scenes": [
+    "sentences": [
       {
         "id": "timing-mama-1",
         "answer": "mama",
@@ -334,7 +334,7 @@
         }
       }
     ],
-    "scenes": [
+    "sentences": [
       {
         "id": "change-kotonishita-1",
         "answer": "kotonishita",
@@ -410,7 +410,7 @@
         }
       }
     ],
-    "scenes": [
+    "sentences": [
       {
         "id": "purpose-tameni-1",
         "answer": "tameni",
@@ -486,7 +486,7 @@
         }
       }
     ],
-    "scenes": [
+    "sentences": [
       {
         "id": "emphasis-sae-1",
         "answer": "sae",
@@ -550,7 +550,7 @@
         "entSeq": 1594400
       }
     ],
-    "scenes": [
+    "sentences": [
       {
         "id": "adverbs-hakkiri-1",
         "answer": "hakkiri",

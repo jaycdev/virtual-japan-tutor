@@ -14,6 +14,7 @@ const (
 	ModeSynonymShowdown    = "synonym_showdown"
 	ModeListeningDictation = "listening_dictation"
 	ModeMinedRecall        = "mined_recall"
+	ModeParticleSprint     = "particle_sprint"
 )
 
 // modes maps each mode to the builder of its session.
@@ -24,6 +25,7 @@ var modes = map[string]func(*Service, context.Context, uuid.UUID, int64) (string
 	ModeSynonymShowdown:    (*Service).StartSynonymShowdown,
 	ModeListeningDictation: (*Service).StartListeningDictation,
 	ModeMinedRecall:        (*Service).StartMinedRecall,
+	ModeParticleSprint:     (*Service).StartParticleSprint,
 }
 
 // Start builds a session of the given mode; "" is ModeFocus.

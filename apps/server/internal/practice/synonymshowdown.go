@@ -25,13 +25,6 @@ const (
 // ErrNoConfusables answers a start when no expression has an Item.
 var ErrNoConfusables = &Error{Status: 409, Code: "synonym_showdown_no_items", Message: "Synonym Showdown needs the Grammar Catalogue, which isn't imported yet."}
 
-// Expression preference within a set, best first.
-const (
-	showdownKnown = iota
-	showdownUnknown
-	showdownGraduated
-)
-
 // ConfusableAnswer is what a confusable Exercise shows besides its options.
 type ConfusableAnswer struct {
 	Cue    string
@@ -40,10 +33,10 @@ type ConfusableAnswer struct {
 }
 
 type showdownPick struct {
-	set   *ConfusableSet
-	word  Expression
-	item  mastery.ItemKey
-	scene ConfusableScene
+	set      *ConfusableSet
+	word     Expression
+	item     mastery.ItemKey
+	sentence ConfusableSentence
 }
 
 // StartSynonymShowdown starts a run. The same seed and data build the same run.
@@ -83,11 +76,11 @@ func (s *Service) StartSynonymShowdown(ctx context.Context, userID uuid.UUID, se
 			ID:              "e" + strconv.Itoa(i+1),
 			Kind:            ExerciseConfusable,
 			Item:            p.item,
-			Prompt:          p.scene.Text,
+			Prompt:          p.sentence.Text,
 			Instruction:     instructionConfusable,
 			Options:         options,
 			CorrectOptionID: correctID,
-			Confusable:      &ConfusableAnswer{Cue: p.scene.Cue, Answer: p.word.Text, Reason: p.scene.Reason},
+			Confusable:      &ConfusableAnswer{Cue: p.sentence.Cue, Answer: p.word.Text, Reason: p.sentence.Reason},
 		}
 	}
 	return s.putSession(ctx, &Session{
@@ -128,20 +121,7 @@ func (s *Service) expressionItems(ctx context.Context, sets []ConfusableSet) (ma
 // selectConfusables picks up to two expressions of each set, no Item twice,
 // one sentence for each, ordered so that a set never follows itself.
 func selectConfusables(sets []ConfusableSet, items map[string]mastery.ItemKey, scored []mastery.ScoredItem, rng *rand.Rand) []showdownPick {
-	known := map[mastery.ItemKey]mastery.ScoredItem{}
-	for _, it := range scored {
-		known[it.Item.Key] = it
-	}
-	rank := func(key mastery.ItemKey) (int, float64) {
-		it, ok := known[key]
-		switch {
-		case !ok:
-			return showdownUnknown, 0
-		case it.Graduated:
-			return showdownGraduated, it.Mastery
-		}
-		return showdownKnown, it.Mastery
-	}
+	rank := ranker(scored)
 
 	used := map[mastery.ItemKey]bool{}
 	var run []showdownPick
@@ -165,9 +145,9 @@ func selectConfusables(sets []ConfusableSet, items map[string]mastery.ItemKey, s
 			return am < bm
 		})
 		for _, w := range free[:min(showdownPerSet, len(free))] {
-			scenes := slices.DeleteFunc(slices.Clone(set.Scenes), func(sc ConfusableScene) bool { return sc.Answer != w.ID })
+			sentences := slices.DeleteFunc(slices.Clone(set.Sentences), func(c ConfusableSentence) bool { return c.Answer != w.ID })
 			used[items[w.Text]] = true
-			run = append(run, showdownPick{set: set, word: w, item: items[w.Text], scene: scenes[rng.Intn(len(scenes))]})
+			run = append(run, showdownPick{set: set, word: w, item: items[w.Text], sentence: sentences[rng.Intn(len(sentences))]})
 		}
 	}
 	spread(run, func(p showdownPick) string { return p.set.ID }, rng)

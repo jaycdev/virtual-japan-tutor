@@ -737,8 +737,9 @@ export interface paths {
          *     With `mode: verb_pairs` the session is a Speed-Run instead: up to 15 `verb_pair` Exercises, each a curated Scene whose missing verb the Learner types. Verbs the Learner knows least come first and other Verb Pairs fill the rest, so it never answers `practice_no_items`. No AI Provider is involved.
          *     With `mode: kanji_detective` it is a Kanji Detective run: up to 10 `kanji_word` Exercises, each an N3 word the Learner doesn't know yet, written only in kanji they do know (N5 and N4 kanji fill a short run). The Learner types the reading, then picks the meaning. No AI Provider is involved.
          *     With `mode: synonym_showdown` it is a Synonym Showdown run: up to 16 `confusable` Exercises, two curated sentences for each Confusable Set, the answers the Learner knows least first. No AI Provider is involved.
-         *     With `mode: listening_dictation` it is a Listening Dictation run: up to 10 `dictation` Exercises, sentences of the Stories the Learner has opened, each missing a Known word they know least first. The sentence is heard through `GET /stories/{storyId}/sentences/{index}/audio`, so it needs an AI Provider for speech.
+         *     With `mode: listening_dictation` it is a Listening Dictation run: up to 10 `dictation` Exercises, sentences of the Stories the Learner has marked Read or answered comprehension questions on, each missing a Known word they know least first. The sentence is heard through `GET /stories/{storyId}/sentences/{index}/audio`, so it needs an AI Provider for speech.
          *     With `mode: mined_recall` it is a Mined Sentence Recall run: up to 10 `mined_word` Exercises, each one of the Learner's own Mined Sentences with a Target Word blanked, the words they know least first. A Target Word whose whole inflected form can't be located exactly once is skipped. No AI Provider is involved.
+         *     With `mode: particle_sprint` it is a Particle Sprint run: 15 `particle` Exercises, curated sentences each missing one particle the Learner types, the weakest particles first and no particle more than 4 times. A sentence whose Grammar Point isn't in the catalogue is skipped. No AI Provider is involved.
          */
         post: operations["startPracticeSession"];
         delete?: never;
@@ -784,7 +785,7 @@ export interface paths {
         put?: never;
         /**
          * Answer one exercise of a Practice Session
-         * @description Records the answer, appends the result to the Practice Record, and reports whether it was right. An option Exercise is answered with `optionId`; a `verb_pair` one with `text`, or `giveUp` to see the answer. A `dictation` one also takes `skip`, which finishes it without recording anything. A `kanji_word` takes `text` or `giveUp` at its `reading` step and `optionId` at its `meaning` step; settling the reading records nothing and the result's `step` says the Exercise is still open. The first unrecognised `text` returns `retry`, records nothing and keeps it open. The result is written at most once per exercise: re-answering a finished one is `already_answered`. When the last exercise is finished the session completes.
+         * @description Records the answer, appends the result to the Practice Record, and reports whether it was right. An option Exercise is answered with `optionId`; a `verb_pair`, `mined_word` or `particle` one with `text`, or `giveUp` to see the answer. A `particle` that could also fit returns `also_fits` with `retry`: it records nothing and uses no try. Particle results are written once per Grammar Point, when the last of its sentences in the run is finished. A `dictation` one also takes `skip`, which finishes it without recording anything. A `kanji_word` takes `text` or `giveUp` at its `reading` step and `optionId` at its `meaning` step; settling the reading records nothing and the result's `step` says the Exercise is still open. The first unrecognised `text` returns `retry`, records nothing and keeps it open. The result is written at most once per exercise: re-answering a finished one is `already_answered`. When the last exercise is finished the session completes.
          */
         post: operations["answerPracticeExercise"];
         delete?: never;
@@ -1635,10 +1636,10 @@ export interface components {
         /** @description Session options. Everything is optional: an empty body (or no body at all) starts a Focus Set session with a server-chosen seed. */
         PracticeSessionStart: {
             /**
-             * @description `focus` (the default) is the usual Practice Session from the Focus Set; `verb_pairs` is a Speed-Run of transitive and intransitive Verb Pairs; `kanji_detective` is a run of unknown N3 words made of known kanji; `synonym_showdown` is a run of sentences, each picking between the expressions of a Confusable Set; `listening_dictation` is a run of Story sentences heard with one word missing from the text; `mined_recall` is a run of the Learner's Mined Sentences with a Target Word missing.
+             * @description `focus` (the default) is the usual Practice Session from the Focus Set; `verb_pairs` is a Speed-Run of transitive and intransitive Verb Pairs; `kanji_detective` is a run of unknown N3 words made of known kanji; `synonym_showdown` is a run of sentences, each picking between the expressions of a Confusable Set; `listening_dictation` is a run of Story sentences heard with one word missing from the text; `mined_recall` is a run of the Learner's Mined Sentences with a Target Word missing; `particle_sprint` is a run of sentences each missing a particle.
              * @enum {string}
              */
-            mode?: "focus" | "verb_pairs" | "kanji_detective" | "synonym_showdown" | "listening_dictation" | "mined_recall";
+            mode?: "focus" | "verb_pairs" | "kanji_detective" | "synonym_showdown" | "listening_dictation" | "mined_recall" | "particle_sprint";
             /**
              * Format: int64
              * @description Makes item selection, distractor choice and option order deterministic — the same seed and Focus Set produce the same session; for a Speed-Run, the same seed and Known Items produce the same run. Omit for a server-chosen seed.
@@ -1658,20 +1659,20 @@ export interface components {
             /** @description Present once the session is complete. */
             results?: components["schemas"]["PracticeResults"];
         };
-        /** @description One Exercise. `recognition` shows a Known Item in Japanese with four English meaning options; `grammar_cloze` shows a Grammar Point's example sentence with the pattern replaced by ＿＿＿ and pattern variants as options; `verb_pair` shows a Scene with a ＿＿＿ blank, a `cue` and the `form` wanted, and has no options because the Learner types the answer; `kanji_word` shows an N3 word and takes two answers, the typed reading and then a picked meaning, as told by `step`; `confusable` shows a sentence with a ＿＿＿ blank, a `cue` and the three expressions of a Confusable Set as options. The correct answer is never sent before the exercise is finished — once answered, `chosenOptionId` and `correctOptionId` (or, for `verb_pair`, `givenText`, `answerText`, `partnerText`, `reason` and `verdict`) reveal both sides so a resumed session shows the same feedback; a finished `confusable` also has `answerText` and `reason`. `dictation` shows a Story sentence with one word replaced by ＿＿＿, to be heard (`storyId`, `sentenceIndex`) and typed; once finished it has `answerText` and `translation`. `mined_word` shows a Mined Sentence with a Target Word replaced by ＿＿＿, its `source` and a `cue`, to be typed; once finished it has `answerText` and `meaning`. */
+        /** @description One Exercise. `recognition` shows a Known Item in Japanese with four English meaning options; `grammar_cloze` shows a Grammar Point's example sentence with the pattern replaced by ＿＿＿ and pattern variants as options; `verb_pair` shows a Scene with a ＿＿＿ blank, a `cue` and the `form` wanted, and has no options because the Learner types the answer; `kanji_word` shows an N3 word and takes two answers, the typed reading and then a picked meaning, as told by `step`; `confusable` shows a sentence with a ＿＿＿ blank, a `cue` and the three expressions of a Confusable Set as options. The correct answer is never sent before the exercise is finished — once answered, `chosenOptionId` and `correctOptionId` (or, for `verb_pair`, `givenText`, `answerText`, `partnerText`, `reason` and `verdict`) reveal both sides so a resumed session shows the same feedback; a finished `confusable` also has `answerText` and `reason`. `dictation` shows a Story sentence with one word replaced by ＿＿＿, to be heard (`storyId`, `sentenceIndex`) and typed; once finished it has `answerText` and `translation`. `mined_word` shows a Mined Sentence with a Target Word replaced by ＿＿＿, its `source` and a `cue`, to be typed; once finished it has `answerText` and `meaning`. `particle` shows a sentence with a particle replaced by ＿＿＿ and a `cue`, to be typed; once finished it has `answerText`, `reason` and, when there are several, `otherAnswers`. */
         PracticeExercise: {
             /** @description The exercise id within its session, used when answering. */
             id: string;
             /** @enum {string} */
-            kind: "recognition" | "grammar_cloze" | "verb_pair" | "kanji_word" | "confusable" | "dictation" | "mined_word";
+            kind: "recognition" | "grammar_cloze" | "verb_pair" | "kanji_word" | "confusable" | "dictation" | "mined_word" | "particle";
             itemKind: components["schemas"]["ItemKind"];
-            /** @description The Focus Set item ref this exercise practises (same addressing as the Practice Record). Empty on a `dictation` or `mined_word` Exercise until it is finished, as it would name the word. */
+            /** @description The Focus Set item ref this exercise practises (same addressing as the Practice Record). Empty on a `confusable`, `dictation`, `mined_word` or `particle` Exercise until it is finished, as it would give the answer away. */
             itemRef: string;
-            /** @description The Japanese side: the vocabulary's kanji form (reading when it has none), the kanji, the example sentence with the grammar pattern replaced by ＿＿＿, the Scene with the verb replaced by ＿＿＿, or the Story or Mined Sentence with the word replaced by ＿＿＿. */
+            /** @description The Japanese side: the vocabulary's kanji form (reading when it has none), the kanji, the example sentence with the grammar pattern replaced by ＿＿＿, the Scene with the verb replaced by ＿＿＿, or the Story or Mined Sentence with the word replaced by ＿＿＿, or a sentence with a particle replaced by ＿＿＿. */
             prompt: string;
-            /** @description What to do, in English ("What does this mean?" / "Which pattern completes the sentence?" / "Type the missing verb." / "Type the reading." / "Pick the meaning." / "Pick the expression that fits." / "Type the missing word."). */
+            /** @description What to do, in English ("What does this mean?" / "Which pattern completes the sentence?" / "Type the missing verb." / "Type the reading." / "Pick the meaning." / "Pick the expression that fits." / "Type the missing word." / "Type the missing particle."). */
             instruction?: string;
-            /** @description Absent for `verb_pair`, and for `kanji_word` until its `meaning` step. */
+            /** @description Absent for `verb_pair`, `dictation`, `mined_word` and `particle`, and for `kanji_word` until its `meaning` step. */
             options?: components["schemas"]["PracticeOption"][];
             answered: boolean;
             /** @description Present once answered — whether the Learner's choice was right. */
@@ -1680,7 +1681,7 @@ export interface components {
             chosenOptionId?: string;
             /** @description Present once answered — the option that holds the right answer. */
             correctOptionId?: string;
-            /** @description `verb_pair` and `confusable` — the English meaning of the sentence. `mined_word` — the sentence's translation, or the word's first dictionary meaning. */
+            /** @description `verb_pair` and `confusable` — the English meaning of the sentence. `mined_word` — the sentence's translation, or the word's first dictionary meaning. `particle` — the English meaning. */
             cue?: string;
             /** @description `mined_word` only — the Mined Sentence's Source. Absent when it has none, or would name the word. */
             source?: string;
@@ -1689,14 +1690,16 @@ export interface components {
             blankHasParticle?: boolean;
             /** @description Typed exercises only — how many unrecognised texts were sent. 1 on an exercise still waiting for text means the free retry is used. */
             attempts?: number;
-            /** @description `verb_pair`, `dictation` and `mined_word`, once answered — what the Learner typed. Absent after `giveUp` and `skip`. */
+            /** @description `verb_pair`, `dictation`, `mined_word` and `particle`, once answered — what the Learner typed. Absent after `giveUp` and `skip`. */
             givenText?: string;
-            /** @description `verb_pair`, `confusable`, `dictation` and `mined_word`, once answered — the answer to fill the blank with. `kanji_word`, from the `meaning` step on or once answered — the reading. */
+            /** @description `verb_pair`, `confusable`, `dictation`, `mined_word` and `particle`, once answered — the answer to fill the blank with. `kanji_word`, from the `meaning` step on or once answered — the reading. */
             answerText?: string;
             /** @description `verb_pair` only, once answered — the same blank with the other verb of the pair. */
             partnerText?: string;
-            /** @description `verb_pair` and `confusable`, once answered — why only that answer fits, in English. */
+            /** @description `verb_pair`, `confusable` and `particle`, once answered — why the answer fits, in English. */
             reason?: string;
+            /** @description `particle` only, once answered — the other accepted particles. Absent when there is only one. */
+            otherAnswers?: string[];
             verdict?: components["schemas"]["PracticeVerdict"];
             step?: components["schemas"]["PracticeStep"];
             /** @description `kanji_word` only, with `answerText` — whether the reading step was right. */
@@ -1731,7 +1734,7 @@ export interface components {
             id: string;
             text: string;
         };
-        /** @description Exactly one of `optionId`, `text`, `giveUp` (true) and `skip` (true) must be sent, and it must suit the exercise kind and step: `optionId` for `recognition`, `grammar_cloze`, `confusable` and the `meaning` step of `kanji_word`; `text` or `giveUp` for `verb_pair` and the `reading` step of `kanji_word`; `text`, `giveUp` or `skip` for `dictation`. */
+        /** @description Exactly one of `optionId`, `text`, `giveUp` (true) and `skip` (true) must be sent, and it must suit the exercise kind and step: `optionId` for `recognition`, `grammar_cloze`, `confusable` and the `meaning` step of `kanji_word`; `text` or `giveUp` for `verb_pair`, `mined_word`, `particle` and the `reading` step of `kanji_word`; `text`, `giveUp` or `skip` for `dictation`. */
         PracticeAnswer: {
             exerciseId: string;
             optionId?: string;
@@ -1747,17 +1750,17 @@ export interface components {
             /** @description Sent when a picked answer finishes an Exercise; lets the UI reveal the right answer after a miss. */
             correctOptionId?: string;
             verdict?: components["schemas"]["PracticeVerdict"];
-            /** @description Typed answers only — true when the text was not recognised and the exercise is still open: nothing was recorded and the Learner may try again. */
+            /** @description Typed answers only — true when the text was not recognised, or is a particle that also fits, and the exercise is still open: nothing was recorded and the Learner may try again. */
             retry?: boolean;
             /** @description `kanji_word` only, present while the Exercise is still open — the step it now waits for. `meaning` after a settled reading, which `correct` reports on. */
             step?: components["schemas"]["PracticeStep"];
             state: components["schemas"]["PracticeState"];
         };
         /**
-         * @description How a typed answer was marked: right, the other verb of the pair (`verb_pair` only), or neither. `giveUp` finishes as `unrecognised`.
+         * @description How a typed answer was marked: right, the other verb of the pair (`verb_pair` only), a particle that could also fit but isn't wanted or any other particle (both `particle` only), or none of these. `giveUp` finishes as `unrecognised`.
          * @enum {string}
          */
-        PracticeVerdict: "correct" | "partner" | "unrecognised";
+        PracticeVerdict: "correct" | "partner" | "unrecognised" | "also_fits" | "other_particle";
         /**
          * @description A Practice Session's state — complete once every Exercise has been answered. Its value after each answer is what the answer result reports.
          * @enum {string}
@@ -3736,7 +3739,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description There is nothing to build the session from: the Focus Set is empty (code `practice_no_items`), no N3 word is made only of kanji the Learner knows (code `kanji_detective_no_items`), the Grammar Catalogue isn't imported (code `synonym_showdown_no_items`), no opened Story has a usable sentence (code `listening_dictation_no_items`), no AI Provider is assigned to speech (code `speech_not_assigned`, `listening_dictation` only), or no Mined Sentence has a Target Word that can be blanked (code `mined_recall_no_items`) */
+            /** @description There is nothing to build the session from: the Focus Set is empty (code `practice_no_items`), no new N3 word is made only of kanji the Learner knows or N5 and N4 kanji (code `kanji_detective_no_items`), the Grammar Catalogue isn't imported (code `synonym_showdown_no_items`), no Story marked Read or with questions answered has a usable sentence (code `listening_dictation_no_items`), no AI Provider is assigned to speech (code `speech_not_assigned`, `listening_dictation` only), no Mined Sentence has a Target Word that can be blanked (code `mined_recall_no_items`), or no Particle Sprint sentence's Grammar Point is in the catalogue (code `particle_sprint_no_items`) */
             409: {
                 headers: {
                     [name: string]: unknown;

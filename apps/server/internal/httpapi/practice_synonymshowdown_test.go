@@ -30,6 +30,10 @@ func TestSynonymShowdownOverHTTP(t *testing.T) {
 	_, raw := o.get(t, sess.Id)
 	assertOnly(t, raw, 0, confusableBase...)
 	first := sess.Exercises[0]
+	// The Item ref would name the right expression.
+	if first.ItemRef != "" {
+		t.Fatalf("item ref before the answer = %q", first.ItemRef)
+	}
 	if first.Kind != api.Confusable || *first.Instruction != "Pick the expression that fits." || len(*first.Options) != 3 {
 		t.Fatalf("exercise = %+v", first)
 	}
@@ -48,7 +52,7 @@ func TestSynonymShowdownOverHTTP(t *testing.T) {
 			right = option.Text
 		}
 	}
-	if *ex.AnswerText != right || *ex.Reason == "" || *ex.Cue == "" {
+	if ex.ItemRef == "" || *ex.AnswerText != right || *ex.Reason == "" || *ex.Cue == "" {
 		t.Fatalf("finished = %+v", ex)
 	}
 }

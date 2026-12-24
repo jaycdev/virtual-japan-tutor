@@ -15,7 +15,8 @@ import (
 )
 
 // Kanji Detective: the Learner types the reading, then picks the meaning, of
-// N3 words they don't know yet made only of kanji they do know (issue #161).
+// N3 words they don't know yet made only of kanji they do know, filling a short
+// run with words that also use N5 and N4 kanji (issue #161).
 const (
 	// KanjiDetectiveSize is how many words a run holds.
 	KanjiDetectiveSize = 10
@@ -31,7 +32,7 @@ const (
 )
 
 // ErrNoKanjiWords answers a Kanji Detective start when no word qualifies.
-var ErrNoKanjiWords = &Error{Status: 409, Code: "kanji_detective_no_items", Message: "No N3 words are made only of kanji you know yet."}
+var ErrNoKanjiWords = &Error{Status: 409, Code: "kanji_detective_no_items", Message: "No new N3 words are made only of kanji you know or N5 and N4 kanji."}
 
 // excludedFormTags are JMdict's outdated, irregular and search-only tags on
 // kanji forms and readings.
@@ -258,12 +259,7 @@ func (s *Service) submitKanjiWord(ctx context.Context, sess *Session, idx int, i
 	case in.GiveUp:
 		return s.finish(ctx, sess, idx, Answer{Verdict: VerdictUnrecognised})
 	}
-	verdict, retry, err := s.markTyped(ctx, sess, idx, *in.Text, func(answer string) string {
-		if matchesAny(ex.Detective.Accept, answer) {
-			return VerdictCorrect
-		}
-		return VerdictUnrecognised
-	})
+	verdict, retry, err := s.markTyped(ctx, sess, idx, *in.Text, accepting(ex.Detective.Accept...))
 	if err != nil {
 		return AnswerResult{}, err
 	}
