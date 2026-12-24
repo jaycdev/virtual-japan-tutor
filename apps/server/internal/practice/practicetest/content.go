@@ -26,6 +26,9 @@ type Content struct {
 
 	Stretch map[uuid.UUID][]mastery.ItemKey // Boosting List stretch fixtures
 
+	N3       []practice.DetectiveWord // Kanji Detective words
+	Beginner []string                 // N5/N4 kanji
+
 	mu    sync.Mutex
 	Calls []string // every lookup, in call order, for assertions
 }

@@ -69,7 +69,7 @@ describe("usePractice Speed-Run", () => {
 
   it("starts a Speed-Run and exposes its mode and Scene fields", async () => {
     const { result, bodies } = await setup([201, run([scene("e1")])]);
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     expect(bodies[0]).toEqual({ mode: "verb_pairs" });
     expect(result.current.mode).toBe("verb_pairs");
     expect(result.current.current?.scene).toEqual({
@@ -96,7 +96,7 @@ describe("usePractice Speed-Run", () => {
       [200, verdict("partner")],
       [200, run([done("e1", { correct: false, verdict: "partner", givenText: "を開けた" }), scene("e2")])],
     );
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     let landed: boolean | undefined;
     await act(async () => {
       landed = await result.current.submitText("e1", "を開けた");
@@ -116,7 +116,7 @@ describe("usePractice Speed-Run", () => {
 
   it("does not send an empty text", async () => {
     const { result, fetchImpl } = await setup([201, run([scene("e1")])]);
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     await act(async () => {
       expect(await result.current.submitText("e1", "")).toBe(false);
       expect(await result.current.submitText("e1", " \u3000")).toBe(false);
@@ -130,7 +130,7 @@ describe("usePractice Speed-Run", () => {
       [200, verdict("unrecognised", { retry: true })],
       "offline",
     );
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     await act(async () => {
       expect(await result.current.submitText("e1", "あけ")).toBe(true);
     });
@@ -141,7 +141,7 @@ describe("usePractice Speed-Run", () => {
 
   it("knows the free retry is used after a reload", async () => {
     const { result } = await setup([201, run([scene("e1", { attempts: 1 })])]);
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     expect(result.current.current?.scene?.retry).toBe(true);
   });
 
@@ -152,7 +152,7 @@ describe("usePractice Speed-Run", () => {
       "offline",
       [200, run([done("e1", { correct: false, verdict: "unrecognised", givenText: undefined })])],
     );
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     await act(async () => {
       await result.current.giveUp("e1");
     });
@@ -168,7 +168,7 @@ describe("usePractice Speed-Run", () => {
 
   it("reports a failed post as not landed", async () => {
     const { result } = await setup([201, run([scene("e1")])], "offline");
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     await act(async () => {
       expect(await result.current.submitText("e1", "が開いた")).toBe(false);
     });
@@ -184,7 +184,7 @@ describe("usePractice Speed-Run", () => {
       [200, verdict("correct", { state: "complete" })],
       [200, run([done("e1"), done("e2")])],
     );
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     expect(result.current.elapsedMs).toBeNull();
     now = 5_000;
     await act(async () => {
@@ -207,7 +207,7 @@ describe("usePractice Retry", () => {
 
   async function lose(...replies: Parameters<typeof setup>) {
     const env = await setup(...replies);
-    await act(() => env.result.current.startSpeedRun());
+    await act(() => env.result.current.start(undefined, "verb_pairs"));
     await act(async () => {
       await env.result.current.submitText("e1", "あけ");
     });
@@ -275,7 +275,7 @@ describe("usePractice Retry", () => {
       [200, verdict("correct", { state: "complete" })],
       [200, run([done("e1")])],
     );
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     await act(async () => {
       await result.current.submitText("e1", "あけ");
     });
@@ -293,7 +293,7 @@ describe("usePractice Retry", () => {
       [409, { code: "already_answered", message: "That exercise was already answered." }],
       [200, run([done("e1"), scene("e2")])],
     );
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     await act(async () => {
       expect(await result.current.submitText("e1", "が開いた")).toBe(true);
     });
@@ -305,7 +305,7 @@ describe("usePractice Retry", () => {
 
   it("with nothing unconfirmed, only re-reads the session", async () => {
     const { result, fetchImpl } = await setup([201, run([scene("e1")])], [200, run([scene("e1")])]);
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     await act(() => result.current.retry());
     expect(posts(fetchImpl)).toEqual(["POST", "GET"]);
   });
@@ -374,7 +374,7 @@ describe("usePractice Retry", () => {
       [200, verdict("correct")],
       [200, run([done("e1"), scene("e2")])],
     );
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     await act(async () => {
       await result.current.submitText("e1", "が開いた");
     });
@@ -386,7 +386,7 @@ describe("usePractice Retry", () => {
       201,
       run([done("e1", { intransitiveWord: "開く", transitiveWord: "開ける" }), scene("e2")]),
     ]);
-    await act(() => result.current.startSpeedRun());
+    await act(() => result.current.start(undefined, "verb_pairs"));
     expect(result.current.exercises[0]?.feedback?.pair).toEqual({ intransitive: "開く", transitive: "開ける" });
     expect(result.current.exercises[1]?.feedback).toBeNull();
   });

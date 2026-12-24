@@ -1,33 +1,33 @@
 import type { ApiClient } from "@vjt/api-client";
 import {
   displayPrompt,
-  exerciseInstructionKey,
   pluralEn,
+  PRACTICE_MODES,
   usePractice,
   useT,
-  type ExerciseView,
+  type PracticeMode,
   type PracticeView,
-  type StringKey,
-  type TranslateParams,
+  type RunMode,
 } from "@vjt/core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type ViewInstance } from "react-native";
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useJapaneseFont } from "./japaneseFont/index.tsx";
 import { Icon } from "./components/ui/icon.tsx";
 import { T } from "./components/Text.tsx";
+import { ChoiceCard } from "./practice/ChoiceCard.tsx";
+import { KanjiWordCard } from "./practice/KanjiWordCard.tsx";
+import { RunResults } from "./practice/RunResults.tsx";
 import { SceneCard } from "./practice/SceneCard.tsx";
-import { Card, PrimaryAction, SecondaryAction, SessionProgress } from "./practice/shared.tsx";
-import { SpeedRunResults } from "./practice/SpeedRunResults.tsx";
+import { Card, PrimaryAction, SecondaryAction } from "./practice/shared.tsx";
 import { EmptyState, InlineError, Skeleton } from "./state/states.tsx";
 
 /**
  * Practice Sessions (issue #9; rebuilt on the new design for issue #46): one
  * session drawn from the Focus Set, one exercise at a time on a centred card,
  * every answer recorded server-side. The exercise on screen stays up after
- * answering so the Learner sees what was right; Continue moves on. A Speed-Run
- * is the same session with typed Scenes (practice/SceneCard.tsx).
+ * answering so the Learner sees what was right; Continue moves on. A Practice
+ * Mode is the same session with its own cards (practice/).
  *
  * Styling is design-token classes only (plan §3): no palette colours, no
  * inline font sizes. `seed` carries the Story deep link (see practiceSeedForStory).
@@ -64,22 +64,18 @@ export function Practice({
   // must start that session too instead of leaving the old one up
   // (#46 review B4). The ref still swallows Strict Mode's double effect.
   const startedSeed = useRef<number | undefined>(undefined);
-  // The seed the current session started with, so "Practice again" runs the
-  // same session the deep link asked for rather than a server-chosen one.
-  const sessionSeed = useRef<number | undefined>(undefined);
-
   const startSession = useCallback(
-    (startSeed?: number) => {
-      sessionSeed.current = startSeed;
+    (startSeed?: number, mode?: PracticeMode) => {
       setShownId(null);
-      void practice.start(startSeed);
+      void practice.start(startSeed, mode);
     },
     [practice],
   );
 
-  const startRun = () => {
+  // "Go again" and Retry after a failed start repeat the last one asked for.
+  const startAgain = () => {
     setShownId(null);
-    void practice.startSpeedRun();
+    void practice.again();
   };
 
   useEffect(() => {
@@ -106,7 +102,7 @@ export function Practice({
     void practice.answer(exerciseId, optionId);
   };
 
-  const answerScene = (exerciseId: string, text: string) => {
+  const answerTyped = (exerciseId: string, text: string) => {
     setShownId(exerciseId);
     void practice.submitText(exerciseId, text);
   };
@@ -116,19 +112,29 @@ export function Practice({
     void practice.giveUp(exerciseId);
   };
 
-  const speedRun = practice.mode === "verb_pairs";
-  const practiceAgain = () => (speedRun ? startRun() : startSession(sessionSeed.current));
+  const runMode = PRACTICE_MODES.find((m) => m.mode === practice.mode);
 
   const shown = shownId ? practice.exercises.find((ex) => ex.id === shownId) : undefined;
   // After the session completes, the card stays up only while the last answer's
   // feedback is on screen; otherwise the results (or the empty state) show.
   const card = practice.state === "done" ? (shown?.feedback ? shown : null) : (shown ?? practice.current);
-  const sceneUp = practice.state === "active" || practice.state === "done" ? Boolean(card?.scene) : false;
-  // While a Scene is up, keep the bottom of the card (the box, its buttons and
+  const typedUp =
+    (practice.state === "active" || practice.state === "done") &&
+    Boolean(card?.scene || card?.kanji?.step === "reading");
+  // While a text box is up, keep the bottom of the card (the box, its buttons and
   // Continue) in view as the keyboard or the feedback changes the space.
   const followScene = () => {
-    if (sceneUp) scrollRef.current?.scrollToEnd({ animated: true });
+    if (typedUp) scrollRef.current?.scrollToEnd({ animated: true });
   };
+
+  const typed = card && {
+    onContinue,
+    onRetry: () => void practice.retry(),
+    onSubmit: (text: string) => answerTyped(card.id, text),
+    onGiveUp: () => showAnswer(card.id),
+  };
+  // Once done, the card is only up to show the last answer.
+  const pick = practice.state === "done" ? () => undefined : answerShown;
 
   return (
     // Android draws edge to edge, so the window does not resize for the
@@ -148,32 +154,32 @@ export function Practice({
           {practice.state === "idle" || practice.state === "error" ? (
             <StartPractice
               error={practice.error}
-              onRetry={() => (speedRun ? startRun() : startSession())}
+              onRetry={startAgain}
               onStart={() => startSession()}
-              onStartSpeedRun={startRun}
+              onStartMode={(mode) => startSession(undefined, mode)}
             />
           ) : practice.state === "starting" ? (
-            <StartingCard speedRun={speedRun} />
+            <StartingCard mode={runMode} />
           ) : card?.scene ? (
-            <SceneCard
+            <SceneCard key={card.id} practice={practice} current={card} scene={card.scene} {...typed!} />
+          ) : card?.kanji ? (
+            <KanjiWordCard
               key={card.id}
               practice={practice}
               current={card}
-              scene={card.scene}
-              onContinue={onContinue}
-              onRetry={() => void practice.retry()}
-              onSubmit={(text) => answerScene(card.id, text)}
-              onGiveUp={() => showAnswer(card.id)}
+              word={card.kanji}
+              onAnswer={pick}
+              {...typed!}
             />
           ) : card ? (
             // The final answer's feedback stays on screen until Continue, so the
             // Learner sees the last exercise's result too.
-            <ActivePractice
+            <ChoiceCard
               practice={practice}
               current={card}
               onContinue={onContinue}
               onRetry={() => void practice.retry()}
-              onAnswer={practice.state === "done" ? () => undefined : answerShown}
+              onAnswer={pick}
             />
           ) : practice.exercises.length === 0 ? (
             // The Focus Set had nothing to build from: not a stuck session, a
@@ -181,10 +187,10 @@ export function Practice({
             // would otherwise read as a 0-of-0 score (#46 review).
             <NothingToPractise onOpenWordLists={onOpenWordLists} />
           ) : practice.state === "done" ? (
-            speedRun ? (
-              <SpeedRunResults practice={practice} onAgain={practiceAgain} />
+            runMode ? (
+              <RunResults practice={practice} mode={runMode} onAgain={startAgain} />
             ) : (
-              <PracticeResults practice={practice} onAgain={practiceAgain} />
+              <PracticeResults practice={practice} onAgain={startAgain} />
             )
           ) : (
             <T k="practice.next" className="text-body text-muted-foreground" />
@@ -199,12 +205,12 @@ function StartPractice({
   error,
   onRetry,
   onStart,
-  onStartSpeedRun,
+  onStartMode,
 }: {
   error: string | null;
   onRetry: () => void;
   onStart: () => void;
-  onStartSpeedRun: () => void;
+  onStartMode: (mode: RunMode["mode"]) => void;
 }) {
   const { tp } = useT();
   return (
@@ -216,22 +222,27 @@ function StartPractice({
         accessibilityLabel={tp("practice.start")}
         onPress={onStart}
       />
-      <View className="gap-2 border-t border-border pt-3">
-        <T k="practice.speedRunIntro" className="text-body text-muted-foreground" />
-        <SecondaryAction
-          label={<T k="practice.speedRunStart" className="text-body font-semibold text-secondary-foreground" />}
-          accessibilityLabel={tp("practice.speedRunStart")}
-          onPress={onStartSpeedRun}
-        />
+      <View className="gap-3 border-t border-border pt-3">
+        <T k="practice.modesHeading" accessibilityRole="header" className="text-small font-semibold text-foreground" />
+        {PRACTICE_MODES.map((mode) => (
+          <View key={mode.mode} className="gap-2">
+            <T k={mode.intro} className="text-body text-muted-foreground" />
+            <SecondaryAction
+              label={<T k={mode.name} className="text-body font-semibold text-secondary-foreground" />}
+              accessibilityLabel={tp(mode.name)}
+              onPress={() => onStartMode(mode.mode)}
+            />
+          </View>
+        ))}
       </View>
     </Card>
   );
 }
 
-function StartingCard({ speedRun }: { speedRun: boolean }) {
+function StartingCard({ mode }: { mode: RunMode | undefined }) {
   return (
     <Card>
-      <T k={speedRun ? "practice.speedRunBuilding" : "practice.building"} className="text-body text-muted-foreground" />
+      <T k={mode?.building ?? "practice.building"} className="text-body text-muted-foreground" />
       <Skeleton lines={4} lineHeight={24} />
     </Card>
   );
@@ -247,167 +258,6 @@ function NothingToPractise({ onOpenWordLists }: { onOpenWordLists?: () => void }
         onAction={onOpenWordLists}
       />
     </Card>
-  );
-}
-
-function ActivePractice({
-  practice,
-  current,
-  onContinue,
-  onRetry,
-  onAnswer,
-}: {
-  practice: PracticeView;
-  current: ExerciseView;
-  onContinue: () => void;
-  onRetry: () => void;
-  onAnswer: (exerciseId: string, optionId: string) => void;
-}) {
-  const jp = useJapaneseFont();
-  const { language, tp } = useT();
-  const feedback = current.feedback;
-  // English keeps the server's own instruction sentence; a known kind gets its
-  // table entry in the other languages (issue #125).
-  const instructionKey = language === "en" ? null : exerciseInstructionKey(current.kind);
-  // Settled once the answer landed; pending covers the request in flight, so
-  // a double-click cannot post the same answer twice.
-  const settled = feedback !== null;
-  const locked = settled || practice.pending;
-  // S5: when an answer lands, focus moves to Continue — a screen-reader user
-  // is left at the control that advances without hunting for it. Only the
-  // not-settled→settled transition fires, so a page that reloads onto already
-  // answered content does not steal focus on load.
-  const continueRef = useRef<ViewInstance | null>(null);
-  const wasSettled = useRef(false);
-  useEffect(() => {
-    if (settled && !wasSettled.current) continueRef.current?.focus();
-    wasSettled.current = settled;
-  }, [settled]);
-  return (
-    <View className="gap-4">
-      <SessionProgress practice={practice} current={current} />
-      <Card>
-        {instructionKey === null ? (
-          // English (and any kind the table has never seen) keeps the server's
-          // own sentence; Japanese renders the table entry through <T> so it
-          // carries furigana (web parity, issue #125).
-          <Text className="text-small text-muted-foreground">{current.instruction}</Text>
-        ) : (
-          <T k={instructionKey} className="text-small text-muted-foreground" />
-        )}
-        {/* The prompt is Learner content, never translated or annotated; the
-            testID marks it for the furigana coverage check, as web's lang="ja" does. */}
-        <Text testID="practice-prompt" className={`text-display text-foreground ${jp.regular}`}>
-          {displayPrompt(current.prompt)}
-        </Text>
-        {feedback ? (
-          <View
-            // The verdict appears on its own: a polite live region announces
-            // it without interrupting, on both hosts (S5). The role prop (not
-            // accessibilityRole="status", which RCTText rejects on Android).
-            accessibilityLiveRegion="polite"
-            role="status"
-            aria-live="polite"
-            className="flex-row flex-wrap items-center gap-2"
-          >
-            <Icon
-              name={feedback.correct ? "circle-check" : "circle-x"}
-              size="sm"
-              className={feedback.correct ? "text-success" : "text-destructive"}
-            />
-            <T
-              {...feedbackEntry(current, feedback)}
-              className={`text-body font-semibold ${feedback.correct ? "text-success" : "text-destructive"}`}
-            />
-          </View>
-        ) : null}
-        <View className="gap-2">
-          {current.options.map((opt) => {
-            const chosen = feedback !== null && feedback.chosenOptionId === opt.id;
-            const right = feedback !== null && feedback.correctOptionId === opt.id;
-            return (
-              <OptionButton
-                key={opt.id}
-                label={opt.text}
-                state={feedback === null ? "open" : right ? "correct" : chosen ? "wrong" : "dim"}
-                disabled={locked}
-                onPress={() => onAnswer(current.id, opt.id)}
-              />
-            );
-          })}
-        </View>
-        {/* A failed answer POST or failed session refresh surfaces in place
-            with an explicit Retry (plan §5), not as a silent stuck card
-            (#46 review B3). */}
-        {practice.error ? <InlineError message={practice.error} onRetry={onRetry} /> : null}
-        {settled ? (
-          <PrimaryAction
-            label={<T k="practice.continue" className="text-body font-semibold text-primary-foreground" />}
-            accessibilityLabel={tp("practice.continue")}
-            icon="chevron-right"
-            onPress={onContinue}
-            innerRef={continueRef}
-          />
-        ) : null}
-      </Card>
-    </View>
-  );
-}
-
-/**
- * The feedback line's table entry. A miss names the right answer outright — a
- * marker on the option list alone was too easy to miss (#46 review S1). The
- * entry draws through <T>, furigana and all: T hides its reading columns from
- * assistive tech, so the surrounding live region still announces the plain
- * sentence.
- */
-function feedbackEntry(
-  current: ExerciseView,
-  feedback: NonNullable<ExerciseView["feedback"]>,
-): { k: StringKey; params?: TranslateParams } {
-  if (feedback.correct) return { k: "practice.correct" };
-  const answer = current.options.find((opt) => opt.id === feedback.correctOptionId)?.text;
-  return answer
-    ? { k: "practice.notQuiteAnswer", params: { answer } }
-    : { k: "practice.notQuite" };
-}
-
-function OptionButton({
-  label,
-  state,
-  disabled,
-  onPress,
-}: {
-  label: string;
-  state: "open" | "correct" | "wrong" | "dim";
-  disabled: boolean;
-  onPress: () => void;
-}) {
-  const border =
-    state === "correct" ? "border-success" : state === "wrong" ? "border-destructive" : "border-border";
-  // P1: option text sits at the body step (16/24) — title-sized options made
-  // the card louder than the prompt it answers.
-  const text =
-    state === "correct"
-      ? "text-body text-success"
-      : state === "wrong"
-        ? "text-body text-destructive"
-        : "text-body text-foreground";
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      // One row, equal padding top and bottom, content centred (S4): the old
-      // flex-wrap let an option's line sit lopsided inside the box.
-      className={`min-h-11 flex-row items-center justify-center gap-2 rounded-md border bg-card px-4 py-3 active:opacity-80 ${border}${state === "dim" ? " opacity-50" : ""}`}
-    >
-      {state === "correct" ? <Icon name="circle-check" size="sm" className="text-success" /> : null}
-      {state === "wrong" ? <Icon name="circle-x" size="sm" className="text-destructive" /> : null}
-      <Text className={`${text} leading-none`}>{label}</Text>
-    </Pressable>
   );
 }
 

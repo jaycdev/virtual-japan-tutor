@@ -6,19 +6,19 @@ import (
 	"unicode/utf8"
 )
 
-// Verdicts on a verb_pair answer, matching the OpenAPI enum.
+// Verdicts on a typed answer, matching the OpenAPI enum.
 const (
 	VerdictCorrect      = "correct"
-	VerdictPartner      = "partner" // the other verb of the pair
+	VerdictPartner      = "partner" // verb_pair only: the other verb of the pair
 	VerdictUnrecognised = "unrecognised"
 )
 
 const (
 	// maxAnswerRunes bounds a typed answer; real ones are a few runes.
 	maxAnswerRunes = 100
-	// sceneTries is how many unrecognised texts finish a Scene: the first is
-	// free, so a typo does not lower Mastery.
-	sceneTries = 2
+	// typedTries is how many unrecognised texts settle a typed answer: the
+	// first is free, so a typo does not lower Mastery.
+	typedTries = 2
 )
 
 // submitScene marks a text or a give-up on a verb_pair exercise. The caller
@@ -31,34 +31,52 @@ func (s *Service) submitScene(ctx context.Context, sess *Session, idx int, in In
 		return s.finish(ctx, sess, idx, Answer{Verdict: VerdictUnrecognised})
 	}
 
-	if utf8.RuneCountInString(*in.Text) > maxAnswerRunes {
-		return AnswerResult{}, BadRequestError("text must be at most %d characters", maxAnswerRunes)
+	verdict, retry, err := s.markTyped(ctx, sess, idx, *in.Text, func(answer string) string {
+		return mark(sess.Exercises[idx].Scene, answer)
+	})
+	if err != nil {
+		return AnswerResult{}, err
 	}
-	answer := normaliseAnswer(*in.Text)
-	if answer == "" {
-		return AnswerResult{}, BadRequestError("text must not be empty")
-	}
-	verdict := mark(sess.Exercises[idx].Scene, answer)
-	if verdict == VerdictUnrecognised {
-		sess.Attempts[idx]++
-		if sess.Attempts[idx] < sceneTries {
-			if err := s.sessions.Put(ctx, sess); err != nil {
-				return AnswerResult{}, err
-			}
-			return AnswerResult{Verdict: verdict, Retry: true, State: sess.State}, nil
-		}
+	if retry {
+		return AnswerResult{Verdict: verdict, Retry: true, State: sess.State}, nil
 	}
 	return s.finish(ctx, sess, idx, Answer{GivenText: *in.Text, Verdict: verdict, Correct: verdict == VerdictCorrect})
+}
+
+// markTyped judges a typed answer for any typed Exercise kind: classify names
+// the verdict on the normalised text. An unrecognised one uses up a try; retry
+// means nothing is settled and the Exercise stays open. The caller holds s.mu.
+func (s *Service) markTyped(ctx context.Context, sess *Session, idx int, text string, classify func(string) string) (verdict string, retry bool, err error) {
+	if utf8.RuneCountInString(text) > maxAnswerRunes {
+		return "", false, BadRequestError("text must be at most %d characters", maxAnswerRunes)
+	}
+	answer := normaliseAnswer(text)
+	if answer == "" {
+		return "", false, BadRequestError("text must not be empty")
+	}
+	verdict = classify(answer)
+	if verdict != VerdictUnrecognised {
+		return verdict, false, nil
+	}
+	sess.Attempts[idx]++
+	if sess.Attempts[idx] >= typedTries {
+		return verdict, false, nil
+	}
+	return verdict, true, s.sessions.Put(ctx, sess)
+}
+
+// matchesAny reports whether a normalised answer is on the accept list.
+func matchesAny(accept []string, answer string) bool {
+	return slices.ContainsFunc(accept, func(s string) bool { return normaliseAnswer(s) == answer })
 }
 
 // mark compares a normalised answer with the Scene's lists; it neither
 // conjugates nor guesses.
 func mark(scene *Scene, answer string) string {
-	matches := func(s string) bool { return normaliseAnswer(s) == answer }
 	switch {
-	case slices.ContainsFunc(scene.Accept, matches):
+	case matchesAny(scene.Accept, answer):
 		return VerdictCorrect
-	case slices.ContainsFunc(scene.Partner, matches):
+	case matchesAny(scene.Partner, answer):
 		return VerdictPartner
 	}
 	return VerdictUnrecognised

@@ -1,0 +1,51 @@
+/**
+ * The Practice Modes listed on the Practice screen, with the text each uses and
+ * how its missed list reads. Shared by web and mobile.
+ */
+import type { StringKey } from "./i18n/strings.ts";
+import { missedKanjiWords } from "./kanjiDetective.ts";
+import { missedPairs } from "./speedRun.ts";
+import type { ExerciseView, PracticeMode } from "./usePractice.ts";
+
+/** One line of a results screen's missed list. */
+export interface MissedRow {
+  key: string;
+  japanese: string;
+  /** Learning content, never translated. */
+  english?: string;
+}
+
+export interface RunMode {
+  mode: Exclude<PracticeMode, "focus">;
+  name: StringKey;
+  intro: StringKey;
+  building: StringKey;
+  complete: StringKey;
+  missedHeading: StringKey;
+  missed(exercises: readonly ExerciseView[]): MissedRow[];
+}
+
+export const PRACTICE_MODES: readonly RunMode[] = [
+  {
+    mode: "verb_pairs",
+    name: "practice.speedRunStart",
+    intro: "practice.speedRunIntro",
+    building: "practice.speedRunBuilding",
+    complete: "practice.speedRunComplete",
+    missedHeading: "practice.speedRunMissed",
+    missed: (exercises) =>
+      missedPairs(exercises).map(({ intransitive, transitive }) => ({
+        key: `${intransitive} ${transitive}`,
+        japanese: `${intransitive} / ${transitive}`,
+      })),
+  },
+  {
+    mode: "kanji_detective",
+    name: "practice.kanjiDetective",
+    intro: "practice.kanjiDetectiveIntro",
+    building: "practice.kanjiDetectiveBuilding",
+    complete: "practice.kanjiDetectiveComplete",
+    missedHeading: "practice.kanjiDetectiveMissed",
+    missed: missedKanjiWords,
+  },
+];

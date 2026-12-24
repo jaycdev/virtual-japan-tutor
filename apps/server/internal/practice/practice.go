@@ -9,7 +9,9 @@
 // skipped and counted.
 //
 // A Speed-Run (speedrun.go) is the other session: typed answers to curated
-// Verb Pair Scenes (verbpairs.go, docs/adr/0022), marked by marking.go.
+// Verb Pair Scenes (verbpairs.go, docs/adr/0022), marked by marking.go. Each
+// Practice Mode has its own file and a row in modes.go; typed answers of any
+// kind go through Service.markTyped.
 //
 // Sessions are short-lived server state behind the SessionStore interface:
 // today an in-memory TTL store, so a Postgres-backed store can come later
@@ -23,6 +25,7 @@ package practice
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -37,6 +40,7 @@ const (
 	ExerciseRecognition  = "recognition"
 	ExerciseGrammarCloze = "grammar_cloze"
 	ExerciseVerbPair     = "verb_pair"
+	ExerciseKanjiWord    = "kanji_word"
 
 	StateInProgress = "in_progress"
 	StateComplete   = "complete"
@@ -148,6 +152,11 @@ type Content interface {
 	// are exercised for recognition but never enter the Known Item
 	// universe, so they cannot distort Story coverage.
 	StretchItems(ctx context.Context, userID uuid.UUID, salt int64, limit int) ([]mastery.ItemKey, error)
+
+	// N3Words lists every N3 dictionary entry, ordered by entry, and
+	// BeginnerKanji the N5 and N4 kanji (Kanji Detective).
+	N3Words(ctx context.Context) ([]DetectiveWord, error)
+	BeginnerKanji(ctx context.Context) ([]string, error)
 }
 
 // ResultWriter appends one Exercise result to the Practice Record. The
@@ -180,13 +189,16 @@ type Exercise struct {
 	Scene *Scene
 	// Pair is the Scene's Verb Pair, shown once the exercise is finished.
 	Pair *VerbPair
+	// Detective is set for kanji_word only; its Options are sent from the
+	// meaning step on.
+	Detective *DetectiveAnswer
 }
 
 // Answer records a finished exercise.
 type Answer struct {
-	OptionID   string // option kinds only
+	OptionID   string // picked options only
 	GivenText  string // verb_pair only, as typed; "" after giving up
-	Verdict    string // verb_pair only
+	Verdict    string // a finishing typed answer or give-up only
 	Correct    bool
 	AnsweredAt time.Time
 }
@@ -204,7 +216,9 @@ type Session struct {
 	Exercises  []Exercise
 	Answers    []Answer // parallel to Exercises; zero value = not answered
 	Done       []bool   // parallel to Exercises; Done[i] = exercise i answered
-	Attempts   []int    // parallel to Exercises; unrecognised tries at a verb_pair
+	Attempts   []int    // parallel to Exercises; unrecognised typed tries
+	// ReadingSteps is parallel to Exercises; used by kanji_word.
+	ReadingSteps []ReadingStep
 }
 
 func (s *Session) clone() *Session {
@@ -217,6 +231,7 @@ func (s *Session) clone() *Session {
 	out.Answers = append([]Answer(nil), s.Answers...)
 	out.Done = append([]bool(nil), s.Done...)
 	out.Attempts = append([]int(nil), s.Attempts...)
+	out.ReadingSteps = append([]ReadingStep(nil), s.ReadingSteps...)
 	return &out
 }
 
@@ -240,8 +255,8 @@ type SessionStore interface {
 	Get(ctx context.Context, id string) (*Session, error)
 }
 
-// Input is what the Learner submitted: exactly one of the three. An option
-// kind takes OptionID; verb_pair takes Text or GiveUp.
+// Input is what the Learner submitted: exactly one of the three. A picked
+// answer takes OptionID; a typed one Text or GiveUp.
 type Input struct {
 	OptionID *string
 	Text     *string
@@ -251,8 +266,10 @@ type Input struct {
 // AnswerResult is the outcome of one submitted answer.
 type AnswerResult struct {
 	Correct         bool
-	CorrectOptionID string // option kinds only
-	Verdict         string // verb_pair only
+	CorrectOptionID string // finished exercises with options only
+	Verdict         string // typed answers only
+	// Step is the step a kanji_word is now waiting for; "" once finished.
+	Step string
 	// Retry means the exercise is still open and nothing was recorded.
 	Retry bool
 	State string
@@ -423,6 +440,7 @@ func (s *Service) putSession(ctx context.Context, sess *Session) (string, error)
 	sess.Answers = make([]Answer, len(sess.Exercises))
 	sess.Done = make([]bool, len(sess.Exercises))
 	sess.Attempts = make([]int, len(sess.Exercises))
+	sess.ReadingSteps = make([]ReadingStep, len(sess.Exercises))
 	if err := s.sessions.Put(ctx, sess); err != nil {
 		return "", err
 	}
@@ -442,8 +460,8 @@ func (s *Service) GetSession(ctx context.Context, userID uuid.UUID, id string) (
 }
 
 // Submit marks one answer. A finished exercise appends its result to the
-// Practice Record, and the session completes with the last one. A verb_pair's
-// first unrecognised text only uses up a try. Answering a finished exercise
+// Practice Record, and the session completes with the last one. The first
+// unrecognised text of a typed answer only uses up a try. Answering a finished exercise
 // is ErrAlreadyAnswered.
 func (s *Service) Submit(ctx context.Context, userID uuid.UUID, sessionID, exerciseID string, in Input) (AnswerResult, error) {
 	given := 0
@@ -482,18 +500,23 @@ func (s *Service) Submit(ctx context.Context, userID uuid.UUID, sessionID, exerc
 	}
 	ex := sess.Exercises[idx]
 
-	if ex.Kind == ExerciseVerbPair {
+	switch ex.Kind {
+	case ExerciseVerbPair:
 		return s.submitScene(ctx, sess, idx, in)
+	case ExerciseKanjiWord:
+		return s.submitKanjiWord(ctx, sess, idx, in)
 	}
 	if in.OptionID == nil {
 		return AnswerResult{}, BadRequestError("exercise %q is answered with an optionId", exerciseID)
 	}
-	for _, o := range ex.Options {
-		if o.ID == *in.OptionID {
-			return s.finish(ctx, sess, idx, Answer{OptionID: o.ID, Correct: o.ID == ex.CorrectOptionID})
-		}
+	if !hasOption(ex, *in.OptionID) {
+		return AnswerResult{}, BadRequestError("no option %q for exercise %q", *in.OptionID, exerciseID)
 	}
-	return AnswerResult{}, BadRequestError("no option %q for exercise %q", *in.OptionID, exerciseID)
+	return s.finish(ctx, sess, idx, Answer{OptionID: *in.OptionID, Correct: *in.OptionID == ex.CorrectOptionID})
+}
+
+func hasOption(ex Exercise, id string) bool {
+	return slices.ContainsFunc(ex.Options, func(o Option) bool { return o.ID == id })
 }
 
 // finish closes exercise idx with its answer and records the result.

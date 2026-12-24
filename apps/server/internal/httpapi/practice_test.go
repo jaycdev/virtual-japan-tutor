@@ -43,6 +43,8 @@ type practiceEnv struct {
 	store *masterytest.MemStore
 	focus *mastery.Service
 	uid   uuid.UUID // alice's user id, for fixtures
+
+	content *practicetest.Content
 }
 
 func newPracticeEnv(t *testing.T) *practiceEnv {
@@ -91,7 +93,7 @@ func newPracticeEnvWith(t *testing.T, mopts func(*mastery.Options), popts func(*
 
 	h := httpapi.New(fakeDB{}, authSvc, httpapi.WithFocusSet(focusSvc), httpapi.WithPractice(svc))
 	e := env{h: h, svc: authSvc, clock: clock}
-	return &practiceEnv{e: e, store: mem, focus: focusSvc, uid: alice.ID}
+	return &practiceEnv{e: e, store: mem, focus: focusSvc, uid: alice.ID, content: content}
 }
 
 // seedPracticeFixtures gives alice a three-item Focus Set whose exercises all
