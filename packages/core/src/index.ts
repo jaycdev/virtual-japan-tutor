@@ -12,11 +12,17 @@ export { usePractice } from "./usePractice.ts";
 export type {
   AnswerFeedback,
   ExerciseView,
+  KanjiWordView,
   PracticeMode,
   PracticeView,
   SceneView,
 } from "./usePractice.ts";
-export { fillScene, formatRunTime, longestStreak, missedPairs, sceneVerdictLine } from "./speedRun.ts";
+export { formatRunTime, longestStreak } from "./results.ts";
+export { PRACTICE_MODES } from "./practiceModes.ts";
+export type { MissedRow, RunMode } from "./practiceModes.ts";
+export { readingVerdictLine } from "./kanjiDetective.ts";
+export type { PracticeStep } from "./kanjiDetective.ts";
+export { fillScene, missedPairs, sceneVerdictLine } from "./speedRun.ts";
 export type { VerbPairWords } from "./speedRun.ts";
 export { displayPrompt, practiceSeedForStory } from "./practiceText.ts";
 export { fetchTodaysStory, useStory, useStorySettings, useTodaysStory } from "./useStory.ts";

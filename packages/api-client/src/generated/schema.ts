@@ -732,9 +732,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start a Practice Session or a Speed-Run
+         * Start a Practice Session or a Practice Mode
          * @description Builds a session of up to PRACTICE_SESSION_SIZE Exercises from the current Focus Set (issue #9): recognition questions — the Japanese item and four English meanings, the distractors drawn from the same Item kind at a similar JLPT Level — and grammar cloze questions, a Grammar Point's example sentence with the pattern blanked and pattern variants as choices. Items the set holds but the app has no content for (unlinked MaruMori items, grammar points with no example sentence) are skipped and counted in `skipped`. Pass `seed` to make exercise selection and option order deterministic; the server picks one when absent. A session lives in server memory for a bounded time (PRACTICE_SESSION_TTL); every answer is appended to the Practice Record, so Mastery and the Focus Set move as the Learner answers (docs/adr/0004).
          *     With `mode: verb_pairs` the session is a Speed-Run instead: up to 15 `verb_pair` Exercises, each a curated Scene whose missing verb the Learner types. Verbs the Learner knows least come first and other Verb Pairs fill the rest, so it never answers `practice_no_items`. No AI Provider is involved.
+         *     With `mode: kanji_detective` it is a Kanji Detective run: up to 10 `kanji_word` Exercises, each an N3 word the Learner doesn't know yet, written only in kanji they do know (N5 and N4 kanji fill a short run). The Learner types the reading, then picks the meaning. No AI Provider is involved.
          */
         post: operations["startPracticeSession"];
         delete?: never;
@@ -780,7 +781,7 @@ export interface paths {
         put?: never;
         /**
          * Answer one exercise of a Practice Session
-         * @description Records the answer, appends the result to the Practice Record, and reports whether it was right. An option Exercise is answered with `optionId`; a `verb_pair` one with `text`, or `giveUp` to see the answer. The first unrecognised `text` for a Scene returns `retry`, records nothing and keeps it open. The result is written at most once per exercise: re-answering a finished one is `already_answered`. When the last exercise is finished the session completes.
+         * @description Records the answer, appends the result to the Practice Record, and reports whether it was right. An option Exercise is answered with `optionId`; a `verb_pair` one with `text`, or `giveUp` to see the answer. A `kanji_word` takes `text` or `giveUp` at its `reading` step and `optionId` at its `meaning` step; settling the reading records nothing and the result's `step` says the Exercise is still open. The first unrecognised `text` returns `retry`, records nothing and keeps it open. The result is written at most once per exercise: re-answering a finished one is `already_answered`. When the last exercise is finished the session completes.
          */
         post: operations["answerPracticeExercise"];
         delete?: never;
@@ -1631,10 +1632,10 @@ export interface components {
         /** @description Session options. Everything is optional: an empty body (or no body at all) starts a Focus Set session with a server-chosen seed. */
         PracticeSessionStart: {
             /**
-             * @description `focus` (the default) is the usual Practice Session from the Focus Set; `verb_pairs` is a Speed-Run of transitive and intransitive Verb Pairs.
+             * @description `focus` (the default) is the usual Practice Session from the Focus Set; `verb_pairs` is a Speed-Run of transitive and intransitive Verb Pairs; `kanji_detective` is a run of unknown N3 words made of known kanji.
              * @enum {string}
              */
-            mode?: "focus" | "verb_pairs";
+            mode?: "focus" | "verb_pairs" | "kanji_detective";
             /**
              * Format: int64
              * @description Makes item selection, distractor choice and option order deterministic — the same seed and Focus Set produce the same session; for a Speed-Run, the same seed and Known Items produce the same run. Omit for a server-chosen seed.
@@ -1654,20 +1655,20 @@ export interface components {
             /** @description Present once the session is complete. */
             results?: components["schemas"]["PracticeResults"];
         };
-        /** @description One Exercise. `recognition` shows a Known Item in Japanese with four English meaning options; `grammar_cloze` shows a Grammar Point's example sentence with the pattern replaced by ＿＿＿ and pattern variants as options; `verb_pair` shows a Scene with a ＿＿＿ blank, a `cue` and the `form` wanted, and has no options because the Learner types the answer. The correct answer is never sent before the exercise is finished — once answered, `chosenOptionId` and `correctOptionId` (or, for `verb_pair`, `givenText`, `answerText`, `partnerText`, `reason` and `verdict`) reveal both sides so a resumed session shows the same feedback. */
+        /** @description One Exercise. `recognition` shows a Known Item in Japanese with four English meaning options; `grammar_cloze` shows a Grammar Point's example sentence with the pattern replaced by ＿＿＿ and pattern variants as options; `verb_pair` shows a Scene with a ＿＿＿ blank, a `cue` and the `form` wanted, and has no options because the Learner types the answer; `kanji_word` shows an N3 word and takes two answers, the typed reading and then a picked meaning, as told by `step`. The correct answer is never sent before the exercise is finished — once answered, `chosenOptionId` and `correctOptionId` (or, for `verb_pair`, `givenText`, `answerText`, `partnerText`, `reason` and `verdict`) reveal both sides so a resumed session shows the same feedback. */
         PracticeExercise: {
             /** @description The exercise id within its session, used when answering. */
             id: string;
             /** @enum {string} */
-            kind: "recognition" | "grammar_cloze" | "verb_pair";
+            kind: "recognition" | "grammar_cloze" | "verb_pair" | "kanji_word";
             itemKind: components["schemas"]["ItemKind"];
             /** @description The Focus Set item ref this exercise practises (same addressing as the Practice Record). */
             itemRef: string;
             /** @description The Japanese side: the vocabulary's kanji form (reading when it has none), the kanji, the example sentence with the grammar pattern replaced by ＿＿＿, or the Scene with the verb replaced by ＿＿＿. */
             prompt: string;
-            /** @description What to do, in English ("What does this mean?" / "Which pattern completes the sentence?" / "Type the missing verb."). */
+            /** @description What to do, in English ("What does this mean?" / "Which pattern completes the sentence?" / "Type the missing verb." / "Type the reading." / "Pick the meaning."). */
             instruction?: string;
-            /** @description Absent for `verb_pair`. */
+            /** @description Absent for `verb_pair`, and for `kanji_word` until its `meaning` step. */
             options?: components["schemas"]["PracticeOption"][];
             answered: boolean;
             /** @description Present once answered — whether the Learner's choice was right. */
@@ -1681,22 +1682,32 @@ export interface components {
             form?: components["schemas"]["PracticeVerbForm"];
             /** @description `verb_pair` only — whether the typed answer starts with the particle. */
             blankHasParticle?: boolean;
-            /** @description `verb_pair` only — how many unrecognised texts were sent. 1 on an unanswered exercise means the free retry is used. */
+            /** @description Typed exercises only — how many unrecognised texts were sent. 1 on an exercise still waiting for text means the free retry is used. */
             attempts?: number;
             /** @description `verb_pair` only, once answered — what the Learner typed. Absent after `giveUp`. */
             givenText?: string;
-            /** @description `verb_pair` only, once answered — the answer to fill the blank with. */
+            /** @description `verb_pair`, once answered — the answer to fill the blank with. `kanji_word`, from the `meaning` step on or once answered — the reading. */
             answerText?: string;
             /** @description `verb_pair` only, once answered — the same blank with the other verb of the pair. */
             partnerText?: string;
             /** @description `verb_pair` only, once answered — why only that verb fits, in English. */
             reason?: string;
             verdict?: components["schemas"]["PracticeVerdict"];
+            step?: components["schemas"]["PracticeStep"];
+            /** @description `kanji_word` only, with `answerText` — whether the reading step was right. */
+            readingCorrect?: boolean;
+            /** @description `kanji_word` only, once answered — the word's meaning. */
+            meaning?: string;
             /** @description `verb_pair` only, once answered — the dictionary form of the pair's intransitive verb. */
             intransitiveWord?: string;
             /** @description `verb_pair` only, once answered — the dictionary form of the pair's transitive verb. */
             transitiveWord?: string;
         };
+        /**
+         * @description `kanji_word` only — the step the Exercise is waiting for, or ended at.
+         * @enum {string}
+         */
+        PracticeStep: "reading" | "meaning";
         /**
          * @description `verb_pair` only — the verb form wanted.
          * @enum {string}
@@ -1707,26 +1718,28 @@ export interface components {
             id: string;
             text: string;
         };
-        /** @description Exactly one of `optionId`, `text` and `giveUp` (true) must be sent, and it must suit the exercise kind: `optionId` for `recognition` and `grammar_cloze`, `text` or `giveUp` for `verb_pair`. */
+        /** @description Exactly one of `optionId`, `text` and `giveUp` (true) must be sent, and it must suit the exercise kind and step: `optionId` for `recognition`, `grammar_cloze` and the `meaning` step of `kanji_word`; `text` or `giveUp` for `verb_pair` and the `reading` step of `kanji_word`. */
         PracticeAnswer: {
             exerciseId: string;
             optionId?: string;
             /** @description The typed answer, at most 100 characters. Compared after NFKC, removing whitespace and a final 。, and reading katakana as hiragana. */
             text?: string;
-            /** @description Show the answer and record the Scene as incorrect. false is the same as absent. */
+            /** @description Show the answer and record the Exercise as incorrect. false is the same as absent. */
             giveUp?: boolean;
         };
         PracticeAnswerResult: {
             correct: boolean;
-            /** @description Always sent for `recognition` and `grammar_cloze`; lets the UI reveal the right answer after a miss. Absent for `verb_pair`. */
+            /** @description Sent when a picked answer finishes an Exercise; lets the UI reveal the right answer after a miss. */
             correctOptionId?: string;
             verdict?: components["schemas"]["PracticeVerdict"];
-            /** @description `verb_pair` only — true when the text was not recognised and the exercise is still open: nothing was recorded and the Learner may try again. */
+            /** @description Typed answers only — true when the text was not recognised and the exercise is still open: nothing was recorded and the Learner may try again. */
             retry?: boolean;
+            /** @description `kanji_word` only, present while the Exercise is still open — the step it now waits for. `meaning` after a settled reading, which `correct` reports on. */
+            step?: components["schemas"]["PracticeStep"];
             state: components["schemas"]["PracticeState"];
         };
         /**
-         * @description `verb_pair` only — how a typed answer was marked: right, the other verb of the pair, or neither. `giveUp` finishes as `unrecognised`.
+         * @description How a typed answer was marked: right, the other verb of the pair (`verb_pair` only), or neither. `giveUp` finishes as `unrecognised`.
          * @enum {string}
          */
         PracticeVerdict: "correct" | "partner" | "unrecognised";
@@ -3708,7 +3721,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description The Focus Set is empty — there is nothing to practise yet (code `practice_no_items`) */
+            /** @description There is nothing to build the session from: the Focus Set is empty (code `practice_no_items`), or no N3 word is made only of kanji the Learner knows (code `kanji_detective_no_items`) */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -47,6 +47,7 @@ export const ERROR_CODES = [
   "generation_running",
   "no_story",
   "practice_no_items",
+  "kanji_detective_no_items",
   "already_answered",
   "duplicate_name",
   "reserved_list",
@@ -121,6 +122,7 @@ const ERROR_STRINGS: Record<ServerErrorCode, StringKey> = {
   generation_running: "errors.generation_running",
   no_story: "errors.no_story",
   practice_no_items: "errors.practice_no_items",
+  kanji_detective_no_items: "errors.kanji_detective_no_items",
   already_answered: "errors.already_answered",
   duplicate_name: "errors.duplicate_name",
   reserved_list: "errors.reserved_list",
@@ -216,12 +218,13 @@ export function httpFailureText(lang: InterfaceLanguage, status: number): string
  */
 export type ExerciseKind = PracticeExercise["kind"];
 
-export const EXERCISE_KINDS: readonly ExerciseKind[] = ["recognition", "grammar_cloze", "verb_pair"];
+export const EXERCISE_KINDS: readonly ExerciseKind[] = ["recognition", "grammar_cloze", "verb_pair", "kanji_word"];
 
 const EXERCISE_STRINGS: Record<ExerciseKind, StringKey> = {
   recognition: "exercise.recognition",
   grammar_cloze: "exercise.grammar_cloze",
   verb_pair: "exercise.verb_pair",
+  kanji_word: "exercise.kanji_word",
 };
 
 /** The verb forms a Scene can want: the generated schema's `form` union. */
@@ -243,7 +246,9 @@ export function verbFormKey(form: VerbForm): StringKey {
  * use this so the line keeps its furigana in ja-furigana; exerciseInstruction
  * stays the plain-text form (issue #125).
  */
-export function exerciseInstructionKey(kind: ExerciseKind | string): StringKey | null {
+export function exerciseInstructionKey(kind: ExerciseKind | string, step?: string): StringKey | null {
+  // A kanji_word's second step asks for something else.
+  if (kind === "kanji_word" && step === "meaning") return "exercise.kanji_word_meaning";
   const table = EXERCISE_STRINGS as Record<string, StringKey | undefined>;
   // Only own properties are table rows, never Object.prototype members.
   const key = Object.hasOwn(table, kind) ? table[kind] : undefined;
@@ -260,10 +265,9 @@ export function exerciseInstruction(
   lang: InterfaceLanguage,
   kind: ExerciseKind | string,
   fallbackMessage: string,
+  step?: string,
 ): string {
   if (lang === "en") return fallbackMessage;
-  const table = EXERCISE_STRINGS as Record<string, StringKey | undefined>;
-  // Only own properties are table rows, never Object.prototype members.
-  const key = Object.hasOwn(table, kind) ? table[kind] : undefined;
-  return key === undefined ? fallbackMessage : translatePlain(lang, key);
+  const key = exerciseInstructionKey(kind, step);
+  return key === null ? fallbackMessage : translatePlain(lang, key);
 }

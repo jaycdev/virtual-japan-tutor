@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fillScene, formatRunTime, longestStreak, missedPairs, sceneVerdictLine } from "./speedRun.ts";
+import { formatRunTime, longestStreak } from "./results.ts";
+import { fillScene, missedPairs, sceneVerdictLine } from "./speedRun.ts";
 import { verbFormKey } from "./i18n/errorMessages.ts";
 
 const marks = (...values: (boolean | null)[]) =>

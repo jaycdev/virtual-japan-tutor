@@ -143,11 +143,24 @@ Built in this order. Each one counts as done only when it passes section 6.
 - Feedback is a calm inline line after each answer: `success` or `destructive` with an icon, the correct answer and a Continue button. No full-screen celebration.
 - A short end-of-session summary: how many Exercises, how many were right, and which items need another look.
 
-**Speed-Run (web and mobile).** A second, quieter button on the start screen starts a run of 15 Scenes on the same card.
+**Practice Modes (web and mobile).** Under the usual session, the start screen lists the Practice Modes: each has a one-line description and a quieter button with its name.
 
-- The card shows the sentence with its blank, the English cue, the form wanted and one text box. Enter (or the send key) submits, then continues.
-- The first unrecognised answer gets a neutral "Check the form or spelling" line and one retry with the text selected. Choosing the other verb of the pair is a miss, and shows both verbs and the reason.
-- The summary shows how many were right, the longest streak, the time taken and the missed Verb Pairs. The streak and time are plain text shown once at the end: no live timer, no points, no saved record and no celebration, so section 1's "no gamification" still holds.
+Every mode ends on the same results screen: the mode's own title, how many were right, the time taken, the longest streak, what was missed (the mode's own list) and Go again. The streak and time are plain text shown once at the end: no live timer, no points, no saved record and no celebration, so section 1's "no gamification" still holds.
+
+A typed answer uses one text box on the card. Enter (or the send key) submits, then continues. The first unrecognised answer gets a neutral "Check the form or spelling" line and one retry with the text selected. Show answer counts as a miss.
+
+**Speed-Run.** A run of 15 Scenes.
+
+- The card shows the sentence with its blank, the English cue, the form wanted and one text box.
+- Choosing the other verb of the pair is a miss, and shows both verbs and the reason.
+- The missed list is the Verb Pairs.
+
+**Kanji Detective.** A run of up to 10 words.
+
+- First the word, large, with "Type the reading".
+- Then the same card states whether the reading was right, shows it above the word, and offers four meanings as in the usual session (keys 1 to 4 on web).
+- After the meaning: the verdict, the reading and the meaning. Show answer on the reading step ends the Exercise with the same three.
+- The missed list is each word with its reading and meaning.
 
 ### 4.4 Today
 

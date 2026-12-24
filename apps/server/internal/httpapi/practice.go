@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/google/uuid"
-
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/api"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/auth"
 	"github.com/jaycdev/virtual-japan-tutor/apps/server/internal/practice"
@@ -42,28 +40,24 @@ func (s *server) StartPracticeSession(ctx context.Context, request api.StartPrac
 	if !ok {
 		return nil, auth.ErrUnauthenticated // unreachable behind requireSession; fail closed
 	}
-	seed, mode := int64(0), api.Focus
+	seed, mode := int64(0), ""
 	if request.Body != nil {
 		if request.Body.Seed != nil {
 			seed = *request.Body.Seed
 		}
 		if request.Body.Mode != nil {
-			mode = *request.Body.Mode
+			mode = string(*request.Body.Mode)
 		}
 	}
-	var start func(context.Context, uuid.UUID, int64) (string, error)
-	switch mode {
-	case api.Focus:
-		start = svc.StartSession
-	case api.VerbPairs:
-		start = svc.StartVerbPairSession
-	default:
-		return api.StartPracticeSession400JSONResponse{Code: "bad_request", Message: "mode must be focus or verb_pairs"}, nil
-	}
-	sessionID, err := start(ctx, id.ID, seed)
+	sessionID, err := svc.Start(ctx, id.ID, mode, seed)
 	if err != nil {
-		if pErr, is := asPracticeError(err); is && pErr.Status == 409 {
-			return api.StartPracticeSession409JSONResponse{Code: pErr.Code, Message: pErr.Message}, nil
+		if pErr, is := asPracticeError(err); is {
+			switch pErr.Status {
+			case 400:
+				return api.StartPracticeSession400JSONResponse{Code: pErr.Code, Message: pErr.Message}, nil
+			case 409:
+				return api.StartPracticeSession409JSONResponse{Code: pErr.Code, Message: pErr.Message}, nil
+			}
 		}
 		return nil, err
 	}
@@ -127,11 +121,16 @@ func (s *server) AnswerPracticeExercise(ctx context.Context, request api.AnswerP
 		Correct: out.Correct,
 		State:   api.PracticeState(out.State),
 	}
-	if out.Verdict != "" { // verb_pair
+	if out.Verdict != "" { // typed
 		verdict := api.PracticeVerdict(out.Verdict)
 		res.Verdict, res.Retry = &verdict, &out.Retry
-	} else {
+	}
+	if out.CorrectOptionID != "" {
 		res.CorrectOptionId = &out.CorrectOptionID
+	}
+	if out.Step != "" { // kanji_word, still open
+		step := api.PracticeStep(out.Step)
+		res.Step = &step
 	}
 	return res, nil
 }
@@ -162,20 +161,13 @@ func practiceSessionView(sess *practice.Session) api.PracticeSession {
 			correct := sess.Answers[i].Correct
 			ex.Correct = &correct
 		}
-		if e.Kind == practice.ExerciseVerbPair {
+		switch e.Kind {
+		case practice.ExerciseVerbPair:
 			sceneView(&ex, e, sess.Attempts[i], sess.Done[i], sess.Answers[i])
-		} else {
-			opts := make([]api.PracticeOption, 0, len(e.Options))
-			for _, o := range e.Options {
-				opts = append(opts, api.PracticeOption{Id: o.ID, Text: o.Text})
-			}
-			ex.Options = &opts
-			if sess.Done[i] {
-				chosen := sess.Answers[i].OptionID
-				ex.ChosenOptionId = &chosen
-				right := e.CorrectOptionID
-				ex.CorrectOptionId = &right
-			}
+		case practice.ExerciseKanjiWord:
+			kanjiWordView(&ex, e, sess.ReadingSteps[i], sess.Attempts[i], sess.Done[i], sess.Answers[i])
+		default:
+			optionsView(&ex, e, sess.Done[i], sess.Answers[i])
 		}
 		view.Exercises = append(view.Exercises, ex)
 	}
@@ -196,6 +188,19 @@ func practiceSessionView(sess *practice.Session) api.PracticeSession {
 		view.Results = &api.PracticeResults{Total: total, Correct: right, Items: &items}
 	}
 	return view
+}
+
+// optionsView adds an Exercise's options; which was chosen and which is right
+// only once done.
+func optionsView(ex *api.PracticeExercise, e practice.Exercise, done bool, answer practice.Answer) {
+	opts := make([]api.PracticeOption, 0, len(e.Options))
+	for _, o := range e.Options {
+		opts = append(opts, api.PracticeOption{Id: o.ID, Text: o.Text})
+	}
+	ex.Options = &opts
+	if done {
+		ex.ChosenOptionId, ex.CorrectOptionId = &answer.OptionID, &e.CorrectOptionID
+	}
 }
 
 // sceneView adds the verb_pair fields; the Scene's answers and the pair's

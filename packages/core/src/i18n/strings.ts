@@ -60,6 +60,10 @@ export const strings = {
   },
   "errors.no_story": { en: "No story", ja: "物語《ものがたり》がありません" },
   "errors.practice_no_items": { en: "No items to practice", ja: "練習《れんしゅう》できる項目《こうもく》がありません" },
+  "errors.kanji_detective_no_items": {
+    en: "No N3 words are made only of kanji you know yet",
+    ja: "知《し》っている漢字《かんじ》だけでできたN3の言葉《ことば》はまだありません",
+  },
   "errors.already_answered": { en: "Already answered", ja: "すでに回答《かいとう》しました" },
   "errors.duplicate_name": { en: "Duplicate name", ja: "同《おな》じ名前《なまえ》がすでに使《つか》われています" },
   "errors.reserved_list": { en: "Reserved list name", ja: "この名前《なまえ》は使《つか》えません" },
@@ -405,6 +409,8 @@ export const strings = {
     en: "Type the missing verb.",
     ja: "抜《ぬ》けている動詞《どうし》を入力《にゅうりょく》してください。",
   },
+  "exercise.kanji_word": { en: "Type the reading.", ja: "読《よ》みを入力《にゅうりょく》してください。" },
+  "exercise.kanji_word_meaning": { en: "Pick the meaning.", ja: "意味《いみ》を選《えら》んでください。" },
 
   // — Nav, page titles, and shell chrome (issue #125 Part 2) —
   // The brand is the product name: same text in both columns on purpose.
@@ -1027,14 +1033,38 @@ export const strings = {
     ja: "正《ただ》しい動詞《どうし》: {answer} · もう一方《いっぽう》: {partner}",
   },
   "practice.speedRunComplete": { en: "Speed-Run complete", ja: "スピードラン完了《かんりょう》" },
-  "practice.speedRunScore": {
+  "practice.runScore": {
     en: "{correct} of {total} correct",
     ja: "{total}問《もん》中《ちゅう》{correct}問《もん》正解《せいかい》",
   },
-  "practice.speedRunTime": { en: "Time: {time}", ja: "時間《じかん》: {time}" },
-  "practice.speedRunStreak": { en: "Longest streak: {count}", ja: "最長《さいちょう》連続《れんぞく》正解《せいかい》: {count}" },
+  "practice.runTime": { en: "Time: {time}", ja: "時間《じかん》: {time}" },
+  "practice.runStreak": { en: "Longest streak: {count}", ja: "最長《さいちょう》連続《れんぞく》正解《せいかい》: {count}" },
   "practice.speedRunMissed": { en: "Missed Verb Pairs", ja: "間違《まちが》えた自他動詞《じたどうし》ペア" },
   "practice.goAgain": { en: "Go again", ja: "もう一回《いっかい》" },
+
+  // — Practice Modes, web and mobile —
+  "practice.modesHeading": { en: "Practice Modes", ja: "練習《れんしゅう》モード" },
+  "practice.kanjiDetective": { en: "Kanji Detective", ja: "漢字《かんじ》探偵《たんてい》" },
+  "practice.kanjiDetectiveIntro": {
+    en: "Work out the reading and meaning of new N3 words made of kanji you know.",
+    ja: "知《し》っている漢字《かんじ》でできた新《あたら》しいN3の言葉《ことば》の読《よ》みと意味《いみ》を考《かんが》えます。",
+  },
+  "practice.kanjiDetectiveBuilding": {
+    en: "Finding words for Kanji Detective…",
+    ja: "漢字《かんじ》探偵《たんてい》の言葉《ことば》を探《さが》しています…",
+  },
+  "practice.kanjiDetectiveComplete": {
+    en: "Kanji Detective complete",
+    ja: "漢字《かんじ》探偵《たんてい》完了《かんりょう》",
+  },
+  "practice.kanjiDetectiveMissed": { en: "Missed words", ja: "間違《まちが》えた言葉《ことば》" },
+  "practice.readingRight": { en: "Reading correct: {reading}", ja: "読《よ》みは正解《せいかい》です: {reading}" },
+  "practice.readingWrong": {
+    en: "Not quite. Correct reading: {reading}",
+    ja: "惜《お》しいです。正《ただ》しい読《よ》み: {reading}",
+  },
+  "practice.reading": { en: "Reading: {reading}", ja: "読《よ》み: {reading}" },
+  "practice.meaning": { en: "Meaning: {meaning}", ja: "意味《いみ》: {meaning}" },
   "item.kana": { en: "Kana", ja: "仮名《かな》" },
   "item.phrase": { en: "Phrase", ja: "フレーズ" },
 

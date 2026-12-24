@@ -9,6 +9,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useInterfaceLanguage } from "./i18n/context.ts";
 import { exerciseInstruction, type VerbForm } from "./i18n/errorMessages.ts";
 import { apiFailure, renderFailure, UNREACHABLE_FAILURE, type Failure } from "./i18n/failure.ts";
+import type { PracticeStep } from "./kanjiDetective.ts";
 import type { VerbPairWords } from "./speedRun.ts";
 
 /**
@@ -25,13 +26,18 @@ import type { VerbPairWords } from "./speedRun.ts";
  * the answer (or gives up), and a first unrecognised text leaves the Scene open
  * for one retry.
  *
+ * In Kanji Detective a `kanji_word` takes two answers: the typed reading, then
+ * a picked meaning.
+ *
  * Like the other hooks this never rejects: failures land in `error` and the
  * session stays usable. An answer request is one at a time (`pending`); a
  * session that has expired mid-answer (404) is unrecoverable and returns the
  * screen to the Start form.
  *
  * A reply can be lost after the server took the answer, so `retry`, and any new
- * answer to that exercise, reads the session before it sends anything.
+ * answer to that exercise, reads the session before it sends anything. The
+ * server took it if the exercise is finished, has used a try or is on another
+ * step.
  *
  * The failure is held untranslated and rendered in the current Interface
  * Language at return time, so switching languages re-labels it without
@@ -46,14 +52,18 @@ export interface AnswerFeedback {
   correctOptionId: string;
   correct: boolean;
   /**
-   * Scenes only, as is everything below; both ids above are then "". The texts
-   * come with the refetched session, so they are absent if that refetch failed.
+   * Scenes only, as are `givenText`, `partnerText`, `reason` and `pair`; both
+   * ids above are then "". The texts here and below come with the refetched
+   * session, so they are absent if that refetch failed.
    */
   verdict?: PracticeExercise["verdict"];
   /** What the Learner typed; absent after giving up. */
   givenText?: string;
-  /** Fills the blank. */
+  /** Fills the blank; in Kanji Detective, the reading. */
   answerText?: string;
+  /** Kanji Detective only, as is `readingCorrect`. */
+  meaning?: string;
+  readingCorrect?: boolean;
   /** Fills the blank with the other verb of the pair. */
   partnerText?: string;
   /** In English, never translated. */
@@ -75,13 +85,23 @@ export interface SceneView {
   retry: boolean;
 }
 
+/** What a Kanji Detective word adds to its exercise. */
+export interface KanjiWordView {
+  step: PracticeStep;
+  /** The free retry is used and the reading is still open. */
+  retry: boolean;
+  /** Both from the meaning step on. */
+  reading?: string;
+  readingCorrect?: boolean;
+}
+
 export type PracticeMode = NonNullable<PracticeSessionStart["mode"]>;
 
 /** One exercise as the screen sees it. */
 export interface ExerciseView {
   id: string;
   kind: PracticeExercise["kind"];
-  /** "What does this mean?" / "Which pattern completes the sentence?" */
+  /** "What does this mean?" / "Type the reading." and so on. */
   instruction: string;
   prompt: string;
   options: NonNullable<PracticeExercise["options"]>;
@@ -89,6 +109,8 @@ export interface ExerciseView {
   feedback: AnswerFeedback | null;
   /** Null except for `verb_pair`. */
   scene: SceneView | null;
+  /** Null except for `kanji_word`. */
+  kanji: KanjiWordView | null;
 }
 
 export interface PracticeView {
@@ -112,17 +134,17 @@ export interface PracticeView {
   /** From the session arriving to its last answer landing; null until then. */
   elapsedMs: number | null;
   /**
-   * Asks the server for a session. `seed` makes the session deterministic for
-   * the Learner's current Focus Set (the Story deep link starts one seeded
-   * from the Story id); omit it for a server-chosen seed.
+   * Asks the server for a session of `mode` (the usual one by default). `seed`
+   * makes it deterministic (the Story deep link starts one seeded from the
+   * Story id); omit it for a server-chosen seed.
    */
-  start(seed?: number): Promise<void>;
+  start(seed?: number, mode?: PracticeMode): Promise<void>;
+  /** Starts another session of the last mode and seed asked for. */
+  again(): Promise<void>;
   answer(exerciseId: string, optionId: string): Promise<void>;
-  /** Starts a Speed-Run. */
-  startSpeedRun(): Promise<void>;
-  /** Sends the typed answer to a Scene. Empty text is not sent. Resolves true when the server took it. */
+  /** Sends a typed answer. Empty text is not sent. Resolves true when the server took it. */
   submitText(exerciseId: string, text: string): Promise<boolean>;
-  /** Shows the answer and records the Scene as incorrect. Resolves like submitText. */
+  /** Shows the answer and records the exercise as incorrect. Resolves like submitText. */
   giveUp(exerciseId: string): Promise<boolean>;
   /**
    * Re-fetches the session (used when an answer landed but the automatic
@@ -147,18 +169,25 @@ export function usePractice(client: ApiClient): PracticeView {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [mode, setMode] = useState<PracticeMode>("focus");
-  // Scenes whose retry the server granted, until the session view says so.
+  // Exercises whose retry the server granted, until the session view says so.
   const [retried, setRetried] = useState<ReadonlySet<string>>(() => new Set());
   const [timing, setTiming] = useState<{ start: number; end: number | null } | null>(null);
   // Ref, not state: answer() must see the in-flight flag synchronously,
   // before React re-renders. It stops a double-click posting the same answer
   // twice (the second POST would 409 already_answered).
   const inFlight = useRef(false);
-  // The answer sent without a reply that settles it, and the tries the Scene
-  // had used before it.
-  const unconfirmed = useRef<{ exerciseId: string; body: AnswerBody; attempts: number } | null>(null);
+  // The answer sent without a session view that shows it, with the tries the
+  // exercise had used and the step it was on before it.
+  const unconfirmed = useRef<{
+    exerciseId: string;
+    body: AnswerBody;
+    attempts: number;
+    step: PracticeStep | undefined;
+  } | null>(null);
+  const lastStart = useRef<PracticeSessionStart>({});
 
   const create = useCallback(async (body: PracticeSessionStart) => {
+    lastStart.current = body;
     setMode(body.mode ?? "focus");
     setState("starting");
     setFailure(null);
@@ -182,11 +211,12 @@ export function usePractice(client: ApiClient): PracticeView {
   }, [client]);
 
   const start = useCallback(
-    (seed?: number) => create(seed === undefined ? {} : { seed }),
+    (seed?: number, next: PracticeMode = "focus") =>
+      create({ ...(next === "focus" ? {} : { mode: next }), ...(seed === undefined ? {} : { seed }) }),
     [create],
   );
 
-  const startSpeedRun = useCallback(() => create({ mode: "verb_pairs" }), [create]);
+  const again = useCallback(() => create(lastStart.current), [create]);
 
   // Stops the clock once; later calls keep the first time.
   const finish = useCallback(() => {
@@ -202,6 +232,14 @@ export function usePractice(client: ApiClient): PracticeView {
         params: { path: { sessionId: session.id } },
       });
       if (refreshed.data) {
+        const sent = unconfirmed.current;
+        const exercise = refreshed.data.exercises.find((ex) => ex.id === sent?.exerciseId);
+        if (
+          sent &&
+          (!exercise || exercise.answered || (exercise.attempts ?? 0) > sent.attempts || exercise.step !== sent.step)
+        ) {
+          unconfirmed.current = null;
+        }
         setSession(refreshed.data);
         setState(refreshed.data.state === "complete" ? "done" : "active");
         setFailure(null);
@@ -239,11 +277,9 @@ export function usePractice(client: ApiClient): PracticeView {
   const deliver = useCallback(
     async (exerciseId: string, body: AnswerBody): Promise<boolean> => {
       if (!session) return false;
-      const attempts = Math.max(
-        session.exercises.find((ex) => ex.id === exerciseId)?.attempts ?? 0,
-        retried.has(exerciseId) ? 1 : 0,
-      );
-      unconfirmed.current = { exerciseId, body, attempts };
+      const before = session.exercises.find((ex) => ex.id === exerciseId);
+      const attempts = Math.max(before?.attempts ?? 0, retried.has(exerciseId) ? 1 : 0);
+      unconfirmed.current = { exerciseId, body, attempts, step: before?.step };
       setFailure(null);
       try {
         const { data, error: err, response } = await client.POST(
@@ -268,11 +304,13 @@ export function usePractice(client: ApiClient): PracticeView {
           }
           return false;
         }
-        unconfirmed.current = null;
+        // A settled reading stays unconfirmed until the session view shows the
+        // meaning step, so a failed refresh cannot lead to sending it again.
+        if (data.retry || !data.step) unconfirmed.current = null;
         // Mark it before refetching, so a failing refresh still shows feedback.
         if (data.retry) {
           setRetried((prev) => new Set(prev).add(exerciseId));
-        } else {
+        } else if (!data.step) {
           if (data.state === "complete") finish();
           setAnswers((prev) =>
             new Map(prev).set(exerciseId, {
@@ -295,24 +333,17 @@ export function usePractice(client: ApiClient): PracticeView {
 
   // Re-reads the session before anything follows an unconfirmed answer:
   // "missing" means the server does not have it, so something may be sent.
-  const recheck = useCallback(
-    async (sent: { exerciseId: string; attempts: number }): Promise<"unread" | "taken" | "missing"> => {
-      const fresh = await reload();
-      if (!fresh) return "unread";
-      const exercise = fresh.exercises.find((ex) => ex.id === sent.exerciseId);
-      if (exercise && !exercise.answered && (exercise.attempts ?? 0) <= sent.attempts) return "missing";
-      unconfirmed.current = null;
-      return "taken";
-    },
-    [reload],
-  );
+  const recheck = useCallback(async (): Promise<"unread" | "taken" | "missing"> => {
+    if (!(await reload())) return "unread";
+    return unconfirmed.current === null ? "taken" : "missing";
+  }, [reload]);
 
   const post = useCallback(
     (exerciseId: string, body: AnswerBody) =>
       exclusive(async () => {
         const sent = unconfirmed.current;
         if (sent?.exerciseId === exerciseId) {
-          const status = await recheck(sent);
+          const status = await recheck();
           if (status !== "missing") return status === "taken";
         }
         return deliver(exerciseId, body);
@@ -325,7 +356,7 @@ export function usePractice(client: ApiClient): PracticeView {
       exclusive(async () => {
         const sent = unconfirmed.current;
         if (!sent) await reload();
-        else if ((await recheck(sent)) === "missing") await deliver(sent.exerciseId, sent.body);
+        else if ((await recheck()) === "missing") await deliver(sent.exerciseId, sent.body);
       }, undefined),
     [deliver, exclusive, recheck, reload],
   );
@@ -359,6 +390,9 @@ export function usePractice(client: ApiClient): PracticeView {
             chosenOptionId: ex.chosenOptionId ?? "",
             correctOptionId: ex.correctOptionId ?? "",
             correct: ex.correct === true,
+            ...(ex.kind === "kanji_word"
+              ? { answerText: ex.answerText, meaning: ex.meaning, readingCorrect: ex.readingCorrect }
+              : {}),
             ...(ex.kind === "verb_pair"
               ? {
                   verdict: ex.verdict,
@@ -384,6 +418,15 @@ export function usePractice(client: ApiClient): PracticeView {
               retry: feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
             }
           : null;
+      const step = ex.step ?? "reading";
+      const kanji: KanjiWordView | null =
+        ex.kind === "kanji_word"
+          ? {
+              step,
+              retry: feedback === null && step === "reading" && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
+              ...(ex.answerText === undefined ? {} : { reading: ex.answerText, readingCorrect: ex.readingCorrect }),
+            }
+          : null;
       return {
         id: ex.id,
         kind: ex.kind,
@@ -391,12 +434,13 @@ export function usePractice(client: ApiClient): PracticeView {
         // translated instruction for the exercise's kind (issue #125).
         // Rendered here, not stored, so a language switch re-labels the
         // open session without touching the server.
-        instruction: exerciseInstruction(language, ex.kind, ex.instruction ?? ""),
+        instruction: exerciseInstruction(language, ex.kind, ex.instruction ?? "", ex.step),
         prompt: ex.prompt,
         options: ex.options ?? [],
         answered: ex.answered,
         feedback,
         scene,
+        kanji,
       };
     });
   }, [session, answers, retried, language]);
@@ -421,7 +465,7 @@ export function usePractice(client: ApiClient): PracticeView {
     mode,
     elapsedMs: timing && timing.end !== null ? timing.end - timing.start : null,
     start,
-    startSpeedRun,
+    again,
     answer,
     submitText,
     giveUp,
