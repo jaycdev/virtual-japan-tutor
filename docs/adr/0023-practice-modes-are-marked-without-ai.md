@@ -13,6 +13,7 @@ Practice has several Practice Modes besides the usual session: the Speed-Run, Ka
 - A typed answer the server doesn't recognise gets one free retry, so a typo doesn't lower Mastery. Showing the answer counts as incorrect.
 - An answer that is right Japanese but not the one wanted is never a miss. Particle Sprint asks again without using the retry.
 - One finished Exercise writes one Practice Record. Nothing is scheduled ([ADR 0004](0004-own-practice-record-no-competing-srs.md)). An Item appears at most once in a run, so one run can't count twice against it.
+  - Particle Sprint is the exception: its sentences repeat Grammar Points. A run writes one Practice Record per Grammar Point, when the last of that point's sentences is finished, and it is correct only if all of them were.
 - A word that isn't a Known Item can be practised, as Stretch Items are. Its results are recorded but don't make it known.
 - Curated choices offer at least three options, because a right guess between two would raise Mastery half the time.
 

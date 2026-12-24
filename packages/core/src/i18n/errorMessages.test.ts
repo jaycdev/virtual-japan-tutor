@@ -115,3 +115,9 @@ describe("exercise instructions", () => {
     expect(exerciseInstruction("ja", "constructor", "Read and choose")).toBe("Read and choose");
   });
 });
+
+describe("speech_not_assigned", () => {
+  it("says what to do in Japanese as well", () => {
+    expect(errorMessage("ja", "speech_not_assigned", "server words")).toContain("設定で選んでください");
+  });
+});

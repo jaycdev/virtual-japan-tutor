@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { createApiClient, type PracticeExercise, type PracticeSession } from "@vjt/api-client";
@@ -188,6 +188,17 @@ describe("Practice (web): Listening Dictation", () => {
     await waitFor(() => expect(heard).toHaveLength(1));
     view.unmount();
     expect(player.disposed).toBe(true);
+  });
+
+  it("does not autoplay when the card appears on a hidden page", async () => {
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    renderPractice();
+    fireEvent.click(button("Listening Dictation"));
+    await waitFor(() => expect(button("Play again")).toBeTruthy());
+    await waitFor(() => expect(screen.queryByText("Loading the audio…")).toBeNull());
+    await act(async () => new Promise((done) => setTimeout(done, 20)));
+    expect(heard).toEqual([]);
+    hidden.mockRestore();
   });
 
   it("does not start without a speech provider, and says what to do", async () => {

@@ -1,19 +1,17 @@
 // One Particle Sprint sentence: the blank, the English meaning and a text box
 // (TypedCard.tsx holds the keys).
 import {
-  fillScene,
-  sceneVerdictLine,
+  answerVerdictLine,
+  fillBlank,
   type AnswerFeedback,
   type ExerciseView,
   type ParticleView,
   type PracticeView,
 } from "@vjt/core";
-import { CircleCheck, CircleX } from "lucide-react";
 import { useId } from "react";
 
 import { T } from "@/components/Text.tsx";
-import { cn } from "@/lib/utils";
-import { PromptText } from "./shared.tsx";
+import { Instruction, PromptText, VerdictBlock } from "./shared.tsx";
 import { TypedCard, type TypedActions } from "./TypedCard.tsx";
 
 export function ParticleCard({
@@ -39,9 +37,7 @@ export function ParticleCard({
       describedBy={`${promptId} ${cueId}`}
       prompt={
         <>
-          <p className="text-small text-muted-foreground">
-            <T k="exercise.particle" />
-          </p>
+          <Instruction current={current} />
           <p id={promptId} lang="ja" className="font-serif text-display text-foreground">
             <PromptText text={current.prompt} />
           </p>
@@ -59,32 +55,23 @@ export function ParticleCard({
 /** The verdict, the full sentence, the reason and the other accepted particles. */
 function Verdict({ prompt, feedback }: { prompt: string; feedback: AnswerFeedback }) {
   const { correct, answerText, reason, otherAnswers } = feedback;
-  const Icon = correct ? CircleCheck : CircleX;
-  const tone = correct ? "text-success" : "text-destructive";
-
   return (
-    <>
-      <Icon aria-hidden="true" className={cn("mt-0.5 size-5 shrink-0", tone)} />
-      <div className="flex min-w-0 flex-col gap-2">
-        <span className={cn("text-body font-semibold", tone)}>
-          <T {...sceneVerdictLine(feedback)} />
+    <VerdictBlock correct={correct} line={answerVerdictLine(feedback)}>
+      {answerText === undefined ? null : (
+        <span lang="ja" className="font-serif text-body text-foreground">
+          {fillBlank(prompt, answerText)}
         </span>
-        {answerText === undefined ? null : (
-          <span lang="ja" className="font-serif text-body text-foreground">
-            {fillScene(prompt, answerText)}
-          </span>
-        )}
-        {reason ? (
-          <span lang="en" className="text-small text-muted-foreground">
-            {reason}
-          </span>
-        ) : null}
-        {otherAnswers ? (
-          <span className="text-small text-muted-foreground">
-            <T k="practice.particleOthers" params={{ particles: otherAnswers.join("、") }} />
-          </span>
-        ) : null}
-      </div>
-    </>
+      )}
+      {reason ? (
+        <span lang="en" className="text-small text-muted-foreground">
+          {reason}
+        </span>
+      ) : null}
+      {otherAnswers ? (
+        <span className="text-small text-muted-foreground">
+          <T k="practice.particleOthers" params={{ particles: otherAnswers.join("、") }} />
+        </span>
+      ) : null}
+    </VerdictBlock>
   );
 }

@@ -6,9 +6,9 @@ import (
 	"github.com/google/uuid"
 )
 
-// A Story counts as opened once it is marked Read or a comprehension question
-// was answered; an unread one, such as the Story waiting to be read, never
-// does. Gate failures are never used.
+// Only a Story marked Read or with a comprehension question answered is used,
+// never an unread one such as the Story waiting to be read. Gate failures are
+// never used.
 const dictationSentencesSQL = `
 	SELECT s.id, ss.position, ss.ja, ss.en, t.surface, t.dictionary, t.reading, t.start, t."end", t.ent_seq,
 	       EXISTS (SELECT 1 FROM jmdict_kanji_forms k WHERE k.ent_seq = t.ent_seq AND k.text = t.surface)

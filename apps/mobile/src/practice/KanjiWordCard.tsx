@@ -3,7 +3,6 @@
 // meaning picked. Show answer ends at the reading step.
 import {
   readingVerdictLine,
-  useT,
   type AnswerFeedback,
   type ExerciseView,
   type KanjiWordView,
@@ -15,6 +14,7 @@ import { T } from "../components/Text.tsx";
 import { Icon } from "../components/ui/icon.tsx";
 import { useJapaneseFont } from "../japaneseFont/index.tsx";
 import { ChoiceCard } from "./ChoiceCard.tsx";
+import { Instruction } from "./shared.tsx";
 import { TypedCard, type TypedActions } from "./TypedCard.tsx";
 
 export function KanjiWordCard({
@@ -30,7 +30,6 @@ export function KanjiWordCard({
   onAnswer: (exerciseId: string, optionId: string) => void;
 }) {
   const jp = useJapaneseFont();
-  const { language } = useT();
   const feedback = current.feedback;
   const written = (
     <Text testID="practice-prompt" className={`text-display text-foreground ${jp.regular}`}>
@@ -67,11 +66,7 @@ export function KanjiWordCard({
       retry={word.retry}
       prompt={
         <>
-          {language === "en" ? (
-            <Text className="text-small text-muted-foreground">{current.instruction}</Text>
-          ) : (
-            <T k="exercise.kanji_word" className="text-small text-muted-foreground" />
-          )}
+          <Instruction current={current} />
           {written}
         </>
       }

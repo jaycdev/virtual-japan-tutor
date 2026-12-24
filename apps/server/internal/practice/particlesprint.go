@@ -97,20 +97,7 @@ func (s *Service) StartParticleSprint(ctx context.Context, userID uuid.UUID, see
 // Points that aren't Known Items come after the Known ones, and graduated ones
 // last, as in Synonym Showdown.
 func selectParticles(candidates []particlePick, scored []mastery.ScoredItem, rng *rand.Rand) []particlePick {
-	known := map[mastery.ItemKey]mastery.ScoredItem{}
-	for _, it := range scored {
-		known[it.Item.Key] = it
-	}
-	rank := func(key mastery.ItemKey) (int, float64) {
-		it, ok := known[key]
-		switch {
-		case !ok:
-			return 1, 0
-		case it.Graduated:
-			return 2, it.Mastery
-		}
-		return 0, it.Mastery
-	}
+	rank := ranker(scored)
 	// Shuffle before the stable sort, so ties are broken by the seed.
 	rng.Shuffle(len(candidates), func(i, j int) { candidates[i], candidates[j] = candidates[j], candidates[i] })
 	sort.SliceStable(candidates, func(i, j int) bool {
@@ -146,29 +133,6 @@ func markParticle(sentence *ParticleSentence, answer string) string {
 		return VerdictOtherParticle
 	}
 	return VerdictUnrecognised
-}
-
-// submitParticle marks a text or a give-up. The caller holds s.mu and has
-// checked the exercise is open.
-func (s *Service) submitParticle(ctx context.Context, sess *Session, idx int, in Input) (AnswerResult, error) {
-	ex := sess.Exercises[idx]
-	switch {
-	case in.OptionID != nil:
-		return AnswerResult{}, BadRequestError("exercise %q is answered with text or giveUp", ex.ID)
-	case in.GiveUp:
-		return s.finish(ctx, sess, idx, Answer{Verdict: VerdictUnrecognised})
-	}
-	verdict, retry, err := s.markTyped(ctx, sess, idx, *in.Text, func(answer string) string {
-		return markParticle(ex.Particle, answer)
-	})
-	if err != nil {
-		return AnswerResult{}, err
-	}
-	// A particle that also fits asks again without using a try.
-	if retry || verdict == VerdictAlsoFits {
-		return AnswerResult{Verdict: verdict, Retry: true, State: sess.State}, nil
-	}
-	return s.finish(ctx, sess, idx, Answer{GivenText: *in.Text, Verdict: verdict, Correct: verdict == VerdictCorrect})
 }
 
 // grammarPointResult is the one record a run writes for a Grammar Point: none

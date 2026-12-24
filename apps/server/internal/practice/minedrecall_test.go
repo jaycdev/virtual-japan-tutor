@@ -199,10 +199,25 @@ func TestMinedRecallNeverRepeatsASentence(t *testing.T) {
 	if got := runItems(mustMined(t, e, 1)); !slices.Equal(got, []string{"2"}) {
 		t.Fatalf("items = %v", got)
 	}
-	// The same two words in two sentences: each sentence and Item once.
-	e.content.AddMined(bobUID, both)
-	if got := runItems(mustMined(t, e, 1)); len(got) != 2 || got[0] == got[1] {
+	// The same text mined from another Source would still show the other word.
+	again := both
+	again.Source = "Another game"
+	e.content.AddMined(bobUID, again)
+	if got := runItems(mustMined(t, e, 1)); !slices.Equal(got, []string{"2"}) {
 		t.Fatalf("items = %v", got)
+	}
+}
+
+// One prompt must not show the answer of another Exercise.
+func TestMinedRecallNeverShowsAnotherAnswer(t *testing.T) {
+	koen := target(3, "公園", "park", []string{"公園"}, []string{"こうえん"})
+	e := newEnv(t)
+	e.content.AddMined(bobUID,
+		mined("私は学校が好きだ。", "", gakko),
+		mined("学校の前に公園がある。", "", koen),
+	)
+	if got := runItems(mustMined(t, e, 1)); len(got) != 1 {
+		t.Fatalf("items = %v, want one", got)
 	}
 }
 

@@ -168,7 +168,7 @@ A typed answer uses one text box on the card. Enter (or the send key) submits, t
 - Then, right or wrong: the verdict, the full sentence and a one-line reason.
 - The missed list is each expression with its reason.
 
-**Listening Dictation.** A run of up to 10 sentences from opened Stories.
+**Listening Dictation.** A run of up to 10 sentences from Stories marked Read or with comprehension questions answered.
 
 - The card shows the sentence with one word blanked, Play again, Slower (0.75x) and one text box. The sentence plays by itself; a failed or blocked clip says so, and Play again retries. On web, Alt+R plays again and Alt+S plays slower, with focus left in the box.
 - Skip, beside Show answer, finishes the sentence without counting it.

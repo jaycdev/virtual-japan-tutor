@@ -58,9 +58,8 @@ type minedPick struct {
 	item     mastery.ItemKey
 	prompt   string
 	answer   MinedAnswer
-	// tier is 0 for a Known Item, 1 for one that isn't, 2 for a graduated one.
-	tier    int
-	mastery float64
+	tier     int // see ranker
+	mastery  float64
 }
 
 // StartMinedRecall starts a run. The same seed and data build the same run.
@@ -101,12 +100,10 @@ func (s *Service) StartMinedRecall(ctx context.Context, userID uuid.UUID, seed i
 }
 
 // selectMined picks up to MinedRecallSize words, the weakest first: no Item
-// and no sentence twice, as one prompt would show the other's answer.
+// and no sentence twice, and none whose prompt shows another's answer or whose
+// answer another's prompt shows.
 func selectMined(sentences []MinedSentence, scored []mastery.ScoredItem, rng *rand.Rand) []minedPick {
-	known := map[mastery.ItemKey]mastery.ScoredItem{}
-	for _, it := range scored {
-		known[it.Item.Key] = it
-	}
+	rank := ranker(scored)
 	var candidates []minedPick
 	for i, sentence := range sentences {
 		for _, target := range sentence.Targets {
@@ -114,14 +111,9 @@ func selectMined(sentences []MinedSentence, scored []mastery.ScoredItem, rng *ra
 			if !ok {
 				continue
 			}
-			p.sentence, p.tier = i, 1
+			p.sentence = i
 			p.item = mastery.ItemKey{Kind: mastery.KindVocabulary, Ref: strconv.FormatInt(target.EntSeq, 10)}
-			if it, ok := known[p.item]; ok {
-				p.tier, p.mastery = 0, it.Mastery
-				if it.Graduated {
-					p.tier = 2
-				}
-			}
+			p.tier, p.mastery = rank(p.item)
 			candidates = append(candidates, p)
 		}
 	}
@@ -137,13 +129,16 @@ func selectMined(sentences []MinedSentence, scored []mastery.ScoredItem, rng *ra
 
 	usedItems, usedSentences := map[mastery.ItemKey]bool{}, map[int]bool{}
 	var run []minedPick
+	var picked []blanked
 	for _, c := range candidates {
 		if len(run) == MinedRecallSize {
 			break
 		}
-		if usedItems[c.item] || usedSentences[c.sentence] {
+		next := blanked{c.prompt, c.answer.Answer}
+		if usedItems[c.item] || usedSentences[c.sentence] || givesAway(picked, next) {
 			continue
 		}
+		picked = append(picked, next)
 		usedItems[c.item], usedSentences[c.sentence] = true, true
 		run = append(run, c)
 	}
@@ -184,38 +179,12 @@ func askFor(sentence MinedSentence, target MinedTarget) (minedPick, bool) {
 		source = ""
 	}
 
-	runes := []rune(sentence.Text)
 	return minedPick{
-		prompt: string(runes[:word.Start]) + dictationBlank + string(runes[word.End:]),
+		prompt: blankOut(sentence.Text, word.Start, word.End),
 		answer: MinedAnswer{Answer: word.Surface, Accept: accept, Cue: cue, Source: source, Meaning: target.Meaning},
 	}, true
 }
 
 func hasReading(target MinedTarget, reading string) bool {
 	return slices.ContainsFunc(target.Readings, func(r DetectiveReading) bool { return normaliseAnswer(r.Text) == normaliseAnswer(reading) })
-}
-
-// submitMined marks a text or a give-up. The caller holds s.mu and has checked
-// the exercise is open.
-func (s *Service) submitMined(ctx context.Context, sess *Session, idx int, in Input) (AnswerResult, error) {
-	ex := sess.Exercises[idx]
-	switch {
-	case in.OptionID != nil:
-		return AnswerResult{}, BadRequestError("exercise %q is answered with text or giveUp", ex.ID)
-	case in.GiveUp:
-		return s.finish(ctx, sess, idx, Answer{Verdict: VerdictUnrecognised})
-	}
-	verdict, retry, err := s.markTyped(ctx, sess, idx, *in.Text, func(answer string) string {
-		if matchesAny(ex.Mined.Accept, answer) {
-			return VerdictCorrect
-		}
-		return VerdictUnrecognised
-	})
-	if err != nil {
-		return AnswerResult{}, err
-	}
-	if retry {
-		return AnswerResult{Verdict: verdict, Retry: true, State: sess.State}, nil
-	}
-	return s.finish(ctx, sess, idx, Answer{GivenText: *in.Text, Verdict: verdict, Correct: verdict == VerdictCorrect})
 }

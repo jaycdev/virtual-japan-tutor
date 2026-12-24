@@ -2,7 +2,6 @@
 // apps/web/src/practice/ChoiceCard.tsx).
 import {
   displayPrompt,
-  exerciseInstructionKey,
   useT,
   type ExerciseView,
   type PracticeView,
@@ -16,7 +15,7 @@ import { T } from "../components/Text.tsx";
 import { Icon } from "../components/ui/icon.tsx";
 import { useJapaneseFont } from "../japaneseFont/index.tsx";
 import { InlineError } from "../state/states.tsx";
-import { Card, PrimaryAction, SessionProgress } from "./shared.tsx";
+import { Card, Instruction, PrimaryAction, SessionProgress } from "./shared.tsx";
 
 export function ChoiceCard({
   practice,
@@ -38,11 +37,8 @@ export function ChoiceCard({
   verdict?: ReactNode;
 }) {
   const jp = useJapaneseFont();
-  const { language, tp } = useT();
+  const { tp } = useT();
   const feedback = current.feedback;
-  // English keeps the server's own instruction sentence; a known kind gets its
-  // table entry in the other languages (issue #125).
-  const instructionKey = language === "en" ? null : exerciseInstructionKey(current.kind, current.kanji?.step);
   // Settled once the answer landed; pending covers the request in flight, so
   // a double-click cannot post the same answer twice.
   const settled = feedback !== null;
@@ -61,14 +57,7 @@ export function ChoiceCard({
     <View className="gap-4">
       <SessionProgress practice={practice} current={current} />
       <Card>
-        {instructionKey === null ? (
-          // English (and any kind the table has never seen) keeps the server's
-          // own sentence; Japanese renders the table entry through <T> so it
-          // carries furigana (web parity, issue #125).
-          <Text className="text-small text-muted-foreground">{current.instruction}</Text>
-        ) : (
-          <T k={instructionKey} className="text-small text-muted-foreground" />
-        )}
+        <Instruction current={current} />
         {/* The prompt is Learner content, never translated or annotated; the
             testID marks it for the furigana coverage check, as web's lang="ja" does. */}
         {prompt ?? (

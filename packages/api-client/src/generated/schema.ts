@@ -737,7 +737,7 @@ export interface paths {
          *     With `mode: verb_pairs` the session is a Speed-Run instead: up to 15 `verb_pair` Exercises, each a curated Scene whose missing verb the Learner types. Verbs the Learner knows least come first and other Verb Pairs fill the rest, so it never answers `practice_no_items`. No AI Provider is involved.
          *     With `mode: kanji_detective` it is a Kanji Detective run: up to 10 `kanji_word` Exercises, each an N3 word the Learner doesn't know yet, written only in kanji they do know (N5 and N4 kanji fill a short run). The Learner types the reading, then picks the meaning. No AI Provider is involved.
          *     With `mode: synonym_showdown` it is a Synonym Showdown run: up to 16 `confusable` Exercises, two curated sentences for each Confusable Set, the answers the Learner knows least first. No AI Provider is involved.
-         *     With `mode: listening_dictation` it is a Listening Dictation run: up to 10 `dictation` Exercises, sentences of the Stories the Learner has opened, each missing a Known word they know least first. The sentence is heard through `GET /stories/{storyId}/sentences/{index}/audio`, so it needs an AI Provider for speech.
+         *     With `mode: listening_dictation` it is a Listening Dictation run: up to 10 `dictation` Exercises, sentences of the Stories the Learner has marked Read or answered comprehension questions on, each missing a Known word they know least first. The sentence is heard through `GET /stories/{storyId}/sentences/{index}/audio`, so it needs an AI Provider for speech.
          *     With `mode: mined_recall` it is a Mined Sentence Recall run: up to 10 `mined_word` Exercises, each one of the Learner's own Mined Sentences with a Target Word blanked, the words they know least first. A Target Word whose whole inflected form can't be located exactly once is skipped. No AI Provider is involved.
          *     With `mode: particle_sprint` it is a Particle Sprint run: 15 `particle` Exercises, curated sentences each missing one particle the Learner types, the weakest particles first and no particle more than 4 times. A sentence whose Grammar Point isn't in the catalogue is skipped. No AI Provider is involved.
          */
@@ -785,7 +785,7 @@ export interface paths {
         put?: never;
         /**
          * Answer one exercise of a Practice Session
-         * @description Records the answer, appends the result to the Practice Record, and reports whether it was right. An option Exercise is answered with `optionId`; a `verb_pair` or `particle` one with `text`, or `giveUp` to see the answer. A `particle` that could also fit returns `also_fits` with `retry`: it records nothing and uses no try. Particle results are written once per Grammar Point, when the last of its sentences in the run is finished. A `dictation` one also takes `skip`, which finishes it without recording anything. A `kanji_word` takes `text` or `giveUp` at its `reading` step and `optionId` at its `meaning` step; settling the reading records nothing and the result's `step` says the Exercise is still open. The first unrecognised `text` returns `retry`, records nothing and keeps it open. The result is written at most once per exercise: re-answering a finished one is `already_answered`. When the last exercise is finished the session completes.
+         * @description Records the answer, appends the result to the Practice Record, and reports whether it was right. An option Exercise is answered with `optionId`; a `verb_pair`, `mined_word` or `particle` one with `text`, or `giveUp` to see the answer. A `particle` that could also fit returns `also_fits` with `retry`: it records nothing and uses no try. Particle results are written once per Grammar Point, when the last of its sentences in the run is finished. A `dictation` one also takes `skip`, which finishes it without recording anything. A `kanji_word` takes `text` or `giveUp` at its `reading` step and `optionId` at its `meaning` step; settling the reading records nothing and the result's `step` says the Exercise is still open. The first unrecognised `text` returns `retry`, records nothing and keeps it open. The result is written at most once per exercise: re-answering a finished one is `already_answered`. When the last exercise is finished the session completes.
          */
         post: operations["answerPracticeExercise"];
         delete?: never;
@@ -1666,13 +1666,13 @@ export interface components {
             /** @enum {string} */
             kind: "recognition" | "grammar_cloze" | "verb_pair" | "kanji_word" | "confusable" | "dictation" | "mined_word" | "particle";
             itemKind: components["schemas"]["ItemKind"];
-            /** @description The Focus Set item ref this exercise practises (same addressing as the Practice Record). Empty on a `dictation`, `mined_word` or `particle` Exercise until it is finished, as it would give the answer away. */
+            /** @description The Focus Set item ref this exercise practises (same addressing as the Practice Record). Empty on a `confusable`, `dictation`, `mined_word` or `particle` Exercise until it is finished, as it would give the answer away. */
             itemRef: string;
             /** @description The Japanese side: the vocabulary's kanji form (reading when it has none), the kanji, the example sentence with the grammar pattern replaced by ＿＿＿, the Scene with the verb replaced by ＿＿＿, or the Story or Mined Sentence with the word replaced by ＿＿＿, or a sentence with a particle replaced by ＿＿＿. */
             prompt: string;
             /** @description What to do, in English ("What does this mean?" / "Which pattern completes the sentence?" / "Type the missing verb." / "Type the reading." / "Pick the meaning." / "Pick the expression that fits." / "Type the missing word." / "Type the missing particle."). */
             instruction?: string;
-            /** @description Absent for `verb_pair`, and for `kanji_word` until its `meaning` step. */
+            /** @description Absent for `verb_pair`, `dictation`, `mined_word` and `particle`, and for `kanji_word` until its `meaning` step. */
             options?: components["schemas"]["PracticeOption"][];
             answered: boolean;
             /** @description Present once answered — whether the Learner's choice was right. */
@@ -1734,7 +1734,7 @@ export interface components {
             id: string;
             text: string;
         };
-        /** @description Exactly one of `optionId`, `text`, `giveUp` (true) and `skip` (true) must be sent, and it must suit the exercise kind and step: `optionId` for `recognition`, `grammar_cloze`, `confusable` and the `meaning` step of `kanji_word`; `text` or `giveUp` for `verb_pair`, `particle` and the `reading` step of `kanji_word`; `text`, `giveUp` or `skip` for `dictation`. */
+        /** @description Exactly one of `optionId`, `text`, `giveUp` (true) and `skip` (true) must be sent, and it must suit the exercise kind and step: `optionId` for `recognition`, `grammar_cloze`, `confusable` and the `meaning` step of `kanji_word`; `text` or `giveUp` for `verb_pair`, `mined_word`, `particle` and the `reading` step of `kanji_word`; `text`, `giveUp` or `skip` for `dictation`. */
         PracticeAnswer: {
             exerciseId: string;
             optionId?: string;
@@ -3739,7 +3739,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description There is nothing to build the session from: the Focus Set is empty (code `practice_no_items`), no N3 word is made only of kanji the Learner knows (code `kanji_detective_no_items`), the Grammar Catalogue isn't imported (code `synonym_showdown_no_items`), no opened Story has a usable sentence (code `listening_dictation_no_items`), no AI Provider is assigned to speech (code `speech_not_assigned`, `listening_dictation` only), no Mined Sentence has a Target Word that can be blanked (code `mined_recall_no_items`), or no Particle Sprint sentence's Grammar Point is in the catalogue (code `particle_sprint_no_items`) */
+            /** @description There is nothing to build the session from: the Focus Set is empty (code `practice_no_items`), no new N3 word is made only of kanji the Learner knows or N5 and N4 kanji (code `kanji_detective_no_items`), the Grammar Catalogue isn't imported (code `synonym_showdown_no_items`), no Story marked Read or with questions answered has a usable sentence (code `listening_dictation_no_items`), no AI Provider is assigned to speech (code `speech_not_assigned`, `listening_dictation` only), no Mined Sentence has a Target Word that can be blanked (code `mined_recall_no_items`), or no Particle Sprint sentence's Grammar Point is in the catalogue (code `particle_sprint_no_items`) */
             409: {
                 headers: {
                     [name: string]: unknown;

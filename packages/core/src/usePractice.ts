@@ -63,12 +63,12 @@ export interface AnswerFeedback {
   correctOptionId: string;
   correct: boolean;
   /**
-   * Scenes only, as are `givenText`, `partnerText`, `reason` and `pair`; both
-   * ids above are then "". The texts here and below come with the refetched
-   * session, so they are absent if that refetch failed.
+   * Typed answers only, as is `givenText`; both ids above are then "". The texts
+   * here and below come with the refetched session, so they are absent if that
+   * refetch failed.
    */
   verdict?: PracticeExercise["verdict"];
-  /** What the Learner typed; absent after giving up. */
+  /** What the Learner typed; absent after giving up or skipping. */
   givenText?: string;
   /** Fills the blank; in Kanji Detective, the reading. */
   answerText?: string;
@@ -76,7 +76,7 @@ export interface AnswerFeedback {
   meaning?: string;
   /** Kanji Detective only. */
   readingCorrect?: boolean;
-  /** Fills the blank with the other verb of the pair. */
+  /** Scenes only, as is `pair`: fills the blank with the other verb of the pair. */
   partnerText?: string;
   /** In English, never translated. */
   reason?: string;
@@ -500,6 +500,8 @@ export function usePractice(client: ApiClient): PracticeView {
           }
         : null;
       const feedback: AnswerFeedback | null = local ? { ...revealed, ...local } : revealed;
+      // A typed answer that used its free retry and is still open.
+      const tried = feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id));
       // The server always sends a Scene's form.
       const scene: SceneView | null =
         ex.kind === "verb_pair" && ex.form
@@ -507,7 +509,7 @@ export function usePractice(client: ApiClient): PracticeView {
               cue: ex.cue ?? "",
               form: ex.form,
               blankHasParticle: ex.blankHasParticle === true,
-              retry: feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
+              retry: tried,
             }
           : null;
       const step = ex.step ?? "reading";
@@ -515,7 +517,7 @@ export function usePractice(client: ApiClient): PracticeView {
         ex.kind === "kanji_word"
           ? {
               step,
-              retry: feedback === null && step === "reading" && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
+              retry: tried && step === "reading",
               ...(ex.answerText === undefined ? {} : { reading: ex.answerText, readingCorrect: ex.readingCorrect }),
             }
           : null;
@@ -539,7 +541,7 @@ export function usePractice(client: ApiClient): PracticeView {
             ? {
                 storyId: ex.storyId,
                 sentenceIndex: ex.sentenceIndex,
-                retry: feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
+                retry: tried,
               }
             : null,
         mined:
@@ -547,14 +549,14 @@ export function usePractice(client: ApiClient): PracticeView {
             ? {
                 cue: ex.cue ?? "",
                 ...(ex.source === undefined ? {} : { source: ex.source }),
-                retry: feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
+                retry: tried,
               }
             : null,
         particle:
           ex.kind === "particle"
             ? {
                 cue: ex.cue ?? "",
-                retry: feedback === null && ((ex.attempts ?? 0) > 0 || retried.has(ex.id)),
+                retry: tried,
                 alsoFits: feedback === null && alsoFitsId === ex.id,
               }
             : null,

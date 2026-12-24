@@ -1,8 +1,63 @@
 // Pieces both Practice cards use: the card shape, the prompt and the progress line.
-import { displayPrompt, pluralEn, useT, type ExerciseView, type PracticeView } from "@vjt/core";
+import {
+  displayPrompt,
+  exerciseInstructionKey,
+  pluralEn,
+  useT,
+  type ExerciseView,
+  type PracticeView,
+  type StringKey,
+  type TranslateParams,
+} from "@vjt/core";
+import { CircleAlert, CircleCheck, CircleX } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { T } from "@/components/Text.tsx";
+import { cn } from "@/lib/utils";
+
+/**
+ * What to do, over an exercise. English keeps the server's own sentence;
+ * Japanese renders the table entry through <T> so it carries furigana.
+ */
+export function Instruction({ current, id }: { current: ExerciseView; id?: string }) {
+  const { language } = useT();
+  const key = language === "en" ? null : exerciseInstructionKey(current.kind, current.kanji?.step);
+  return (
+    <p id={id} className="text-small text-muted-foreground">
+      {key === null ? current.instruction : <T k={key} />}
+    </p>
+  );
+}
+
+/** A finished exercise's verdict line, in words and an icon, over what it adds. */
+export function VerdictBlock({
+  correct,
+  skipped = false,
+  icon = true,
+  line,
+  children,
+}: {
+  correct: boolean;
+  skipped?: boolean;
+  /** False where the card around it already draws one. */
+  icon?: boolean;
+  line: { k: StringKey; params?: TranslateParams };
+  children: ReactNode;
+}) {
+  const Icon = skipped ? CircleAlert : correct ? CircleCheck : CircleX;
+  const tone = skipped ? "text-foreground" : correct ? "text-success" : "text-destructive";
+  return (
+    <>
+      {icon ? <Icon aria-hidden="true" className={cn("mt-0.5 size-5 shrink-0", tone)} /> : null}
+      <div className="flex min-w-0 flex-col gap-2">
+        <span className={cn("text-body font-semibold", tone)}>
+          <T {...line} />
+        </span>
+        {children}
+      </div>
+    </>
+  );
+}
 
 /**
  * A prompt with its cloze blank kept whole. displayPrompt glues the blank to

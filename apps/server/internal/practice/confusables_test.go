@@ -24,7 +24,7 @@ func TestShippedConfusables(t *testing.T) {
 	sets := shippedSets(t)
 	sentences := 0
 	for _, s := range sets {
-		sentences += len(s.Scenes)
+		sentences += len(s.Sentences)
 	}
 	if len(sets) != 8 || sentences != 48 {
 		t.Errorf("sets=%d sentences=%d, want 8 and 48", len(sets), sentences)

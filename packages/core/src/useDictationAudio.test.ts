@@ -111,6 +111,23 @@ describe("useDictationAudio", () => {
     expect(h.request(1).signal.aborted).toBe(true);
   });
 
+  it("is no longer loading after a stop before the clip has settled, and Play again works", async () => {
+    const h = harness();
+    await waitFor(() => expect(h.requests).toHaveLength(2));
+    act(() => h.result.current.stop());
+    expect(h.result.current.loading).toBe(false);
+    await h.reply(0);
+    expect(h.result.current.loading).toBe(false);
+    await act(async () => h.result.current.play());
+    expect(h.heard).toEqual(["0@1"]);
+
+    // The same on the next sentence, after an earlier one had settled.
+    await act(async () => h.rerender({ current: 1, next: 2 }));
+    expect(h.result.current.loading).toBe(true);
+    act(() => h.result.current.stop());
+    expect(h.result.current.loading).toBe(false);
+  });
+
   it("says why nothing was heard, and Play again asks again", async () => {
     const h = harness();
     await waitFor(() => expect(h.requests).toHaveLength(2));

@@ -1,5 +1,13 @@
 // Pieces the Practice cards share: the card shape, the actions and the progress line.
-import { pluralEn, useT, type ExerciseView, type PracticeView } from "@vjt/core";
+import {
+  exerciseInstructionKey,
+  pluralEn,
+  useT,
+  type ExerciseView,
+  type PracticeView,
+  type StringKey,
+  type TranslateParams,
+} from "@vjt/core";
 import type { ReactNode, Ref } from "react";
 import { Pressable, Text, View, type ViewInstance } from "react-native";
 
@@ -12,6 +20,44 @@ import { ProgressBar } from "../state/states.tsx";
  *  the ui Card itself, with the states' shared test handle. */
 export function Card({ children }: { children: ReactNode }) {
   return <UiCard testID="practice-card">{children}</UiCard>;
+}
+
+/**
+ * What to do, over an exercise. English keeps the server's own sentence;
+ * Japanese renders the table entry through <T> so it carries furigana.
+ */
+export function Instruction({ current }: { current: ExerciseView }) {
+  const { language } = useT();
+  const key = language === "en" ? null : exerciseInstructionKey(current.kind, current.kanji?.step);
+  return key === null ? (
+    <Text className="text-small text-muted-foreground">{current.instruction}</Text>
+  ) : (
+    <T k={key} className="text-small text-muted-foreground" />
+  );
+}
+
+/** A finished exercise's verdict line, in words and an icon, over what it adds. */
+export function VerdictBlock({
+  correct,
+  skipped = false,
+  line,
+  children,
+}: {
+  correct: boolean;
+  skipped?: boolean;
+  line: { k: StringKey; params?: TranslateParams };
+  children: ReactNode;
+}) {
+  const tone = skipped ? "text-foreground" : correct ? "text-success" : "text-destructive";
+  return (
+    <>
+      <Icon name={skipped ? "circle-alert" : correct ? "circle-check" : "circle-x"} size="sm" className={tone} />
+      <View className="min-w-0 flex-1 gap-2">
+        <T {...line} className={`text-body font-semibold ${tone}`} />
+        {children}
+      </View>
+    </>
+  );
 }
 
 /** "Exercise 3 of 15" and the bar above it. */

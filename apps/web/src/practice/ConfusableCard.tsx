@@ -1,18 +1,16 @@
 // One Synonym Showdown sentence: its blank and cue over three expressions to
 // pick from (ChoiceCard.tsx holds the keys).
 import {
-  fillScene,
-  sceneVerdictLine,
+  answerVerdictLine,
+  fillBlank,
   type AnswerFeedback,
   type ConfusableView,
   type ExerciseView,
   type PracticeView,
 } from "@vjt/core";
 
-import { T } from "@/components/Text.tsx";
-import { cn } from "@/lib/utils";
 import { ChoiceCard } from "./ChoiceCard.tsx";
-import { PromptText } from "./shared.tsx";
+import { PromptText, VerdictBlock } from "./shared.tsx";
 
 export function ConfusableCard({
   sentence,
@@ -48,14 +46,15 @@ export function ConfusableCard({
 function Verdict({ prompt, feedback }: { prompt: string; feedback: AnswerFeedback }) {
   const { correct, chosenOptionId, answerText, reason } = feedback;
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <span className={cn("text-body font-semibold", correct ? "text-success" : "text-destructive")}>
-        {/* A picked option counts as a given answer. */}
-        <T {...sceneVerdictLine({ correct, answerText, givenText: chosenOptionId })} />
-      </span>
+    <VerdictBlock
+      icon={false}
+      correct={correct}
+      // A picked option counts as a given answer.
+      line={answerVerdictLine({ correct, answerText, givenText: chosenOptionId })}
+    >
       {answerText === undefined ? null : (
         <span lang="ja" className="font-serif text-body text-foreground">
-          {fillScene(prompt, answerText)}
+          {fillBlank(prompt, answerText)}
         </span>
       )}
       {reason === undefined ? null : (
@@ -63,6 +62,6 @@ function Verdict({ prompt, feedback }: { prompt: string; feedback: AnswerFeedbac
           {reason}
         </span>
       )}
-    </div>
+    </VerdictBlock>
   );
 }

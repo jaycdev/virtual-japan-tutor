@@ -1,6 +1,6 @@
 // Package practice runs Practice Sessions (issue #9): short quizzes drawn from
 // the Focus Set whose results feed the Practice Record, and through it Mastery
-// and the Focus Set itself (docs/adr/0004). Two Exercise kinds: recognition —
+// and the Focus Set itself (docs/adr/0004). Its two Exercise kinds: recognition —
 // a Known Item in Japanese with four English meaning options, distractors
 // drawn from the same Item kind at a similar JLPT Level — and grammar cloze —
 // a Grammar Point's example sentence with its Grammar Span blanked and other
@@ -8,10 +8,10 @@
 // has no content for (unlinked MaruMori items, points with no example) are
 // skipped and counted.
 //
-// A Speed-Run (speedrun.go) is the other session: typed answers to curated
-// Verb Pair Scenes (verbpairs.go, docs/adr/0022), marked by marking.go. Each
-// Practice Mode has its own file and a row in modes.go; typed answers of any
-// kind go through Service.markTyped.
+// The other sessions are the Practice Modes (docs/adr/0023), such as the
+// Speed-Run of curated Verb Pair Scenes (speedrun.go, docs/adr/0022). Each has
+// its own file, Exercise kind and row in modes.go; typed answers of any kind are
+// marked in marking.go.
 //
 // Sessions are short-lived server state behind the SessionStore interface:
 // today an in-memory TTL store, so a Postgres-backed store can come later
@@ -166,7 +166,8 @@ type Content interface {
 	BeginnerKanji(ctx context.Context) ([]string, error)
 
 	// DictationSentences lists the sentences of the Stories the Learner has
-	// opened, in a stable order (Listening Dictation).
+	// marked Read or answered comprehension questions on, in a stable order
+	// (Listening Dictation).
 	DictationSentences(ctx context.Context, userID uuid.UUID) ([]DictationSentence, error)
 
 	// MinedSentences lists the Learner's own Mined Sentences with their Target
@@ -541,13 +542,13 @@ func (s *Service) Submit(ctx context.Context, userID uuid.UUID, sessionID, exerc
 	}
 	switch ex.Kind {
 	case ExerciseParticle:
-		return s.submitParticle(ctx, sess, idx, in)
+		return s.submitTyped(ctx, sess, idx, in, func(answer string) string { return markParticle(ex.Particle, answer) })
 	case ExerciseMinedWord:
-		return s.submitMined(ctx, sess, idx, in)
+		return s.submitTyped(ctx, sess, idx, in, accepting(ex.Mined.Accept...))
 	case ExerciseDictation:
-		return s.submitDictation(ctx, sess, idx, in)
+		return s.submitTyped(ctx, sess, idx, in, accepting(ex.Dictation.Answer, ex.Dictation.Reading))
 	case ExerciseVerbPair:
-		return s.submitScene(ctx, sess, idx, in)
+		return s.submitTyped(ctx, sess, idx, in, func(answer string) string { return mark(ex.Scene, answer) })
 	case ExerciseKanjiWord:
 		return s.submitKanjiWord(ctx, sess, idx, in)
 	}

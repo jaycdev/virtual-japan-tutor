@@ -61,12 +61,12 @@ export const strings = {
   "errors.no_story": { en: "No story", ja: "物語《ものがたり》がありません" },
   "errors.practice_no_items": { en: "No items to practice", ja: "練習《れんしゅう》できる項目《こうもく》がありません" },
   "errors.kanji_detective_no_items": {
-    en: "No N3 words are made only of kanji you know yet",
-    ja: "知《し》っている漢字《かんじ》だけでできたN3の言葉《ことば》はまだありません",
+    en: "No new N3 words are made only of kanji you know or N5 and N4 kanji",
+    ja: "知《し》っている漢字《かんじ》かN5・N4の漢字《かんじ》だけでできた新《あたら》しいN3の言葉《ことば》はありません",
   },
   "errors.synonym_showdown_no_items": {
     en: "Synonym Showdown needs the Grammar Catalogue, which isn't imported yet",
-    ja: "類義語《るいぎご》対決《たいけつ》に必要《ひつよう》な文法《ぶんぽう》カタログが、まだ取《と》り込《こ》まれていません",
+    ja: "類義語《るいぎご》対決《たいけつ》には文法《ぶんぽう》カタログが必要《ひつよう》ですが、まだ取《と》り込《こ》まれていません",
   },
   "errors.listening_dictation_no_items": {
     en: "Listening Dictation needs a Story you have read. Read one and mark it Read, then try again",
@@ -96,8 +96,8 @@ export const strings = {
   "errors.no_ai_provider": { en: "No AI provider", ja: "AIプロバイダーがありません" },
   // Read Aloud: the speech provider's failures, one line per code.
   "errors.speech_not_assigned": {
-    en: "No speech provider is assigned",
-    ja: "音声《おんせい》のAIプロバイダーが設定《せってい》されていません",
+    en: "No speech provider is assigned; choose one in Settings",
+    ja: "音声《おんせい》のAIプロバイダーがありません。設定《せってい》で選《えら》んでください",
   },
   "errors.speech_auth": {
     en: "The speech provider rejected the API key",
@@ -1037,7 +1037,7 @@ export const strings = {
   "practice.again": { en: "Practice again", ja: "もう一度《いちど》練習《れんしゅう》" },
 
   // — The Speed-Run, web and mobile —
-  "practice.speedRunStart": { en: "Speed-Run", ja: "スピードラン" },
+  "practice.speedRun": { en: "Speed-Run", ja: "スピードラン" },
   "practice.speedRunIntro": {
     en: "Type the right verb of a transitive and intransitive pair, one short scene at a time.",
     ja: "短《みじか》い場面《ばめん》を読《よ》んで、自他動詞《じたどうし》ペアの正《ただ》しい動詞《どうし》を入力《にゅうりょく》します。",
@@ -1078,8 +1078,8 @@ export const strings = {
   "practice.modesHeading": { en: "Practice Modes", ja: "練習《れんしゅう》モード" },
   "practice.kanjiDetective": { en: "Kanji Detective", ja: "漢字《かんじ》探偵《たんてい》" },
   "practice.kanjiDetectiveIntro": {
-    en: "Work out the reading and meaning of new N3 words made of kanji you know.",
-    ja: "知《し》っている漢字《かんじ》でできた新《あたら》しいN3の言葉《ことば》の読《よ》みと意味《いみ》を考《かんが》えます。",
+    en: "Work out the reading and meaning of new N3 words made of kanji you know, or N5 and N4 kanji.",
+    ja: "知《し》っている漢字《かんじ》やN5・N4の漢字《かんじ》でできた新《あたら》しいN3の言葉《ことば》の読《よ》みと意味《いみ》を考《かんが》えます。",
   },
   "practice.kanjiDetectiveBuilding": {
     en: "Finding words for Kanji Detective…",

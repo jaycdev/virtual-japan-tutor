@@ -9,7 +9,6 @@
 // feedback line is a polite live region that is always in the DOM, so a screen
 // reader announces the verdict as it appears.
 import {
-  exerciseInstructionKey,
   translatePlain,
   useT,
   type ExerciseView,
@@ -23,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { T } from "@/components/Text.tsx";
 import { ErrorState } from "@/components/states";
 import { cn } from "@/lib/utils";
-import { PracticeCard, PromptText, SessionProgress } from "./shared.tsx";
+import { Instruction, PracticeCard, PromptText, SessionProgress } from "./shared.tsx";
 
 /**
  * Where the Practice key shortcuts must not reach: text entry, and any dialog,
@@ -151,18 +150,12 @@ export function ChoiceCard({
     optionRefs.current[next]?.focus();
   }
 
-  // English keeps the server's own sentence; Japanese renders the table entry
-  // through <T> so it carries furigana (issue #125).
-  const instructionKey = language === "en" ? null : exerciseInstructionKey(current.kind, current.kanji?.step);
-
   return (
     <div className="flex flex-col gap-4">
       <SessionProgress practice={practice} current={current} />
       <PracticeCard>
         <div className="flex flex-col gap-3">
-          <p id={instructionId} className="text-small text-muted-foreground">
-            {instructionKey === null ? current.instruction : <T k={instructionKey} />}
-          </p>
+          <Instruction id={instructionId} current={current} />
           {prompt === undefined ? (
             <p id={promptTextId} lang="ja" className="font-serif text-display text-foreground">
               <PromptText text={current.prompt} />

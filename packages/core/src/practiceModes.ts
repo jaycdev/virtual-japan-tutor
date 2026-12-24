@@ -32,7 +32,7 @@ export interface RunMode {
 export const PRACTICE_MODES: readonly RunMode[] = [
   {
     mode: "verb_pairs",
-    name: "practice.speedRunStart",
+    name: "practice.speedRun",
     intro: "practice.speedRunIntro",
     building: "practice.speedRunBuilding",
     complete: "practice.speedRunComplete",

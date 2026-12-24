@@ -1,19 +1,19 @@
 // One Particle Sprint sentence on the phone (web twin:
 // apps/web/src/practice/ParticleCard.tsx).
 import {
+  answerVerdictLine,
   displayPrompt,
-  fillScene,
-  sceneVerdictLine,
+  fillBlank,
   type AnswerFeedback,
   type ExerciseView,
   type ParticleView,
   type PracticeView,
 } from "@vjt/core";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 
 import { T } from "../components/Text.tsx";
-import { Icon } from "../components/ui/icon.tsx";
 import { useJapaneseFont } from "../japaneseFont/index.tsx";
+import { Instruction, VerdictBlock } from "./shared.tsx";
 import { TypedCard, type TypedActions } from "./TypedCard.tsx";
 
 export function ParticleCard({
@@ -37,7 +37,7 @@ export function ParticleCard({
       alsoFits={particle.alsoFits}
       prompt={
         <>
-          <T k="exercise.particle" className="text-small text-muted-foreground" />
+          <Instruction current={current} />
           <Text testID="practice-prompt" className={`text-display text-foreground ${jp.regular}`}>
             {displayPrompt(current.prompt)}
           </Text>
@@ -54,27 +54,21 @@ export function ParticleCard({
 function Verdict({ prompt, feedback }: { prompt: string; feedback: AnswerFeedback }) {
   const jp = useJapaneseFont();
   const { correct, answerText, reason, otherAnswers } = feedback;
-  const tone = correct ? "text-success" : "text-destructive";
-
   return (
-    <>
-      <Icon name={correct ? "circle-check" : "circle-x"} size="sm" className={tone} />
-      <View className="min-w-0 flex-1 gap-2">
-        <T {...sceneVerdictLine(feedback)} className={`text-body font-semibold ${tone}`} />
-        {answerText === undefined ? null : (
-          <Text testID="scene-japanese" className={`text-body text-foreground ${jp.regular}`}>
-            {fillScene(prompt, answerText)}
-          </Text>
-        )}
-        {reason ? <Text className="text-small text-muted-foreground">{reason}</Text> : null}
-        {otherAnswers ? (
-          <T
-            k="practice.particleOthers"
-            params={{ particles: otherAnswers.join("、") }}
-            className="text-small text-muted-foreground"
-          />
-        ) : null}
-      </View>
-    </>
+    <VerdictBlock correct={correct} line={answerVerdictLine(feedback)}>
+      {answerText === undefined ? null : (
+        <Text testID="scene-japanese" className={`text-body text-foreground ${jp.regular}`}>
+          {fillBlank(prompt, answerText)}
+        </Text>
+      )}
+      {reason ? <Text className="text-small text-muted-foreground">{reason}</Text> : null}
+      {otherAnswers ? (
+        <T
+          k="practice.particleOthers"
+          params={{ particles: otherAnswers.join("、") }}
+          className="text-small text-muted-foreground"
+        />
+      ) : null}
+    </VerdictBlock>
   );
 }

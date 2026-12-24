@@ -1,9 +1,9 @@
 // One Synonym Showdown sentence on the phone (web twin:
 // apps/web/src/practice/ConfusableCard.tsx).
 import {
+  answerVerdictLine,
   displayPrompt,
-  fillScene,
-  sceneVerdictLine,
+  fillBlank,
   type AnswerFeedback,
   type ConfusableView,
   type ExerciseView,
@@ -11,9 +11,8 @@ import {
 } from "@vjt/core";
 import { Text, View } from "react-native";
 
-import { T } from "../components/Text.tsx";
-import { Icon } from "../components/ui/icon.tsx";
 import { useJapaneseFont } from "../japaneseFont/index.tsx";
+import { VerdictBlock } from "./shared.tsx";
 import { ChoiceCard } from "./ChoiceCard.tsx";
 
 export function ConfusableCard({
@@ -49,23 +48,20 @@ export function ConfusableCard({
 function Verdict({ prompt, feedback }: { prompt: string; feedback: AnswerFeedback }) {
   const jp = useJapaneseFont();
   const { correct, chosenOptionId, answerText, reason } = feedback;
-  const tone = correct ? "text-success" : "text-destructive";
   return (
     <View className="flex-row items-start gap-2">
-      <Icon name={correct ? "circle-check" : "circle-x"} size="sm" className={tone} />
-      <View className="min-w-0 flex-1 gap-2">
-        {/* A picked option counts as a given answer. */}
-        <T
-          {...sceneVerdictLine({ correct, answerText, givenText: chosenOptionId })}
-          className={`text-body font-semibold ${tone}`}
-        />
+      <VerdictBlock
+        correct={correct}
+        // A picked option counts as a given answer.
+        line={answerVerdictLine({ correct, answerText, givenText: chosenOptionId })}
+      >
         {answerText === undefined ? null : (
           <Text testID="practice-prompt" className={`text-body text-foreground ${jp.regular}`}>
-            {fillScene(prompt, answerText)}
+            {fillBlank(prompt, answerText)}
           </Text>
         )}
         {reason === undefined ? null : <Text className="text-small text-muted-foreground">{reason}</Text>}
-      </View>
+      </VerdictBlock>
     </View>
   );
 }

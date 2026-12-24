@@ -7,7 +7,8 @@ import type { ApiClient } from "@vjt/api-client";
 import {
   dictationVerdictLine,
   displayPrompt,
-  fillScene,
+  fillBlank,
+  nextDictationClip,
   useDictationAudio,
   useT,
   type AnswerFeedback,
@@ -20,10 +21,9 @@ import { useEffect } from "react";
 import { AppState, Text, View } from "react-native";
 
 import { T } from "../components/Text.tsx";
-import { Icon } from "../components/ui/icon.tsx";
 import { useJapaneseFont } from "../japaneseFont/index.tsx";
 import { createExpoAudioPlayer } from "../reader/audioPlayer.ts";
-import { SecondaryAction } from "./shared.tsx";
+import { Instruction, SecondaryAction, VerdictBlock } from "./shared.tsx";
 import { TypedCard, type TypedActions } from "./TypedCard.tsx";
 
 export function DictationCard({
@@ -46,11 +46,13 @@ export function DictationCard({
 }) {
   const jp = useJapaneseFont();
   const { tp } = useT();
-  const next = practice.exercises[practice.exercises.findIndex((ex) => ex.id === current.id) + 1]?.dictation ?? null;
+  const next = nextDictationClip(practice.exercises, current.id);
   const audio = useDictationAudio({ client, current: dictation, next, createPlayer });
   const { stop } = audio;
 
   useEffect(() => {
+    // The card can appear while the app is already in the background: no autoplay.
+    if (AppState.currentState === "background" || AppState.currentState === "inactive") stop();
     const sub = AppState.addEventListener("change", (state) => {
       if (state !== "active") stop();
     });
@@ -69,7 +71,7 @@ export function DictationCard({
       retry={dictation.retry}
       prompt={
         <>
-          <T k="exercise.dictation" className="text-small text-muted-foreground" />
+          <Instruction current={current} />
           <Text testID="practice-prompt" className={`text-display text-foreground ${jp.regular}`}>
             {displayPrompt(current.prompt)}
           </Text>
@@ -104,21 +106,15 @@ export function DictationCard({
 function Verdict({ prompt, feedback }: { prompt: string; feedback: AnswerFeedback }) {
   const jp = useJapaneseFont();
   const { correct, skipped, answerText, translation } = feedback;
-  const tone = skipped ? "text-foreground" : correct ? "text-success" : "text-destructive";
-
   return (
-    <>
-      <Icon name={skipped ? "circle-alert" : correct ? "circle-check" : "circle-x"} size="sm" className={tone} />
-      <View className="min-w-0 flex-1 gap-2">
-        <T {...dictationVerdictLine(feedback)} className={`text-body font-semibold ${tone}`} />
-        {answerText === undefined ? null : (
-          <Text testID="scene-japanese" className={`text-body text-foreground ${jp.regular}`}>
-            {fillScene(prompt, answerText)}
-          </Text>
-        )}
-        {/* The translation is English content, never translated. */}
-        {translation === undefined ? null : <Text className="text-small text-muted-foreground">{translation}</Text>}
-      </View>
-    </>
+    <VerdictBlock correct={correct} skipped={skipped} line={dictationVerdictLine(feedback)}>
+      {answerText === undefined ? null : (
+        <Text testID="scene-japanese" className={`text-body text-foreground ${jp.regular}`}>
+          {fillBlank(prompt, answerText)}
+        </Text>
+      )}
+      {/* The translation is English content, never translated. */}
+      {translation === undefined ? null : <Text className="text-small text-muted-foreground">{translation}</Text>}
+    </VerdictBlock>
   );
 }
