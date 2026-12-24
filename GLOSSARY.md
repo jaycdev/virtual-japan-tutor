@@ -78,7 +78,7 @@ _Japanese_: 重点項目
 _Avoid_: Review plan, weak list
 
 **Practice Session**:
-One sitting of Exercises. It is drawn mainly from the Focus Set, except in a Speed-Run, which has its own rules.
+One sitting of Exercises. It is drawn mainly from the Focus Set, except in a Practice Mode, which has its own rules.
 _Japanese_: 練習
 _Avoid_: Review (that's MaruMori's term), quiz, lesson
 
@@ -100,6 +100,41 @@ _Avoid_: Question (unqualified), drill, example sentence
 A Practice Session made only of Scenes, where the Learner types the missing verb. Its Scenes are curated, never AI-written while the Learner plays (see [ADR 0022](docs/adr/0022-speed-run-scenes-are-curated-not-generated.md)).
 _Japanese_: スピードラン
 _Avoid_: Game, quiz
+
+**Practice Mode**:
+A special kind of Practice Session with its own prompts and rules: the Speed-Run, Kanji Detective, Synonym Showdown, Listening Dictation, Mined Sentence Recall and Particle Sprint. None of them is marked by an AI Provider (see [ADR 0023](docs/adr/0023-practice-modes-are-marked-without-ai.md)).
+_Japanese_: 練習モード
+_Avoid_: Game, mini-game, quiz
+
+**Kanji Detective**:
+A Practice Mode where the Learner works out the reading and then the meaning of N3 words they don't know yet, made only of kanji they do know.
+_Japanese_: 漢字探偵
+_Avoid_: Kanji quiz
+
+**Confusable Set**:
+Three expressions that learners mix up, such as せいで, おかげで and くせに. Each is its own Item.
+_Japanese_: 紛らわしい表現
+_Avoid_: Synonyms (they don't mean the same), synonym pair
+
+**Synonym Showdown**:
+A Practice Mode where the Learner picks which expression of a Confusable Set fits a sentence.
+_Japanese_: 類義語対決
+_Avoid_: Synonym quiz
+
+**Listening Dictation**:
+A Practice Mode where the Learner hears a sentence from one of their Stories and types the word missing from its text.
+_Japanese_: 聞き取り
+_Avoid_: Listening test, transcription
+
+**Mined Sentence Recall**:
+A Practice Mode where the Learner types the Target Word missing from one of their own Mined Sentences.
+_Japanese_: 採集文の穴埋め
+_Avoid_: Sentence review (review is MaruMori's term)
+
+**Particle Sprint**:
+A Practice Mode where the Learner types the particle missing from a short sentence.
+_Japanese_: 助詞スプリント
+_Avoid_: Particle quiz
 
 **Practice Record**:
 The history of the Learner's Exercise results in this app.
@@ -210,7 +245,7 @@ An implicit sign from reading behaviour that the Learner doesn't know a Known It
 _Avoid_: Penalty, miss
 
 **Read Aloud**:
-Hearing a Story spoken, one sentence at a time or the whole Story from the Story Title on, with the selected sentence following the voice. The speech comes from an AI Provider and never changes Mastery: listening is not a Weak Signal (see [ADR 0017](docs/adr/0017-read-aloud-through-an-ai-provider-cached-in-postgres.md)).
+Hearing a Story spoken, one sentence at a time or the whole Story from the Story Title on, with the selected sentence following the voice. The speech comes from an AI Provider, and listening never changes Mastery: it is not a Weak Signal (see [ADR 0017](docs/adr/0017-read-aloud-through-an-ai-provider-cached-in-postgres.md)).
 _Japanese_: 読み上げ
 _Avoid_: TTS, narration, audio
 
