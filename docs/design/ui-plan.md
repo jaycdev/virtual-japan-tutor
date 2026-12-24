@@ -143,6 +143,12 @@ Built in this order. Each one counts as done only when it passes section 6.
 - Feedback is a calm inline line after each answer: `success` or `destructive` with an icon, the correct answer and a Continue button. No full-screen celebration.
 - A short end-of-session summary: how many Exercises, how many were right, and which items need another look.
 
+**Speed-Run (web and mobile).** A second, quieter button on the start screen starts a run of 15 Scenes on the same card.
+
+- The card shows the sentence with its blank, the English cue, the form wanted and one text box. Enter (or the send key) submits, then continues.
+- The first unrecognised answer gets a neutral "Check the form or spelling" line and one retry with the text selected. Choosing the other verb of the pair is a miss, and shows both verbs and the reason.
+- The summary shows how many were right, the longest streak, the time taken and the missed Verb Pairs. The streak and time are plain text shown once at the end: no live timer, no points, no saved record and no celebration, so section 1's "no gamification" still holds.
+
 ### 4.4 Today
 
 Top to bottom:

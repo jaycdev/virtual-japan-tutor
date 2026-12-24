@@ -235,7 +235,7 @@ describe("usePractice", () => {
     fetchImpl
       .mockImplementationOnce(async () => json(201, session()))
       .mockImplementationOnce(async () =>
-        json(409, { code: "already_answered", message: "that exercise is already answered" }),
+        json(500, { code: "internal", message: "practice is having trouble" }),
       );
 
     const { result } = renderHook(() => usePractice(client));
@@ -249,7 +249,7 @@ describe("usePractice", () => {
     });
 
     expect(result.current.state).toBe("active");
-    expect(result.current.error).toContain("already answered");
+    expect(result.current.error).toContain("having trouble");
     // The exercise stays open because the answer never landed, and no refresh ran.
     expect(result.current.current?.id).toBe("e1");
     expect(result.current.exercises[0]?.feedback).toBeNull();

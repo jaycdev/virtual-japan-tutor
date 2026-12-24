@@ -10,20 +10,24 @@ import {
   type StringKey,
   type TranslateParams,
 } from "@vjt/core";
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, type ViewInstance } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type ViewInstance } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useJapaneseFont } from "./japaneseFont/index.tsx";
 import { Icon } from "./components/ui/icon.tsx";
-import { Labeled, T } from "./components/Text.tsx";
-import { Card as UiCard } from "./components/ui/Card.tsx";
-import { EmptyState, InlineError, ProgressBar, Skeleton } from "./state/states.tsx";
+import { T } from "./components/Text.tsx";
+import { SceneCard } from "./practice/SceneCard.tsx";
+import { Card, PrimaryAction, SecondaryAction, SessionProgress } from "./practice/shared.tsx";
+import { SpeedRunResults } from "./practice/SpeedRunResults.tsx";
+import { EmptyState, InlineError, Skeleton } from "./state/states.tsx";
 
 /**
  * Practice Sessions (issue #9; rebuilt on the new design for issue #46): one
  * session drawn from the Focus Set, one exercise at a time on a centred card,
  * every answer recorded server-side. The exercise on screen stays up after
- * answering so the Learner sees what was right; Continue moves on.
+ * answering so the Learner sees what was right; Continue moves on. A Speed-Run
+ * is the same session with typed Scenes (practice/SceneCard.tsx).
  *
  * Styling is design-token classes only (plan §3): no palette colours, no
  * inline font sizes. `seed` carries the Story deep link (see practiceSeedForStory).
@@ -48,14 +52,12 @@ export function Practice({
 }) {
   const practice = usePractice(client);
   const { tp } = useT();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
   // The exercise on screen. It stays up after answering so the Learner sees
   // what was right — even after the last answer flips the session to done;
   // Continue is what moves on to the results.
   const [shownId, setShownId] = useState<string | null>(null);
-  // The answer the Learner last tried, so the InlineError's Retry can re-post
-  // it when the answer POST failed (#46 review B3).
-  const lastAttempt = useRef<{ exerciseId: string; optionId: string } | null>(null);
-
   // Deep-linked from a Story footer (#46): no Start tap — the session begins
   // immediately, seeded from the Story so the link is reproducible. Keyed on
   // the seed, not a fired-once flag: arriving with a different Story's seed
@@ -69,32 +71,22 @@ export function Practice({
   const startSession = useCallback(
     (startSeed?: number) => {
       sessionSeed.current = startSeed;
-      lastAttempt.current = null;
       setShownId(null);
       void practice.start(startSeed);
     },
     [practice],
   );
 
+  const startRun = () => {
+    setShownId(null);
+    void practice.startSpeedRun();
+  };
+
   useEffect(() => {
     if (seed === undefined || startedSeed.current === seed) return;
     startedSeed.current = seed;
     startSession(seed);
   }, [practice, seed, startSession]);
-
-  // Retry inside the active card (B3): if the shown exercise already has
-  // feedback the answer landed and it was the session refresh that failed, so
-  // re-GET the session; otherwise the answer POST itself failed and the last
-  // choice is re-posted.
-  const retryActive = (exerciseId: string) => {
-    const answered = practice.exercises.find((ex) => ex.id === exerciseId)?.feedback;
-    const attempt = lastAttempt.current;
-    if (answered || !attempt) {
-      void practice.refresh();
-    } else {
-      void practice.answer(attempt.exerciseId, attempt.optionId);
-    }
-  };
 
   // Continue while the session is out of step (the refresh after the answer
   // failed): retry the GET first and advance only once the server agrees, so
@@ -109,100 +101,137 @@ export function Practice({
     setShownId(null);
   };
 
-  // Declared alongside retryActive rather than inline: the ref-touching
-  // handlers stay out of the render-scope arrow functions the hooks lint
-  // (rightly) distrusts.
   const answerShown = (exerciseId: string, optionId: string) => {
     setShownId(exerciseId);
-    lastAttempt.current = { exerciseId, optionId };
     void practice.answer(exerciseId, optionId);
   };
-  const practiceAgain = () => startSession(sessionSeed.current);
+
+  const answerScene = (exerciseId: string, text: string) => {
+    setShownId(exerciseId);
+    void practice.submitText(exerciseId, text);
+  };
+
+  const showAnswer = (exerciseId: string) => {
+    setShownId(exerciseId);
+    void practice.giveUp(exerciseId);
+  };
+
+  const speedRun = practice.mode === "verb_pairs";
+  const practiceAgain = () => (speedRun ? startRun() : startSession(sessionSeed.current));
+
+  const shown = shownId ? practice.exercises.find((ex) => ex.id === shownId) : undefined;
+  // After the session completes, the card stays up only while the last answer's
+  // feedback is on screen; otherwise the results (or the empty state) show.
+  const card = practice.state === "done" ? (shown?.feedback ? shown : null) : (shown ?? practice.current);
+  const sceneUp = practice.state === "active" || practice.state === "done" ? Boolean(card?.scene) : false;
+  // While a Scene is up, keep the bottom of the card (the box, its buttons and
+  // Continue) in view as the keyboard or the feedback changes the space.
+  const followScene = () => {
+    if (sceneUp) scrollRef.current?.scrollToEnd({ animated: true });
+  };
 
   return (
-    <ScrollView
-      className="flex-1"
-      accessibilityLabel={tp("mobile.practiceSessionAria")}
-      contentContainerStyle={styles.page}
-    >
-      <View className="w-full gap-4" style={styles.column}>
-        {practice.state === "idle" || practice.state === "error" ? (
-          <StartPractice practice={practice} onStart={startSession} />
-        ) : practice.state === "starting" ? (
-          <StartingCard />
-        ) : practice.state === "done" ? (
-          // The final answer's feedback stays on screen until Continue, so the
-          // Learner sees the last exercise's result too.
-          (() => {
-            const shown = shownId ? practice.exercises.find((ex) => ex.id === shownId) : undefined;
-            return shown && shown.feedback ? (
-              <ActivePractice
-                practice={practice}
-                current={shown}
-                onContinue={onContinue}
-                onRetry={() => retryActive(shown.id)}
-                onAnswer={() => undefined}
-              />
-            ) : practice.exercises.length === 0 ? (
-              // A "complete" session of nothing would otherwise read as a
-              // 0-of-0 score the Learner never played (#46 review).
-              <NothingToPractise onOpenWordLists={onOpenWordLists} />
+    // Android draws edge to edge, so the window does not resize for the
+    // keyboard by itself. The offset is the inset the Shell puts above us.
+    <KeyboardAvoidingView className="flex-1" style={styles.fill} behavior="padding" keyboardVerticalOffset={insets.top}>
+      <ScrollView
+        ref={scrollRef}
+        className="flex-1"
+        accessibilityLabel={tp("mobile.practiceSessionAria")}
+        contentContainerStyle={styles.page}
+        // A press on Submit or Show answer acts at once and leaves the keyboard.
+        keyboardShouldPersistTaps="handled"
+        onLayout={followScene}
+        onContentSizeChange={followScene}
+      >
+        <View className="w-full gap-4" style={styles.column}>
+          {practice.state === "idle" || practice.state === "error" ? (
+            <StartPractice
+              error={practice.error}
+              onRetry={() => (speedRun ? startRun() : startSession())}
+              onStart={() => startSession()}
+              onStartSpeedRun={startRun}
+            />
+          ) : practice.state === "starting" ? (
+            <StartingCard speedRun={speedRun} />
+          ) : card?.scene ? (
+            <SceneCard
+              key={card.id}
+              practice={practice}
+              current={card}
+              scene={card.scene}
+              onContinue={onContinue}
+              onRetry={() => void practice.retry()}
+              onSubmit={(text) => answerScene(card.id, text)}
+              onGiveUp={() => showAnswer(card.id)}
+            />
+          ) : card ? (
+            // The final answer's feedback stays on screen until Continue, so the
+            // Learner sees the last exercise's result too.
+            <ActivePractice
+              practice={practice}
+              current={card}
+              onContinue={onContinue}
+              onRetry={() => void practice.retry()}
+              onAnswer={practice.state === "done" ? () => undefined : answerShown}
+            />
+          ) : practice.exercises.length === 0 ? (
+            // The Focus Set had nothing to build from: not a stuck session, a
+            // state with one clear next step. A "complete" session of nothing
+            // would otherwise read as a 0-of-0 score (#46 review).
+            <NothingToPractise onOpenWordLists={onOpenWordLists} />
+          ) : practice.state === "done" ? (
+            speedRun ? (
+              <SpeedRunResults practice={practice} onAgain={practiceAgain} />
             ) : (
               <PracticeResults practice={practice} onAgain={practiceAgain} />
-            );
-          })()
-        ) : (
-          (() => {
-            const shown = practice.exercises.find((ex) => ex.id === shownId) ?? practice.current;
-            return shown ? (
-              <ActivePractice
-                practice={practice}
-                current={shown}
-                onContinue={onContinue}
-                onRetry={() => retryActive(shown.id)}
-                onAnswer={answerShown}
-              />
-            ) : practice.exercises.length === 0 ? (
-              // The Focus Set had nothing to build from: not a stuck session,
-              // a state with one clear next step (#46 review).
-              <NothingToPractise onOpenWordLists={onOpenWordLists} />
-            ) : (
-              <T k="practice.next" className="text-body text-muted-foreground" />
-            );
-          })()
-        )}
-      </View>
-    </ScrollView>
+            )
+          ) : (
+            <T k="practice.next" className="text-body text-muted-foreground" />
+          )}
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
-/** Card shell shared by the start, exercise and results states (plan 4.3):
- *  the ui Card itself, with the states' shared test handle. */
-function Card({ children }: { children: ReactNode }) {
-  return <UiCard testID="practice-card">{children}</UiCard>;
-}
-
-function StartPractice({ practice, onStart }: { practice: PracticeView; onStart: (seed?: number) => void }) {
+function StartPractice({
+  error,
+  onRetry,
+  onStart,
+  onStartSpeedRun,
+}: {
+  error: string | null;
+  onRetry: () => void;
+  onStart: () => void;
+  onStartSpeedRun: () => void;
+}) {
   const { tp } = useT();
   return (
     <Card>
-      {practice.error ? (
-        <InlineError message={practice.error} onRetry={() => onStart()} />
-      ) : null}
+      {error ? <InlineError message={error} onRetry={onRetry} /> : null}
       <T k="mobile.practiceIntro" className="text-body text-muted-foreground" />
       <PrimaryAction
         label={<T k="practice.start" className="text-body font-semibold text-primary-foreground" />}
         accessibilityLabel={tp("practice.start")}
-        onPress={() => onStart()}
+        onPress={onStart}
       />
+      <View className="gap-2 border-t border-border pt-3">
+        <T k="practice.speedRunIntro" className="text-body text-muted-foreground" />
+        <SecondaryAction
+          label={<T k="practice.speedRunStart" className="text-body font-semibold text-secondary-foreground" />}
+          accessibilityLabel={tp("practice.speedRunStart")}
+          onPress={onStartSpeedRun}
+        />
+      </View>
     </Card>
   );
 }
 
-function StartingCard() {
+function StartingCard({ speedRun }: { speedRun: boolean }) {
   return (
     <Card>
-      <T k="practice.building" className="text-body text-muted-foreground" />
+      <T k={speedRun ? "practice.speedRunBuilding" : "practice.building"} className="text-body text-muted-foreground" />
       <Skeleton lines={4} lineHeight={24} />
     </Card>
   );
@@ -236,14 +265,7 @@ function ActivePractice({
 }) {
   const jp = useJapaneseFont();
   const { language, tp } = useT();
-  const answeredCount = practice.exercises.filter((ex) => ex.answered).length;
-  const skipped = practice.session?.skipped ?? 0;
   const feedback = current.feedback;
-  // The label names the exercise on screen, not "one past the answered count":
-  // the card keeps showing an answered exercise while its feedback is up, and
-  // the count-based label read "Exercise 2 of 2" over Exercise 1's feedback
-  // (#46 review B1).
-  const position = practice.exercises.findIndex((ex) => ex.id === current.id) + 1;
   // English keeps the server's own instruction sentence; a known kind gets its
   // table entry in the other languages (issue #125).
   const instructionKey = language === "en" ? null : exerciseInstructionKey(current.kind);
@@ -263,25 +285,7 @@ function ActivePractice({
   }, [settled]);
   return (
     <View className="gap-4">
-      <ProgressBar
-        value={practice.target ? answeredCount / practice.target : 0}
-        label={
-          <View className="flex-row flex-wrap">
-            <T
-              k="practice.exerciseOf"
-              params={{ n: Math.max(1, position), total: practice.target }}
-              className="text-caption text-muted-foreground"
-            />
-            {skipped > 0 ? (
-              <T
-                k="practice.skipped"
-                params={{ count: skipped, plural: pluralEn(language, skipped) }}
-                className="ml-1 text-caption text-muted-foreground"
-              />
-            ) : null}
-          </View>
-        }
-      />
+      <SessionProgress practice={practice} current={current} />
       <Card>
         {instructionKey === null ? (
           // English (and any kind the table has never seen) keeps the server's
@@ -485,47 +489,12 @@ function PracticeResults({ practice, onAgain }: { practice: PracticeView; onAgai
   );
 }
 
-/** The one filled action style on this screen (plan 2.5: 8 px radius, 44 px tall). */
-function PrimaryAction({
-  label,
-  accessibilityLabel,
-  icon,
-  onPress,
-  innerRef,
-}: {
-  label: ReactNode;
-  /** Buttons label themselves from `label`; a table-backed label needs this one. */
-  accessibilityLabel?: string;
-  icon?: "chevron-right";
-  onPress: () => void;
-  /** Lets a caller focus this control when it appears (S5). */
-  innerRef?: Ref<ViewInstance>;
-}) {
-  return (
-    <Pressable
-      ref={innerRef}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? (typeof label === "string" ? label : undefined)}
-      onPress={onPress}
-      className="min-h-11 flex-row items-center justify-center gap-2 self-stretch rounded-md bg-primary px-4 active:opacity-80"
-    >
-      {typeof label === "string" ? (
-        <Text className="text-body font-semibold text-primary-foreground">{label}</Text>
-      ) : (
-        // The button's name is the explicit accessibilityLabel; the drawn
-        // line hides so the sentence is not announced twice.
-        accessibilityLabel !== undefined ? <Labeled>{label}</Labeled> : label
-      )}
-      {icon ? <Icon name={icon} size="sm" className="text-primary-foreground" /> : null}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   // Top-aligned column with a fixed top inset, card capped (plan 4.3). It is
   // deliberately not vertically centred: when feedback appears below the
   // options, a centred column shifts the whole card up under the Learner's
   // eyes (#46 review S3 — the progress bar's y must not move).
+  fill: { flex: 1 },
   page: { flexGrow: 1, alignItems: "center", paddingTop: 24, paddingHorizontal: 16 },
   column: { width: "100%", maxWidth: CARD_MAX_WIDTH, gap: 16 },
 });

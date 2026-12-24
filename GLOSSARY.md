@@ -78,7 +78,7 @@ _Japanese_: 重点項目
 _Avoid_: Review plan, weak list
 
 **Practice Session**:
-One sitting of Exercises drawn mainly from the Focus Set.
+One sitting of Exercises. It is drawn mainly from the Focus Set, except in a Speed-Run, which has its own rules.
 _Japanese_: 練習
 _Avoid_: Review (that's MaruMori's term), quiz, lesson
 
@@ -86,6 +86,20 @@ _Avoid_: Review (that's MaruMori's term), quiz, lesson
 A single prompt the Learner answers, such as a recognition prompt, a grammar cloze, or a comprehension question about a Story.
 _Japanese_: 問題
 _Avoid_: Question (unqualified), drill
+
+**Verb Pair**:
+An intransitive and a transitive verb that share a root, such as 開く and 開ける. Each verb is its own Item.
+_Japanese_: 自他動詞ペア
+_Avoid_: Transitivity pair, verb set
+
+**Scene**:
+One or two short Japanese sentences with a blank that only one verb of a Verb Pair fits. It is the prompt of a Speed-Run Exercise.
+_Avoid_: Question (unqualified), drill, example sentence
+
+**Speed-Run**:
+A Practice Session made only of Scenes, where the Learner types the missing verb. Its Scenes are curated, never AI-written while the Learner plays (see [ADR 0022](docs/adr/0022-speed-run-scenes-are-curated-not-generated.md)).
+_Japanese_: スピードラン
+_Avoid_: Game, quiz
 
 **Practice Record**:
 The history of the Learner's Exercise results in this app.

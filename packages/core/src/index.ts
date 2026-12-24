@@ -9,7 +9,15 @@ export type { ActionResult, AiSettings, AiSettingsState } from "./useAiSettings.
 export { useMarumori } from "./useMarumori.ts";
 export type { MaruMori, MaruMoriRunsState, MaruMoriState, SyncOutcome } from "./useMarumori.ts";
 export { usePractice } from "./usePractice.ts";
-export type { AnswerFeedback, ExerciseView, PracticeView } from "./usePractice.ts";
+export type {
+  AnswerFeedback,
+  ExerciseView,
+  PracticeMode,
+  PracticeView,
+  SceneView,
+} from "./usePractice.ts";
+export { fillScene, formatRunTime, longestStreak, missedPairs, sceneVerdictLine } from "./speedRun.ts";
+export type { VerbPairWords } from "./speedRun.ts";
 export { displayPrompt, practiceSeedForStory } from "./practiceText.ts";
 export { fetchTodaysStory, useStory, useStorySettings, useTodaysStory } from "./useStory.ts";
 export type { TodaysStoryState, TodaysStoryView } from "./useStory.ts";
@@ -69,10 +77,11 @@ export {
   EXERCISE_KINDS,
   exerciseInstruction,
   exerciseInstructionKey,
+  verbFormKey,
   failureText,
   httpFailureText,
 } from "./i18n/errorMessages.ts";
-export type { ExerciseKind, ServerErrorCode } from "./i18n/errorMessages.ts";
+export type { ExerciseKind, ServerErrorCode, VerbForm } from "./i18n/errorMessages.ts";
 export {
   InterfaceLanguageContext,
   InterfaceLanguageProvider,

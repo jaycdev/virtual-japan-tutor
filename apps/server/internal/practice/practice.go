@@ -8,6 +8,9 @@
 // has no content for (unlinked MaruMori items, points with no example) are
 // skipped and counted.
 //
+// A Speed-Run (speedrun.go) is the other session: typed answers to curated
+// Verb Pair Scenes (verbpairs.go, docs/adr/0022), marked by marking.go.
+//
 // Sessions are short-lived server state behind the SessionStore interface:
 // today an in-memory TTL store, so a Postgres-backed store can come later
 // without touching this package's callers. Generation is deterministic for a
@@ -33,6 +36,7 @@ import (
 const (
 	ExerciseRecognition  = "recognition"
 	ExerciseGrammarCloze = "grammar_cloze"
+	ExerciseVerbPair     = "verb_pair"
 
 	StateInProgress = "in_progress"
 	StateComplete   = "complete"
@@ -170,11 +174,19 @@ type Exercise struct {
 	Instruction     string // what to do, in English
 	Options         []Option
 	CorrectOptionID string
+	// Scene is set for verb_pair only and holds the accepted answers, so it
+	// is server-side only until the exercise is finished. It points into the
+	// embedded data and is never modified.
+	Scene *Scene
+	// Pair is the Scene's Verb Pair, shown once the exercise is finished.
+	Pair *VerbPair
 }
 
-// Answer records a submitted choice.
+// Answer records a finished exercise.
 type Answer struct {
-	OptionID   string
+	OptionID   string // option kinds only
+	GivenText  string // verb_pair only, as typed; "" after giving up
+	Verdict    string // verb_pair only
 	Correct    bool
 	AnsweredAt time.Time
 }
@@ -192,6 +204,7 @@ type Session struct {
 	Exercises  []Exercise
 	Answers    []Answer // parallel to Exercises; zero value = not answered
 	Done       []bool   // parallel to Exercises; Done[i] = exercise i answered
+	Attempts   []int    // parallel to Exercises; unrecognised tries at a verb_pair
 }
 
 func (s *Session) clone() *Session {
@@ -203,6 +216,7 @@ func (s *Session) clone() *Session {
 	}
 	out.Answers = append([]Answer(nil), s.Answers...)
 	out.Done = append([]bool(nil), s.Done...)
+	out.Attempts = append([]int(nil), s.Attempts...)
 	return &out
 }
 
@@ -226,11 +240,22 @@ type SessionStore interface {
 	Get(ctx context.Context, id string) (*Session, error)
 }
 
+// Input is what the Learner submitted: exactly one of the three. An option
+// kind takes OptionID; verb_pair takes Text or GiveUp.
+type Input struct {
+	OptionID *string
+	Text     *string
+	GiveUp   bool
+}
+
 // AnswerResult is the outcome of one submitted answer.
 type AnswerResult struct {
 	Correct         bool
-	CorrectOptionID string
-	State           string
+	CorrectOptionID string // option kinds only
+	Verdict         string // verb_pair only
+	// Retry means the exercise is still open and nothing was recorded.
+	Retry bool
+	State string
 }
 
 // Service builds sessions from the Focus Set and records their results.
@@ -380,18 +405,24 @@ func (s *Service) StartSession(ctx context.Context, userID uuid.UUID, seed int64
 		return "", ErrNoItems
 	}
 
-	sess := &Session{
-		ID:         uuid.NewString(),
+	return s.putSession(ctx, &Session{
 		UserID:     userID,
 		Seed:       seed,
-		CreatedAt:  s.opts.Now(),
-		State:      StateInProgress,
 		TargetSize: s.opts.SessionSize,
 		Skipped:    skipped,
 		Exercises:  g.exercises,
-		Answers:    make([]Answer, len(g.exercises)),
-		Done:       make([]bool, len(g.exercises)),
-	}
+	})
+}
+
+// putSession gives a freshly built session its identity and empty answers,
+// and stores it.
+func (s *Service) putSession(ctx context.Context, sess *Session) (string, error) {
+	sess.ID = uuid.NewString()
+	sess.CreatedAt = s.opts.Now()
+	sess.State = StateInProgress
+	sess.Answers = make([]Answer, len(sess.Exercises))
+	sess.Done = make([]bool, len(sess.Exercises))
+	sess.Attempts = make([]int, len(sess.Exercises))
 	if err := s.sessions.Put(ctx, sess); err != nil {
 		return "", err
 	}
@@ -410,10 +441,21 @@ func (s *Service) GetSession(ctx context.Context, userID uuid.UUID, id string) (
 	return sess, nil
 }
 
-// SubmitAnswer applies one choice: it checks the exercise and option, appends
-// the result to the Practice Record, and completes the session when the last
-// exercise is answered. Re-answering is ErrAlreadyAnswered.
-func (s *Service) SubmitAnswer(ctx context.Context, userID uuid.UUID, sessionID, exerciseID, optionID string) (AnswerResult, error) {
+// Submit marks one answer. A finished exercise appends its result to the
+// Practice Record, and the session completes with the last one. A verb_pair's
+// first unrecognised text only uses up a try. Answering a finished exercise
+// is ErrAlreadyAnswered.
+func (s *Service) Submit(ctx context.Context, userID uuid.UUID, sessionID, exerciseID string, in Input) (AnswerResult, error) {
+	given := 0
+	for _, sent := range []bool{in.OptionID != nil, in.Text != nil, in.GiveUp} {
+		if sent {
+			given++
+		}
+	}
+	if given != 1 {
+		return AnswerResult{}, BadRequestError("send exactly one of optionId, text and giveUp")
+	}
+
 	// The mutex is deliberately global rather than per-session: sessions are
 	// few and short-lived, and serialising every read-modify-write keeps the
 	// at-most-once rule simple until the SessionStore itself can enforce it
@@ -439,20 +481,26 @@ func (s *Service) SubmitAnswer(ctx context.Context, userID uuid.UUID, sessionID,
 		return AnswerResult{}, ErrAlreadyAnswered
 	}
 	ex := sess.Exercises[idx]
-	optIdx := -1
-	for i, o := range ex.Options {
-		if o.ID == optionID {
-			optIdx = i
-			break
+
+	if ex.Kind == ExerciseVerbPair {
+		return s.submitScene(ctx, sess, idx, in)
+	}
+	if in.OptionID == nil {
+		return AnswerResult{}, BadRequestError("exercise %q is answered with an optionId", exerciseID)
+	}
+	for _, o := range ex.Options {
+		if o.ID == *in.OptionID {
+			return s.finish(ctx, sess, idx, Answer{OptionID: o.ID, Correct: o.ID == ex.CorrectOptionID})
 		}
 	}
-	if optIdx < 0 {
-		return AnswerResult{}, BadRequestError("no option %q for exercise %q", optionID, exerciseID)
-	}
+	return AnswerResult{}, BadRequestError("no option %q for exercise %q", *in.OptionID, exerciseID)
+}
 
-	correct := ex.Options[optIdx].ID == ex.CorrectOptionID
-	at := s.opts.Now()
-	sess.Answers[idx] = Answer{OptionID: optionID, Correct: correct, AnsweredAt: at}
+// finish closes exercise idx with its answer and records the result.
+func (s *Service) finish(ctx context.Context, sess *Session, idx int, answer Answer) (AnswerResult, error) {
+	ex := sess.Exercises[idx]
+	answer.AnsweredAt = s.opts.Now()
+	sess.Answers[idx] = answer
 	sess.Done[idx] = true
 	if sess.answeredCount() == len(sess.Exercises) {
 		sess.State = StateComplete
@@ -463,13 +511,13 @@ func (s *Service) SubmitAnswer(ctx context.Context, userID uuid.UUID, sessionID,
 	// answered while its result never landed — and a Postgres-backed store
 	// needs the same order (one transaction: record insert + session update)
 	// to keep the at-most-once rule idempotent.
-	if err := s.results.AppendResult(ctx, userID, ex.Item, correct, at); err != nil {
+	if err := s.results.AppendResult(ctx, sess.UserID, ex.Item, answer.Correct, answer.AnsweredAt); err != nil {
 		return AnswerResult{}, err
 	}
 	if err := s.sessions.Put(ctx, sess); err != nil {
 		return AnswerResult{}, err
 	}
-	return AnswerResult{Correct: correct, CorrectOptionID: ex.CorrectOptionID, State: sess.State}, nil
+	return AnswerResult{Correct: answer.Correct, CorrectOptionID: ex.CorrectOptionID, Verdict: answer.Verdict, State: sess.State}, nil
 }
 
 // parseNumericRef splits a Focus Set item ref into the id its Content lookup

@@ -1,0 +1,1656 @@
+[
+  {
+    "id": "aku-akeru",
+    "intransitive": {
+      "entSeq": 1586270,
+      "word": "開く",
+      "reading": "あく"
+    },
+    "transitive": {
+      "entSeq": 1202450,
+      "word": "開ける",
+      "reading": "あける"
+    },
+    "scenes": [
+      {
+        "id": "aku-1",
+        "answer": "intransitive",
+        "text": "風が強くて、急にドア＿＿＿。",
+        "cue": "The door suddenly opened.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "が開いた",
+          "があいた",
+          "が開きました",
+          "があきました",
+          "がひらいた",
+          "がひらきました"
+        ],
+        "partner": [
+          "を開けた",
+          "をあけた",
+          "を開けました",
+          "をあけました",
+          "が開けた",
+          "があけた",
+          "が開けました",
+          "があけました"
+        ],
+        "reason": "Nobody opened it. The door is what changed."
+      },
+      {
+        "id": "aku-2",
+        "answer": "intransitive",
+        "text": "このボタンを押すと、ドア＿＿＿。",
+        "cue": "When you press this button, the door opens.",
+        "form": "plain_present",
+        "blankHasParticle": true,
+        "accept": [
+          "が開く",
+          "があく",
+          "が開きます",
+          "があきます",
+          "がひらく",
+          "がひらきます"
+        ],
+        "partner": [
+          "を開ける",
+          "をあける",
+          "を開けます",
+          "をあけます",
+          "が開ける",
+          "があける",
+          "が開けます",
+          "があけます"
+        ],
+        "reason": "With と, the door opening is what naturally follows."
+      },
+      {
+        "id": "aku-3",
+        "answer": "intransitive",
+        "text": "朝十時に店が＿＿＿。",
+        "cue": "The shop opens at ten in the morning.",
+        "form": "plain_present",
+        "blankHasParticle": false,
+        "accept": [
+          "開く",
+          "あく",
+          "開きます",
+          "あきます",
+          "ひらく",
+          "ひらきます"
+        ],
+        "partner": [
+          "開ける",
+          "あける",
+          "開けます",
+          "あけます"
+        ],
+        "reason": "が marks the shop as the thing that opens."
+      },
+      {
+        "id": "akeru-1",
+        "answer": "transitive",
+        "text": "暑かったので、父は冷たいビール＿＿＿。",
+        "cue": "It was hot, so my father opened a cold beer.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を開けた",
+          "をあけた",
+          "を開けました",
+          "をあけました"
+        ],
+        "partner": [
+          "が開いた",
+          "があいた",
+          "が開きました",
+          "があきました",
+          "がひらいた",
+          "がひらきました",
+          "を開いた",
+          "をあいた",
+          "を開きました",
+          "をあきました",
+          "をひらいた",
+          "をひらきました"
+        ],
+        "reason": "My father is the one who acted on the beer."
+      },
+      {
+        "id": "akeru-2",
+        "answer": "transitive",
+        "text": "私は自分の部屋のかぎ＿＿＿。",
+        "cue": "I unlocked my room.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を開けた",
+          "をあけた",
+          "を開けました",
+          "をあけました"
+        ],
+        "partner": [
+          "が開いた",
+          "があいた",
+          "が開きました",
+          "があきました",
+          "がひらいた",
+          "がひらきました",
+          "を開いた",
+          "をあいた",
+          "を開きました",
+          "をあきました",
+          "をひらいた",
+          "をひらきました"
+        ],
+        "reason": "I did it on purpose, so the lock is the object."
+      },
+      {
+        "id": "akeru-3",
+        "answer": "transitive",
+        "text": "兄はジュースのびんを＿＿＿。",
+        "cue": "My older brother opened the bottle of juice.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "開けた",
+          "あけた",
+          "開けました",
+          "あけました"
+        ],
+        "partner": [
+          "開いた",
+          "あいた",
+          "開きました",
+          "あきました",
+          "ひらいた",
+          "ひらきました"
+        ],
+        "reason": "を marks the bottle as the thing he acted on."
+      }
+    ]
+  },
+  {
+    "id": "shimaru-shimeru",
+    "intransitive": {
+      "entSeq": 1436560,
+      "word": "閉まる",
+      "reading": "しまる"
+    },
+    "transitive": {
+      "entSeq": 1508590,
+      "word": "閉める",
+      "reading": "しめる"
+    },
+    "scenes": [
+      {
+        "id": "shimaru-1",
+        "answer": "intransitive",
+        "text": "強い風で、急にドア＿＿＿。",
+        "cue": "The door suddenly closed in the strong wind.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "が閉まった",
+          "がしまった",
+          "が閉まりました",
+          "がしまりました",
+          "が閉じた",
+          "がとじた",
+          "が閉じました",
+          "がとじました"
+        ],
+        "partner": [
+          "を閉めた",
+          "をしめた",
+          "を閉めました",
+          "をしめました",
+          "を閉じた",
+          "をとじた",
+          "を閉じました",
+          "をとじました",
+          "が閉めた",
+          "がしめた",
+          "が閉めました",
+          "がしめました"
+        ],
+        "reason": "Nobody closed it. The wind is only the cause."
+      },
+      {
+        "id": "shimaru-2",
+        "answer": "intransitive",
+        "text": "このボタンを押すと、エレベーターのドア＿＿＿。",
+        "cue": "When you press this button, the lift doors close.",
+        "form": "plain_present",
+        "blankHasParticle": true,
+        "accept": [
+          "が閉まる",
+          "がしまる",
+          "が閉まります",
+          "がしまります",
+          "が閉じる",
+          "がとじる",
+          "が閉じます",
+          "がとじます"
+        ],
+        "partner": [
+          "を閉める",
+          "をしめる",
+          "を閉めます",
+          "をしめます",
+          "を閉じる",
+          "をとじる",
+          "を閉じます",
+          "をとじます",
+          "が閉める",
+          "がしめる",
+          "が閉めます",
+          "がしめます"
+        ],
+        "reason": "With と, the doors closing is what naturally follows."
+      },
+      {
+        "id": "shimaru-3",
+        "answer": "intransitive",
+        "text": "午後三時に銀行が＿＿＿。",
+        "cue": "The bank closes at three in the afternoon.",
+        "form": "plain_present",
+        "blankHasParticle": false,
+        "accept": [
+          "閉まる",
+          "しまる",
+          "閉まります",
+          "しまります"
+        ],
+        "partner": [
+          "閉める",
+          "しめる",
+          "閉めます",
+          "しめます"
+        ],
+        "reason": "が marks the bank as the thing that closes."
+      },
+      {
+        "id": "shimeru-1",
+        "answer": "transitive",
+        "text": "寒かったので、私は窓＿＿＿。",
+        "cue": "It was cold, so I closed the window.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を閉めた",
+          "をしめた",
+          "を閉めました",
+          "をしめました",
+          "を閉じた",
+          "をとじた",
+          "を閉じました",
+          "をとじました"
+        ],
+        "partner": [
+          "が閉まった",
+          "がしまった",
+          "が閉まりました",
+          "がしまりました",
+          "が閉じた",
+          "がとじた",
+          "が閉じました",
+          "がとじました",
+          "を閉まった",
+          "をしまった",
+          "を閉まりました",
+          "をしまりました"
+        ],
+        "reason": "I did it on purpose, so the window is the object."
+      },
+      {
+        "id": "shimeru-2",
+        "answer": "transitive",
+        "text": "母は夜になると、いつもカーテン＿＿＿。",
+        "cue": "My mother always closes the curtains at night.",
+        "form": "plain_present",
+        "blankHasParticle": true,
+        "accept": [
+          "を閉める",
+          "をしめる",
+          "を閉めます",
+          "をしめます",
+          "を閉じる",
+          "をとじる",
+          "を閉じます",
+          "をとじます"
+        ],
+        "partner": [
+          "が閉まる",
+          "がしまる",
+          "が閉まります",
+          "がしまります",
+          "が閉じる",
+          "がとじる",
+          "が閉じます",
+          "がとじます",
+          "を閉まる",
+          "をしまる",
+          "を閉まります",
+          "をしまります"
+        ],
+        "reason": "My mother is the one who acts on the curtains."
+      },
+      {
+        "id": "shimeru-3",
+        "answer": "transitive",
+        "text": "弟は静かにドアを＿＿＿。",
+        "cue": "My little brother quietly closed the door.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "閉めた",
+          "しめた",
+          "閉めました",
+          "しめました",
+          "閉じた",
+          "とじた",
+          "閉じました",
+          "とじました"
+        ],
+        "partner": [
+          "閉まった",
+          "しまった",
+          "閉まりました",
+          "しまりました"
+        ],
+        "reason": "を marks the door as the thing he acted on."
+      }
+    ]
+  },
+  {
+    "id": "hajimaru-hajimeru",
+    "intransitive": {
+      "entSeq": 1307500,
+      "word": "始まる",
+      "reading": "はじまる"
+    },
+    "transitive": {
+      "entSeq": 1307550,
+      "word": "始める",
+      "reading": "はじめる"
+    },
+    "scenes": [
+      {
+        "id": "hajimaru-1",
+        "answer": "intransitive",
+        "text": "九時になると、授業＿＿＿。",
+        "cue": "At nine, class starts.",
+        "form": "plain_present",
+        "blankHasParticle": true,
+        "accept": [
+          "が始まる",
+          "がはじまる",
+          "が始まります",
+          "がはじまります"
+        ],
+        "partner": [
+          "を始める",
+          "をはじめる",
+          "を始めます",
+          "をはじめます",
+          "が始める",
+          "がはじめる",
+          "が始めます",
+          "がはじめます"
+        ],
+        "reason": "With と, the class starting is what naturally follows."
+      },
+      {
+        "id": "hajimaru-2",
+        "answer": "intransitive",
+        "text": "もうすぐ映画＿＿＿。",
+        "cue": "The film starts soon.",
+        "form": "plain_present",
+        "blankHasParticle": true,
+        "accept": [
+          "が始まる",
+          "がはじまる",
+          "が始まります",
+          "がはじまります"
+        ],
+        "partner": [
+          "を始める",
+          "をはじめる",
+          "を始めます",
+          "をはじめます",
+          "が始める",
+          "がはじめる",
+          "が始めます",
+          "がはじめます"
+        ],
+        "reason": "The film starts by itself, on schedule."
+      },
+      {
+        "id": "hajimaru-3",
+        "answer": "intransitive",
+        "text": "昨日、夏休みが＿＿＿。",
+        "cue": "The summer holidays started yesterday.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "始まった",
+          "はじまった",
+          "始まりました",
+          "はじまりました"
+        ],
+        "partner": [
+          "始めた",
+          "はじめた",
+          "始めました",
+          "はじめました"
+        ],
+        "reason": "が marks the holidays as the thing that started."
+      },
+      {
+        "id": "hajimeru-1",
+        "answer": "transitive",
+        "text": "先生は九時に授業＿＿＿。",
+        "cue": "The teacher started the class at nine.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を始めた",
+          "をはじめた",
+          "を始めました",
+          "をはじめました"
+        ],
+        "partner": [
+          "が始まった",
+          "がはじまった",
+          "が始まりました",
+          "がはじまりました",
+          "を始まった",
+          "をはじまった",
+          "を始まりました",
+          "をはじまりました"
+        ],
+        "reason": "The teacher is the one who started it."
+      },
+      {
+        "id": "hajimeru-2",
+        "answer": "transitive",
+        "text": "私は去年、日本語の勉強＿＿＿。",
+        "cue": "I started studying Japanese last year.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を始めた",
+          "をはじめた",
+          "を始めました",
+          "をはじめました"
+        ],
+        "partner": [
+          "が始まった",
+          "がはじまった",
+          "が始まりました",
+          "がはじまりました",
+          "を始まった",
+          "をはじまった",
+          "を始まりました",
+          "をはじまりました"
+        ],
+        "reason": "I chose to do it, so my studies are the object."
+      },
+      {
+        "id": "hajimeru-3",
+        "answer": "transitive",
+        "text": "兄は四月から新しい仕事を＿＿＿。",
+        "cue": "My older brother will start a new job in April.",
+        "form": "plain_present",
+        "blankHasParticle": false,
+        "accept": [
+          "始める",
+          "はじめる",
+          "始めます",
+          "はじめます"
+        ],
+        "partner": [
+          "始まる",
+          "はじまる",
+          "始まります",
+          "はじまります"
+        ],
+        "reason": "を marks the job as the thing he starts."
+      }
+    ]
+  },
+  {
+    "id": "tomaru-tomeru",
+    "intransitive": {
+      "entSeq": 1310620,
+      "word": "止まる",
+      "reading": "とまる"
+    },
+    "transitive": {
+      "entSeq": 1310670,
+      "word": "止める",
+      "reading": "とめる"
+    },
+    "scenes": [
+      {
+        "id": "tomaru-1",
+        "answer": "intransitive",
+        "text": "水に落としたら、時計＿＿＿。",
+        "cue": "I dropped my watch in water and it stopped.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "が止まった",
+          "がとまった",
+          "が止まりました",
+          "がとまりました",
+          "が停まった",
+          "が停まりました"
+        ],
+        "partner": [
+          "を止めた",
+          "をとめた",
+          "を止めました",
+          "をとめました",
+          "を停めた",
+          "を停めました",
+          "が止めた",
+          "がとめた",
+          "が止めました",
+          "がとめました",
+          "が停めた",
+          "が停めました"
+        ],
+        "reason": "Stopping is what happened to the watch. Nobody chose to stop it."
+      },
+      {
+        "id": "tomaru-2",
+        "answer": "intransitive",
+        "text": "雪がたくさん降ると、電車＿＿＿。",
+        "cue": "When it snows a lot, the trains stop.",
+        "form": "plain_present",
+        "blankHasParticle": true,
+        "accept": [
+          "が止まる",
+          "がとまる",
+          "が止まります",
+          "がとまります",
+          "が停まる",
+          "が停まります"
+        ],
+        "partner": [
+          "を止める",
+          "をとめる",
+          "を止めます",
+          "をとめます",
+          "を停める",
+          "を停めます",
+          "が止める",
+          "がとめる",
+          "が止めます",
+          "がとめます",
+          "が停める",
+          "が停めます"
+        ],
+        "reason": "With と, the trains stopping is what naturally follows."
+      },
+      {
+        "id": "tomaru-3",
+        "answer": "intransitive",
+        "text": "この駅には急行が＿＿＿。",
+        "cue": "The express stops at this station.",
+        "form": "plain_present",
+        "blankHasParticle": false,
+        "accept": [
+          "止まる",
+          "とまる",
+          "止まります",
+          "とまります",
+          "停まる",
+          "停まります"
+        ],
+        "partner": [
+          "止める",
+          "とめる",
+          "止めます",
+          "とめます",
+          "停める",
+          "停めます"
+        ],
+        "reason": "が marks the express as the thing that stops."
+      },
+      {
+        "id": "tomeru-1",
+        "answer": "transitive",
+        "text": "私は店の前に車＿＿＿。",
+        "cue": "I parked the car in front of the shop.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を止めた",
+          "をとめた",
+          "を止めました",
+          "をとめました",
+          "を停めた",
+          "を停めました"
+        ],
+        "partner": [
+          "が止まった",
+          "がとまった",
+          "が止まりました",
+          "がとまりました",
+          "が停まった",
+          "が停まりました",
+          "を止まった",
+          "をとまった",
+          "を止まりました",
+          "をとまりました",
+          "を停まった",
+          "を停まりました"
+        ],
+        "reason": "I am the one who stopped the car."
+      },
+      {
+        "id": "tomeru-2",
+        "answer": "transitive",
+        "text": "運転手は急にバス＿＿＿。",
+        "cue": "The driver suddenly stopped the bus.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を止めた",
+          "をとめた",
+          "を止めました",
+          "をとめました",
+          "を停めた",
+          "を停めました"
+        ],
+        "partner": [
+          "が止まった",
+          "がとまった",
+          "が止まりました",
+          "がとまりました",
+          "が停まった",
+          "が停まりました",
+          "を止まった",
+          "をとまった",
+          "を止まりました",
+          "をとまりました",
+          "を停まった",
+          "を停まりました"
+        ],
+        "reason": "The driver is the one who acted on the bus."
+      },
+      {
+        "id": "tomeru-3",
+        "answer": "transitive",
+        "text": "警官は手を上げて、車を＿＿＿。",
+        "cue": "The police officer raised a hand and stopped the car.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "止めた",
+          "とめた",
+          "止めました",
+          "とめました",
+          "停めた",
+          "停めました"
+        ],
+        "partner": [
+          "止まった",
+          "とまった",
+          "止まりました",
+          "とまりました",
+          "停まった",
+          "停まりました"
+        ],
+        "reason": "を marks the car as the thing the officer stopped."
+      }
+    ]
+  },
+  {
+    "id": "kieru-kesu",
+    "intransitive": {
+      "entSeq": 1350040,
+      "word": "消える",
+      "reading": "きえる"
+    },
+    "transitive": {
+      "entSeq": 1350110,
+      "word": "消す",
+      "reading": "けす"
+    },
+    "scenes": [
+      {
+        "id": "kieru-1",
+        "answer": "intransitive",
+        "text": "台風で、急に部屋の電気＿＿＿。",
+        "cue": "The lights in the room suddenly went out in the typhoon.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "が消えた",
+          "がきえた",
+          "が消えました",
+          "がきえました"
+        ],
+        "partner": [
+          "を消した",
+          "をけした",
+          "を消しました",
+          "をけしました",
+          "が消した",
+          "がけした",
+          "が消しました",
+          "がけしました"
+        ],
+        "reason": "Nobody turned them off. The lights went out."
+      },
+      {
+        "id": "kieru-2",
+        "answer": "intransitive",
+        "text": "強い雨で、火＿＿＿。",
+        "cue": "The fire went out in the heavy rain.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "が消えた",
+          "がきえた",
+          "が消えました",
+          "がきえました"
+        ],
+        "partner": [
+          "を消した",
+          "をけした",
+          "を消しました",
+          "をけしました",
+          "が消した",
+          "がけした",
+          "が消しました",
+          "がけしました"
+        ],
+        "reason": "The rain is only the cause; the fire went out."
+      },
+      {
+        "id": "kieru-3",
+        "answer": "intransitive",
+        "text": "夜十時になると、廊下の電気が＿＿＿。",
+        "cue": "At ten at night, the corridor lights go out.",
+        "form": "plain_present",
+        "blankHasParticle": false,
+        "accept": [
+          "消える",
+          "きえる",
+          "消えます",
+          "きえます"
+        ],
+        "partner": [
+          "消す",
+          "けす",
+          "消します",
+          "けします"
+        ],
+        "reason": "が marks the lights as the thing that goes out."
+      },
+      {
+        "id": "kesu-1",
+        "answer": "transitive",
+        "text": "私は寝る前に、部屋の電気＿＿＿。",
+        "cue": "I turned off the lights in the room before bed.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を消した",
+          "をけした",
+          "を消しました",
+          "をけしました"
+        ],
+        "partner": [
+          "が消えた",
+          "がきえた",
+          "が消えました",
+          "がきえました",
+          "を消えた",
+          "をきえた",
+          "を消えました",
+          "をきえました"
+        ],
+        "reason": "I did it on purpose, so the lights are the object."
+      },
+      {
+        "id": "kesu-2",
+        "answer": "transitive",
+        "text": "弟は宿題をするために、テレビ＿＿＿。",
+        "cue": "My little brother turned off the TV to do his homework.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を消した",
+          "をけした",
+          "を消しました",
+          "をけしました"
+        ],
+        "partner": [
+          "が消えた",
+          "がきえた",
+          "が消えました",
+          "がきえました",
+          "を消えた",
+          "をきえた",
+          "を消えました",
+          "をきえました"
+        ],
+        "reason": "He did it for a purpose, so the TV is the object."
+      },
+      {
+        "id": "kesu-3",
+        "answer": "transitive",
+        "text": "私はまちがえた字を＿＿＿。",
+        "cue": "I erased the character I got wrong.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "消した",
+          "けした",
+          "消しました",
+          "けしました"
+        ],
+        "partner": [
+          "消えた",
+          "きえた",
+          "消えました",
+          "きえました"
+        ],
+        "reason": "を marks the character as the thing I erased."
+      }
+    ]
+  },
+  {
+    "id": "hairu-ireru",
+    "intransitive": {
+      "entSeq": 1465590,
+      "word": "入る",
+      "reading": "はいる"
+    },
+    "transitive": {
+      "entSeq": 1465610,
+      "word": "入れる",
+      "reading": "いれる"
+    },
+    "scenes": [
+      {
+        "id": "hairu-1",
+        "answer": "intransitive",
+        "text": "プールで、目に水＿＿＿。",
+        "cue": "Water got in my eyes at the pool.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "が入った",
+          "がはいった",
+          "が入りました",
+          "がはいりました"
+        ],
+        "partner": [
+          "を入れた",
+          "をいれた",
+          "を入れました",
+          "をいれました",
+          "が入れた",
+          "がいれた",
+          "が入れました",
+          "がいれました"
+        ],
+        "reason": "Nobody put it there. The water got in."
+      },
+      {
+        "id": "hairu-2",
+        "answer": "intransitive",
+        "text": "窓を開けると、部屋に風＿＿＿。",
+        "cue": "When I open the window, a breeze comes into the room.",
+        "form": "plain_present",
+        "blankHasParticle": true,
+        "accept": [
+          "が入る",
+          "がはいる",
+          "が入ります",
+          "がはいります"
+        ],
+        "partner": [
+          "を入れる",
+          "をいれる",
+          "を入れます",
+          "をいれます",
+          "が入れる",
+          "がいれる",
+          "が入れます",
+          "がいれます"
+        ],
+        "reason": "With と, the breeze coming in is what naturally follows."
+      },
+      {
+        "id": "hairu-3",
+        "answer": "intransitive",
+        "text": "雨の日に歩いて、くつの中に水が＿＿＿。",
+        "cue": "I walked in the rain and water got into my shoes.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "入った",
+          "はいった",
+          "入りました",
+          "はいりました"
+        ],
+        "partner": [
+          "入れた",
+          "いれた",
+          "入れました",
+          "いれました"
+        ],
+        "reason": "が marks the water as the thing that got in."
+      },
+      {
+        "id": "ireru-1",
+        "answer": "transitive",
+        "text": "私はコーヒーに砂糖＿＿＿。",
+        "cue": "I put sugar in my coffee.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を入れた",
+          "をいれた",
+          "を入れました",
+          "をいれました"
+        ],
+        "partner": [
+          "が入った",
+          "がはいった",
+          "が入りました",
+          "がはいりました",
+          "を入った",
+          "をはいった",
+          "を入りました",
+          "をはいりました"
+        ],
+        "reason": "I am the one who put it in."
+      },
+      {
+        "id": "ireru-2",
+        "answer": "transitive",
+        "text": "母は冷蔵庫に牛乳＿＿＿。",
+        "cue": "My mother put the milk in the fridge.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を入れた",
+          "をいれた",
+          "を入れました",
+          "をいれました"
+        ],
+        "partner": [
+          "が入った",
+          "がはいった",
+          "が入りました",
+          "がはいりました",
+          "を入った",
+          "をはいった",
+          "を入りました",
+          "をはいりました"
+        ],
+        "reason": "My mother is the one who acted on the milk."
+      },
+      {
+        "id": "ireru-3",
+        "answer": "transitive",
+        "text": "妹はかばんに本を＿＿＿。",
+        "cue": "My little sister put a book in her bag.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "入れた",
+          "いれた",
+          "入れました",
+          "いれました"
+        ],
+        "partner": [
+          "入った",
+          "はいった",
+          "入りました",
+          "はいりました"
+        ],
+        "reason": "を marks the book as the thing she put in."
+      }
+    ]
+  },
+  {
+    "id": "ochiru-otosu",
+    "intransitive": {
+      "entSeq": 1548550,
+      "word": "落ちる",
+      "reading": "おちる"
+    },
+    "transitive": {
+      "entSeq": 1589260,
+      "word": "落とす",
+      "reading": "おとす"
+    },
+    "scenes": [
+      {
+        "id": "ochiru-1",
+        "answer": "intransitive",
+        "text": "強い風で、木からりんご＿＿＿。",
+        "cue": "An apple fell from the tree in the strong wind.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "が落ちた",
+          "がおちた",
+          "が落ちました",
+          "がおちました"
+        ],
+        "partner": [
+          "を落とした",
+          "をおとした",
+          "を落としました",
+          "をおとしました",
+          "が落とした",
+          "がおとした",
+          "が落としました",
+          "がおとしました"
+        ],
+        "reason": "The wind is only the cause; the apple fell."
+      },
+      {
+        "id": "ochiru-2",
+        "answer": "intransitive",
+        "text": "地震で、たなから本＿＿＿。",
+        "cue": "A book fell off the shelf in the earthquake.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "が落ちた",
+          "がおちた",
+          "が落ちました",
+          "がおちました"
+        ],
+        "partner": [
+          "を落とした",
+          "をおとした",
+          "を落としました",
+          "をおとしました",
+          "が落とした",
+          "がおとした",
+          "が落としました",
+          "がおとしました"
+        ],
+        "reason": "Nobody dropped it. The book fell."
+      },
+      {
+        "id": "ochiru-3",
+        "answer": "intransitive",
+        "text": "走ったら、ポケットからさいふが＿＿＿。",
+        "cue": "When I ran, my wallet fell out of my pocket.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "落ちた",
+          "おちた",
+          "落ちました",
+          "おちました"
+        ],
+        "partner": [
+          "落とした",
+          "おとした",
+          "落としました",
+          "おとしました"
+        ],
+        "reason": "が marks the wallet as the thing that fell."
+      },
+      {
+        "id": "otosu-1",
+        "answer": "transitive",
+        "text": "私は駅でさいふ＿＿＿。",
+        "cue": "I dropped my wallet at the station.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を落とした",
+          "をおとした",
+          "を落としました",
+          "をおとしました"
+        ],
+        "partner": [
+          "が落ちた",
+          "がおちた",
+          "が落ちました",
+          "がおちました",
+          "を落ちた",
+          "をおちた",
+          "を落ちました",
+          "をおちました"
+        ],
+        "reason": "Even by accident, the person who drops something takes を and 落とす."
+      },
+      {
+        "id": "otosu-2",
+        "answer": "transitive",
+        "text": "妹が道でぼうし＿＿＿。",
+        "cue": "My little sister dropped her hat on the road.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を落とした",
+          "をおとした",
+          "を落としました",
+          "をおとしました"
+        ],
+        "partner": [
+          "が落ちた",
+          "がおちた",
+          "が落ちました",
+          "がおちました",
+          "を落ちた",
+          "をおちた",
+          "を落ちました",
+          "をおちました"
+        ],
+        "reason": "Even by accident, she is the one who dropped it."
+      },
+      {
+        "id": "otosu-3",
+        "answer": "transitive",
+        "text": "姉は台所でお皿を＿＿＿。",
+        "cue": "My older sister dropped a plate in the kitchen.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "落とした",
+          "おとした",
+          "落としました",
+          "おとしました"
+        ],
+        "partner": [
+          "落ちた",
+          "おちた",
+          "落ちました",
+          "おちました"
+        ],
+        "reason": "を marks the plate as the thing she dropped."
+      }
+    ]
+  },
+  {
+    "id": "kowareru-kowasu",
+    "intransitive": {
+      "entSeq": 1199900,
+      "word": "壊れる",
+      "reading": "こわれる"
+    },
+    "transitive": {
+      "entSeq": 1199890,
+      "word": "壊す",
+      "reading": "こわす"
+    },
+    "scenes": [
+      {
+        "id": "kowareru-1",
+        "answer": "intransitive",
+        "text": "雨の中で使ったら、カメラ＿＿＿。",
+        "cue": "I used my camera in the rain and it broke.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "が壊れた",
+          "がこわれた",
+          "が壊れました",
+          "がこわれました"
+        ],
+        "partner": [
+          "を壊した",
+          "をこわした",
+          "を壊しました",
+          "をこわしました",
+          "が壊した",
+          "がこわした",
+          "が壊しました",
+          "がこわしました"
+        ],
+        "reason": "Breaking is what happened to the camera. Nobody chose to break it."
+      },
+      {
+        "id": "kowareru-2",
+        "answer": "intransitive",
+        "text": "大きい地震で、古い家＿＿＿。",
+        "cue": "An old house was destroyed in a big earthquake.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "が壊れた",
+          "がこわれた",
+          "が壊れました",
+          "がこわれました"
+        ],
+        "partner": [
+          "を壊した",
+          "をこわした",
+          "を壊しました",
+          "をこわしました",
+          "が壊した",
+          "がこわした",
+          "が壊しました",
+          "がこわしました"
+        ],
+        "reason": "The earthquake is only the cause; the house broke."
+      },
+      {
+        "id": "kowareru-3",
+        "answer": "intransitive",
+        "text": "台風で、橋が＿＿＿。",
+        "cue": "The bridge was destroyed in the typhoon.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "壊れた",
+          "こわれた",
+          "壊れました",
+          "こわれました"
+        ],
+        "partner": [
+          "壊した",
+          "こわした",
+          "壊しました",
+          "こわしました"
+        ],
+        "reason": "が marks the bridge as the thing that broke."
+      },
+      {
+        "id": "kowasu-1",
+        "answer": "transitive",
+        "text": "弟は怒って、自分のおもちゃ＿＿＿。",
+        "cue": "My little brother got angry and broke his own toy.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を壊した",
+          "をこわした",
+          "を壊しました",
+          "をこわしました"
+        ],
+        "partner": [
+          "が壊れた",
+          "がこわれた",
+          "が壊れました",
+          "がこわれました",
+          "を壊れた",
+          "をこわれた",
+          "を壊れました",
+          "をこわれました"
+        ],
+        "reason": "He is the one who broke it."
+      },
+      {
+        "id": "kowasu-2",
+        "answer": "transitive",
+        "text": "子どもが父のカメラ＿＿＿。",
+        "cue": "The child broke my father's camera.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を壊した",
+          "をこわした",
+          "を壊しました",
+          "をこわしました"
+        ],
+        "partner": [
+          "が壊れた",
+          "がこわれた",
+          "が壊れました",
+          "がこわれました",
+          "を壊れた",
+          "をこわれた",
+          "を壊れました",
+          "をこわれました"
+        ],
+        "reason": "The child is the one who broke it."
+      },
+      {
+        "id": "kowasu-3",
+        "answer": "transitive",
+        "text": "市は古い建物を＿＿＿。",
+        "cue": "The city knocked down the old building.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "壊した",
+          "こわした",
+          "壊しました",
+          "こわしました"
+        ],
+        "partner": [
+          "壊れた",
+          "こわれた",
+          "壊れました",
+          "こわれました"
+        ],
+        "reason": "を marks the building as the thing the city broke down."
+      }
+    ]
+  },
+  {
+    "id": "kimaru-kimeru",
+    "intransitive": {
+      "entSeq": 1591420,
+      "word": "決まる",
+      "reading": "きまる"
+    },
+    "transitive": {
+      "entSeq": 1254180,
+      "word": "決める",
+      "reading": "きめる"
+    },
+    "scenes": [
+      {
+        "id": "kimaru-1",
+        "answer": "intransitive",
+        "text": "このボタンを押すと、今日の昼ご飯＿＿＿。",
+        "cue": "When you press this button, today's lunch is decided.",
+        "form": "plain_present",
+        "blankHasParticle": true,
+        "accept": [
+          "が決まる",
+          "がきまる",
+          "が決まります",
+          "がきまります"
+        ],
+        "partner": [
+          "を決める",
+          "をきめる",
+          "を決めます",
+          "をきめます",
+          "が決める",
+          "がきめる",
+          "が決めます",
+          "がきめます"
+        ],
+        "reason": "With と, the lunch being decided is what naturally follows."
+      },
+      {
+        "id": "kimaru-2",
+        "answer": "intransitive",
+        "text": "テストの点が出ると、来年のクラス＿＿＿。",
+        "cue": "When the test scores come out, next year's classes are decided.",
+        "form": "plain_present",
+        "blankHasParticle": true,
+        "accept": [
+          "が決まる",
+          "がきまる",
+          "が決まります",
+          "がきまります"
+        ],
+        "partner": [
+          "を決める",
+          "をきめる",
+          "を決めます",
+          "をきめます",
+          "が決める",
+          "がきめる",
+          "が決めます",
+          "がきめます"
+        ],
+        "reason": "With と, the classes being decided is what naturally follows."
+      },
+      {
+        "id": "kimaru-3",
+        "answer": "intransitive",
+        "text": "やっと旅行の日が＿＿＿。",
+        "cue": "The date of the trip has finally been settled.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "決まった",
+          "きまった",
+          "決まりました",
+          "きまりました"
+        ],
+        "partner": [
+          "決めた",
+          "きめた",
+          "決めました",
+          "きめました"
+        ],
+        "reason": "が marks the date as the thing that got settled."
+      },
+      {
+        "id": "kimeru-1",
+        "answer": "transitive",
+        "text": "私は自分で旅行の日＿＿＿。",
+        "cue": "I decided the date of the trip myself.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を決めた",
+          "をきめた",
+          "を決めました",
+          "をきめました"
+        ],
+        "partner": [
+          "が決まった",
+          "がきまった",
+          "が決まりました",
+          "がきまりました",
+          "を決まった",
+          "をきまった",
+          "を決まりました",
+          "をきまりました"
+        ],
+        "reason": "I am the one who decided."
+      },
+      {
+        "id": "kimeru-2",
+        "answer": "transitive",
+        "text": "両親は子どもの名前＿＿＿。",
+        "cue": "The parents decided on the child's name.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を決めた",
+          "をきめた",
+          "を決めました",
+          "をきめました"
+        ],
+        "partner": [
+          "が決まった",
+          "がきまった",
+          "が決まりました",
+          "がきまりました",
+          "を決まった",
+          "をきまった",
+          "を決まりました",
+          "をきまりました"
+        ],
+        "reason": "The parents are the ones who decided."
+      },
+      {
+        "id": "kimeru-3",
+        "answer": "transitive",
+        "text": "社長は会議の時間を＿＿＿。",
+        "cue": "The company president decided the time of the meeting.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "決めた",
+          "きめた",
+          "決めました",
+          "きめました"
+        ],
+        "partner": [
+          "決まった",
+          "きまった",
+          "決まりました",
+          "きまりました"
+        ],
+        "reason": "を marks the time as the thing the president decided."
+      }
+    ]
+  },
+  {
+    "id": "kawaru-kaeru",
+    "intransitive": {
+      "entSeq": 1510790,
+      "word": "変わる",
+      "reading": "かわる"
+    },
+    "transitive": {
+      "entSeq": 1510650,
+      "word": "変える",
+      "reading": "かえる"
+    },
+    "scenes": [
+      {
+        "id": "kawaru-1",
+        "answer": "intransitive",
+        "text": "山では、急に天気＿＿＿。",
+        "cue": "In the mountains, the weather suddenly changed.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "が変わった",
+          "がかわった",
+          "が変わりました",
+          "がかわりました"
+        ],
+        "partner": [
+          "を変えた",
+          "をかえた",
+          "を変えました",
+          "をかえました",
+          "が変えた",
+          "がかえた",
+          "が変えました",
+          "がかえました"
+        ],
+        "reason": "The weather changes by itself."
+      },
+      {
+        "id": "kawaru-2",
+        "answer": "intransitive",
+        "text": "秋になると、木の葉の色＿＿＿。",
+        "cue": "In autumn, the colour of the leaves changes.",
+        "form": "plain_present",
+        "blankHasParticle": true,
+        "accept": [
+          "が変わる",
+          "がかわる",
+          "が変わります",
+          "がかわります"
+        ],
+        "partner": [
+          "を変える",
+          "をかえる",
+          "を変えます",
+          "をかえます",
+          "が変える",
+          "がかえる",
+          "が変えます",
+          "がかえます"
+        ],
+        "reason": "With と, the colour changing is what naturally follows."
+      },
+      {
+        "id": "kawaru-3",
+        "answer": "intransitive",
+        "text": "来月から電車の時間が＿＿＿。",
+        "cue": "The train times change from next month.",
+        "form": "plain_present",
+        "blankHasParticle": false,
+        "accept": [
+          "変わる",
+          "かわる",
+          "変わります",
+          "かわります"
+        ],
+        "partner": [
+          "変える",
+          "かえる",
+          "変えます",
+          "かえます"
+        ],
+        "reason": "が marks the times as the thing that changes."
+      },
+      {
+        "id": "kaeru-1",
+        "answer": "transitive",
+        "text": "姉は自分で髪の色＿＿＿。",
+        "cue": "My older sister changed her hair colour herself.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を変えた",
+          "をかえた",
+          "を変えました",
+          "をかえました"
+        ],
+        "partner": [
+          "が変わった",
+          "がかわった",
+          "が変わりました",
+          "がかわりました",
+          "を変わった",
+          "をかわった",
+          "を変わりました",
+          "をかわりました"
+        ],
+        "reason": "She is the one who changed it."
+      },
+      {
+        "id": "kaeru-2",
+        "answer": "transitive",
+        "text": "部長はみんなに聞いて、会議の時間＿＿＿。",
+        "cue": "The manager asked everyone, then changed the time of the meeting.",
+        "form": "plain_past",
+        "blankHasParticle": true,
+        "accept": [
+          "を変えた",
+          "をかえた",
+          "を変えました",
+          "をかえました"
+        ],
+        "partner": [
+          "が変わった",
+          "がかわった",
+          "が変わりました",
+          "がかわりました",
+          "を変わった",
+          "をかわった",
+          "を変わりました",
+          "をかわりました"
+        ],
+        "reason": "The manager is the one who changed it."
+      },
+      {
+        "id": "kaeru-3",
+        "answer": "transitive",
+        "text": "私は先月、電話番号を＿＿＿。",
+        "cue": "I changed my phone number last month.",
+        "form": "plain_past",
+        "blankHasParticle": false,
+        "accept": [
+          "変えた",
+          "かえた",
+          "変えました",
+          "かえました"
+        ],
+        "partner": [
+          "変わった",
+          "かわった",
+          "変わりました",
+          "かわりました"
+        ],
+        "reason": "を marks the number as the thing I changed."
+      }
+    ]
+  }
+]
