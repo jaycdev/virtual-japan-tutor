@@ -85,10 +85,11 @@ func (s *Service) StartParticleSprint(ctx context.Context, userID uuid.UUID, see
 		}
 	}
 	return s.putSession(ctx, &Session{
-		UserID:     userID,
-		Seed:       seed,
-		TargetSize: len(exercises),
-		Exercises:  exercises,
+		UserID:         userID,
+		Seed:           seed,
+		TargetSize:     len(exercises),
+		Exercises:      exercises,
+		RecordPerPoint: true,
 	})
 }
 
@@ -135,8 +136,8 @@ func markParticle(sentence *ParticleSentence, answer string) string {
 	return VerdictUnrecognised
 }
 
-// grammarPointResult is the one record a run writes for a Grammar Point: none
-// until all its sentences are finished, correct only if all of them were.
+// grammarPointResult is the one record a RecordPerPoint run writes for a
+// Grammar Point: none until all its sentences are finished, correct only if all of them were.
 func grammarPointResult(sess *Session, item mastery.ItemKey) (record, correct bool) {
 	correct = true
 	for i, e := range sess.Exercises {

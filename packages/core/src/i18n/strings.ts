@@ -80,6 +80,10 @@ export const strings = {
     en: "Particle Sprint needs the Grammar Catalogue, which isn't imported yet",
     ja: "助詞《じょし》スプリントには文法《ぶんぽう》カタログが必要《ひつよう》ですが、まだ取《と》り込《こ》まれていません",
   },
+  "errors.meanwhile_no_items": {
+    en: "Meanwhile needs the Grammar Catalogue, which isn't imported yet",
+    ja: "「その間《あいだ》に」には文法《ぶんぽう》カタログが必要《ひつよう》ですが、まだ取《と》り込《こ》まれていません",
+  },
   "errors.already_answered": { en: "Already answered", ja: "すでに回答《かいとう》しました" },
   "errors.duplicate_name": { en: "Duplicate name", ja: "同《おな》じ名前《なまえ》がすでに使《つか》われています" },
   "errors.reserved_list": { en: "Reserved list name", ja: "この名前《なまえ》は使《つか》えません" },
@@ -1129,6 +1133,17 @@ export const strings = {
   },
   "practice.particleSprintComplete": { en: "Particle Sprint complete", ja: "助詞《じょし》スプリント完了《かんりょう》" },
   "practice.particleSprintMissed": { en: "Missed particles", ja: "間違《まちが》えた助詞《じょし》" },
+  "practice.meanwhile": { en: "Meanwhile", ja: "その間《あいだ》に" },
+  "practice.meanwhileIntro": {
+    en: "Pick the right way to say “while”: 間, 間に, ながら, うちに, 中 or 最中に.",
+    ja: "間《あいだ》、間《あいだ》に、ながら、うちに、中《ちゅう》、最中《さいちゅう》に。文《ぶん》に合《あ》うものを選《えら》びます。",
+  },
+  "practice.meanwhileBuilding": {
+    en: "Building your Meanwhile run…",
+    ja: "「その間《あいだ》に」を作《つく》っています…",
+  },
+  "practice.meanwhileComplete": { en: "Meanwhile complete", ja: "「その間《あいだ》に」完了《かんりょう》" },
+  "practice.meanwhileMissed": { en: "Missed expressions", ja: "間違《まちが》えた表現《ひょうげん》" },
   "practice.particleAlsoFits": {
     en: "That can fit too, but another particle is wanted",
     ja: "それも使《つか》えますが、ここでは別《べつ》の助詞《じょし》です",

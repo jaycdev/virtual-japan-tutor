@@ -25,7 +25,8 @@ const (
 // ErrNoConfusables answers a start when no expression has an Item.
 var ErrNoConfusables = &Error{Status: 409, Code: "synonym_showdown_no_items", Message: "Synonym Showdown needs the Grammar Catalogue, which isn't imported yet."}
 
-// ConfusableAnswer is what a confusable Exercise shows besides its options.
+// ConfusableAnswer is what a confusable Exercise shows besides its options
+// (Synonym Showdown and Meanwhile).
 type ConfusableAnswer struct {
 	Cue    string
 	Answer string // the expression that fills the blank
