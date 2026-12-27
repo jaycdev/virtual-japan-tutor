@@ -2,6 +2,7 @@
  * The Practice Modes listed on the Practice screen, with the text each uses and
  * how its missed list reads. Shared by web and mobile.
  */
+import { missedBlanks } from "./blankAnswer.ts";
 import type { StringKey } from "./i18n/strings.ts";
 import { missedKanjiWords } from "./kanjiDetective.ts";
 import { missedDictation } from "./listeningDictation.ts";
@@ -87,5 +88,14 @@ export const PRACTICE_MODES: readonly RunMode[] = [
     complete: "practice.particleSprintComplete",
     missedHeading: "practice.particleSprintMissed",
     missed: missedParticles,
+  },
+  {
+    mode: "meanwhile",
+    name: "practice.meanwhile",
+    intro: "practice.meanwhileIntro",
+    building: "practice.meanwhileBuilding",
+    complete: "practice.meanwhileComplete",
+    missedHeading: "practice.meanwhileMissed",
+    missed: (exercises) => missedBlanks(exercises, (feedback) => feedback.reason),
   },
 ];

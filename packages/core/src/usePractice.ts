@@ -37,7 +37,7 @@ import type { VerbPairWords } from "./speedRun.ts";
  * In Particle Sprint a `particle` is typed like a Scene. A particle that could
  * also fit leaves it open without using the free retry.
  *
- * In Synonym Showdown a `confusable` is picked like any options exercise, and
+ * In Synonym Showdown and Meanwhile a `confusable` is picked like any options exercise, and
  * once answered also says what fills the blank and why.
  *
  * Like the other hooks this never rejects: failures land in `error` and the
@@ -112,7 +112,7 @@ export interface KanjiWordView {
   readingCorrect?: boolean;
 }
 
-/** What a Synonym Showdown sentence adds to its exercise. */
+/** What a Synonym Showdown or Meanwhile sentence adds to its exercise. */
 export interface ConfusableView {
   /** The English meaning, never translated. */
   cue: string;

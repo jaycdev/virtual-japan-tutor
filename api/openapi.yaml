@@ -1313,6 +1313,11 @@ paths:
         sentences each missing one particle the Learner types, the weakest particles first and no
         particle more than 4 times. A sentence whose Grammar Point isn't in the catalogue is
         skipped. No AI Provider is involved.
+
+        With `mode: meanwhile` it is a Meanwhile run: 18 `confusable` Exercises, three curated
+        sentences for each of the six ways to say "while" (間, 間に, ながら, うちに, 中, 最中に), with
+        three options each. A sentence whose Grammar Point isn't in the catalogue is skipped. No AI
+        Provider is involved.
       requestBody:
         required: false
         content:
@@ -1341,7 +1346,8 @@ paths:
             (code `listening_dictation_no_items`), no AI Provider is assigned to speech
             (code `speech_not_assigned`, `listening_dictation` only), no Mined Sentence has a
             Target Word that can be blanked (code `mined_recall_no_items`), or no Particle Sprint
-            sentence's Grammar Point is in the catalogue (code `particle_sprint_no_items`)
+            sentence's Grammar Point is in the catalogue (code `particle_sprint_no_items`), or no
+            Meanwhile sentence's is (code `meanwhile_no_items`)
           content:
             application/json:
               schema:
@@ -1380,7 +1386,8 @@ paths:
         was right. An option Exercise is answered with `optionId`; a `verb_pair`, `mined_word` or
         `particle` one with `text`, or `giveUp` to see the answer. A `particle` that could also fit returns
         `also_fits` with `retry`: it records nothing and uses no try. Particle results are written
-        once per Grammar Point, when the last of its sentences in the run is finished. A `dictation` one also takes `skip`, which
+        once per Grammar Point, when the last of its sentences in the run is finished, and so are those
+        of a Meanwhile run. A `dictation` one also takes `skip`, which
         finishes it without recording anything. A `kanji_word` takes `text` or `giveUp` at its
         `reading` step and `optionId` at its `meaning` step; settling the reading records
         nothing and the result's `step` says the Exercise is still open. The first
@@ -3124,7 +3131,7 @@ components:
       properties:
         mode:
           type: string
-          enum: [focus, verb_pairs, kanji_detective, synonym_showdown, listening_dictation, mined_recall, particle_sprint]
+          enum: [focus, verb_pairs, kanji_detective, synonym_showdown, listening_dictation, mined_recall, particle_sprint, meanwhile]
           description: >
             `focus` (the default) is the usual Practice Session from the Focus Set; `verb_pairs`
             is a Speed-Run of transitive and intransitive Verb Pairs; `kanji_detective` is a run
@@ -3132,7 +3139,8 @@ components:
             each picking between the expressions of a Confusable Set; `listening_dictation` is a
             run of Story sentences heard with one word missing from the text; `mined_recall` is
             a run of the Learner's Mined Sentences with a Target Word missing; `particle_sprint` is
-            a run of sentences each missing a particle.
+            a run of sentences each missing a particle; `meanwhile` is a run of sentences, each
+            picking between three ways to say "while".
         seed:
           type: integer
           format: int64
@@ -3177,7 +3185,8 @@ components:
         ＿＿＿ blank, a `cue` and the `form` wanted, and has no options because the Learner
         types the answer; `kanji_word` shows an N3 word and takes two answers, the typed
         reading and then a picked meaning, as told by `step`; `confusable` shows a sentence with a
-        ＿＿＿ blank, a `cue` and the three expressions of a Confusable Set as options. The correct answer is never sent before the exercise is finished —
+        ＿＿＿ blank, a `cue` and three expressions as options (a Confusable Set, or in a
+        Meanwhile run three ways to say "while"). The correct answer is never sent before the exercise is finished —
         once answered, `chosenOptionId` and `correctOptionId` (or, for `verb_pair`,
         `givenText`, `answerText`, `partnerText`, `reason` and `verdict`) reveal both sides so a
         resumed session shows the same feedback; a finished `confusable` also has `answerText` and

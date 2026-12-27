@@ -102,7 +102,7 @@ _Japanese_: スピードラン
 _Avoid_: Game, quiz
 
 **Practice Mode**:
-A special kind of Practice Session with its own prompts and rules: the Speed-Run, Kanji Detective, Synonym Showdown, Listening Dictation, Mined Sentence Recall and Particle Sprint. None of them is marked by an AI Provider (see [ADR 0023](docs/adr/0023-practice-modes-are-marked-without-ai.md)).
+A special kind of Practice Session with its own prompts and rules: the Speed-Run, Kanji Detective, Synonym Showdown, Listening Dictation, Mined Sentence Recall, Particle Sprint and Meanwhile. None of them is marked by an AI Provider (see [ADR 0023](docs/adr/0023-practice-modes-are-marked-without-ai.md)).
 _Japanese_: 練習モード
 _Avoid_: Game, mini-game, quiz
 
@@ -135,6 +135,11 @@ _Avoid_: Sentence review (review is MaruMori's term)
 A Practice Mode where the Learner types the particle missing from a short sentence.
 _Japanese_: 助詞スプリント
 _Avoid_: Particle quiz
+
+**Meanwhile**:
+A Practice Mode where the Learner picks which way of saying "while" fits a sentence: 間, 間に, ながら, うちに, 中 or 最中に.
+_Japanese_: その間に
+_Avoid_: While quiz
 
 **Practice Record**:
 The history of the Learner's Exercise results in this app.

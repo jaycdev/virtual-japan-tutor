@@ -1,4 +1,4 @@
-// One Synonym Showdown sentence: its blank and cue over three expressions to
+// One Synonym Showdown or Meanwhile sentence: its blank and cue over three expressions to
 // pick from (ChoiceCard.tsx holds the keys).
 import {
   answerVerdictLine,

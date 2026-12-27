@@ -1,0 +1,482 @@
+[
+  {
+    "id": "aida-1",
+    "text": "夏休みの＿＿＿、ずっと祖母の家にいた。",
+    "options": [
+      "間",
+      "間に",
+      "うちに"
+    ],
+    "cue": "I was at my grandmother's house for the whole summer holiday.",
+    "reason": "間 covers the whole period, as ずっと shows. 間に would need something that happens at one point in it.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "間",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "aida-2",
+    "text": "友だちを＿＿＿、ずっと雨が降っていた。",
+    "options": [
+      "待っている間",
+      "待っている間に",
+      "待ちながら"
+    ],
+    "cue": "It was raining the whole time I was waiting for my friend.",
+    "reason": "間 fits a state that lasts the whole time. ながら needs the same person doing both things.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "間",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "aida-3",
+    "text": "赤ちゃんが寝ている＿＿＿、母親はずっとそばで本を読んでいた。",
+    "options": [
+      "間",
+      "間に",
+      "うちに"
+    ],
+    "cue": "The whole time the baby was asleep, the mother sat beside it reading.",
+    "reason": "Both things last the same time, so 間. 間に is for something finished within that time.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "間",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "aida-4",
+    "text": "会議の＿＿＿、彼はずっと黙っていた。",
+    "options": [
+      "間",
+      "間に",
+      "うちに"
+    ],
+    "cue": "He stayed silent for the whole meeting.",
+    "reason": "His silence lasted from start to end, so 間 without に.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "間",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "aida-5",
+    "text": "先生が＿＿＿、学生たちはずっと静かに聞いていた。",
+    "options": [
+      "話している間",
+      "話している間に",
+      "話しながら"
+    ],
+    "cue": "The students listened quietly the whole time the teacher was talking.",
+    "reason": "間 fits two people's actions that last the same time. ながら needs one person doing both.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "間",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "aidani-1",
+    "text": "私が＿＿＿、荷物が届いた。",
+    "options": [
+      "出かけている間に",
+      "出かけながら",
+      "出かけないうちに"
+    ],
+    "cue": "A parcel arrived while I was out.",
+    "reason": "The arrival happens at one point while you are out, so 間に.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "間に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "aidani-2",
+    "text": "家族が留守の＿＿＿、どろぼうに入られた。",
+    "options": [
+      "間に",
+      "ながら",
+      "中（ちゅう）に"
+    ],
+    "cue": "We were burgled while the family was away.",
+    "reason": "A single event within a period takes 間に. 中 would follow 留守 directly, without の.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "間に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "aidani-3",
+    "text": "私が＿＿＿、雪が十センチも積もった。",
+    "options": [
+      "寝ている間に",
+      "寝ながら",
+      "寝ないうちに"
+    ],
+    "cue": "Ten centimetres of snow built up while I was asleep.",
+    "reason": "The change was complete within the time you slept, so 間に.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "間に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "aidani-4",
+    "text": "母が買い物に＿＿＿、弟がケーキを全部食べてしまった。",
+    "options": [
+      "行っている間に",
+      "行きながら",
+      "行かないうちに"
+    ],
+    "cue": "While my mother was out shopping, my little brother ate the whole cake.",
+    "reason": "食べてしまった is finished within the period, so 間に. ながら can't join two people's actions.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "間に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "aidani-5",
+    "text": "電車で＿＿＿、さいふを盗まれた。",
+    "options": [
+      "寝ている間に",
+      "寝ながら",
+      "寝ないうちに"
+    ],
+    "cue": "My wallet was stolen while I was asleep on the train.",
+    "reason": "The theft happens at one point within the period, so 間に.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "間に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "nagara-1",
+    "text": "私はいつも音楽を＿＿＿、宿題をする。",
+    "options": [
+      "聞きながら",
+      "聞いているうちに",
+      "聞いている最中に"
+    ],
+    "cue": "I always do my homework while listening to music.",
+    "reason": "ながら is for one person doing two things at the same time. The main action comes last.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "ながら",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "nagara-2",
+    "text": "父は毎朝コーヒーを＿＿＿、新聞を読む。",
+    "options": [
+      "飲みながら",
+      "飲んでいるうちに",
+      "飲んでいる最中に"
+    ],
+    "cue": "My father reads the newspaper every morning while drinking coffee.",
+    "reason": "One person does both things together, so ながら.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "ながら",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "nagara-3",
+    "text": "彼女はにこにこ＿＿＿、手を振った。",
+    "options": [
+      "笑いながら",
+      "笑っている間",
+      "笑っているうちに"
+    ],
+    "cue": "She waved, smiling happily.",
+    "reason": "ながら shows how she waved: smiling at the same time.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "ながら",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "nagara-4",
+    "text": "スマホを＿＿＿歩くのは危ない。",
+    "options": [
+      "見ながら",
+      "見ないうちに",
+      "見ているうちに"
+    ],
+    "cue": "It's dangerous to walk while looking at your phone.",
+    "reason": "Looking and walking are done together by one person, so ながら.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "ながら",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "nagara-5",
+    "text": "兄はアルバイトを＿＿＿、大学に通っている。",
+    "options": [
+      "しながら",
+      "している最中に",
+      "しているうちに"
+    ],
+    "cue": "My older brother goes to university while working part-time.",
+    "reason": "ながら also joins two long-running activities of one person.",
+    "grammar": {
+      "level": "N4",
+      "pattern": "ながら",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "uchini-1",
+    "text": "温かい＿＿＿、召し上がってください。",
+    "options": [
+      "うちに",
+      "最中に",
+      "ながら"
+    ],
+    "cue": "Please eat it while it's warm.",
+    "reason": "うちに means 'while it still is': act before it gets cold.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "うちに",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "uchini-2",
+    "text": "暗く＿＿＿、家に帰りましょう。",
+    "options": [
+      "ならないうちに",
+      "なっている最中に",
+      "なりながら"
+    ],
+    "cue": "Let's go home before it gets dark.",
+    "reason": "ない + うちに means 'before that happens'.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "うちに",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "uchini-3",
+    "text": "若い＿＿＿、いろいろな国を旅行したほうがいい。",
+    "options": [
+      "うちに",
+      "最中に",
+      "ながら"
+    ],
+    "cue": "You should travel to many countries while you're young.",
+    "reason": "You won't be young for ever, so うちに: do it before that changes.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "うちに",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "uchini-4",
+    "text": "何度も＿＿＿、歌詞を覚えてしまった。",
+    "options": [
+      "聞いているうちに",
+      "聞いている最中に",
+      "聞かないうちに"
+    ],
+    "cue": "As I listened to it again and again, I ended up learning the words.",
+    "reason": "ているうちに is also for a change that comes about by itself as something goes on.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "うちに",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "uchini-5",
+    "text": "雨が＿＿＿、洗濯物を中に入れよう。",
+    "options": [
+      "降らないうちに",
+      "降っている最中に",
+      "降りながら"
+    ],
+    "cue": "Let's bring the washing in before it rains.",
+    "reason": "ない + うちに means 'before that happens'.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "うちに",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "chuu-1",
+    "text": "父は今、電話＿＿＿なので、話せません。",
+    "options": [
+      "中（ちゅう）",
+      "中（じゅう）",
+      "の間"
+    ],
+    "cue": "My father is on the phone now, so he can't talk.",
+    "reason": "中 straight after an activity is read ちゅう: 電話中 is 'on the phone'.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "中",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "chuu-2",
+    "text": "昨日は一日＿＿＿、雨が降っていた。",
+    "options": [
+      "中（じゅう）",
+      "中（ちゅう）",
+      "の間に"
+    ],
+    "cue": "It rained all day yesterday.",
+    "reason": "一日中 is read いちにちじゅう. じゅう means 'all through'.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "中",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "chuu-3",
+    "text": "会議＿＿＿は、携帯電話の電源を切ってください。",
+    "options": [
+      "中（ちゅう）",
+      "中（じゅう）",
+      "ながら"
+    ],
+    "cue": "Please switch your phone off during the meeting.",
+    "reason": "中 follows the noun directly, and is read ちゅう for 'during an activity'.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "中",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "chuu-4",
+    "text": "この島は一年＿＿＿暖かい。",
+    "options": [
+      "中（じゅう）",
+      "中（ちゅう）",
+      "の間に"
+    ],
+    "cue": "This island is warm all year round.",
+    "reason": "一年中 is read いちねんじゅう. じゅう means 'all through'.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "中",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "chuu-5",
+    "text": "エレベーターは工事＿＿＿で、使えません。",
+    "options": [
+      "中（ちゅう）",
+      "中（じゅう）",
+      "の間"
+    ],
+    "cue": "The lift is being worked on, so you can't use it.",
+    "reason": "工事中 is read こうじちゅう: the work is in progress now.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "中",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "saichuu-1",
+    "text": "シャワーを＿＿＿、電話が鳴った。",
+    "options": [
+      "浴びている最中に",
+      "浴びながら",
+      "浴びないうちに"
+    ],
+    "cue": "The phone rang right in the middle of my shower.",
+    "reason": "最中に is for something that interrupts an activity in full swing. The phone doesn't shower, so not ながら.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "最中に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "saichuu-2",
+    "text": "会議の＿＿＿、携帯電話が鳴ってしまった。",
+    "options": [
+      "最中に",
+      "うちに",
+      "ながら"
+    ],
+    "cue": "My phone rang right in the middle of the meeting.",
+    "reason": "最中に stresses that it came right in the middle. After a noun it needs の.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "最中に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "saichuu-3",
+    "text": "晩ご飯を＿＿＿、急に電気が消えた。",
+    "options": [
+      "作っている最中に",
+      "作りながら",
+      "作らないうちに"
+    ],
+    "cue": "The lights suddenly went out when I was right in the middle of making dinner.",
+    "reason": "急に, an interruption in the middle of the action, fits 最中に.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "最中に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "saichuu-4",
+    "text": "大事な試験の＿＿＿、おなかが痛くなった。",
+    "options": [
+      "最中に",
+      "うちに",
+      "ながら"
+    ],
+    "cue": "My stomach started to hurt right in the middle of an important exam.",
+    "reason": "最中に means 'right in the middle of', often when something unwelcome happens.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "最中に",
+      "ordinal": 1
+    }
+  },
+  {
+    "id": "saichuu-5",
+    "text": "先生が＿＿＿、一人の学生が教室を出ていった。",
+    "options": [
+      "説明している最中に",
+      "説明しながら",
+      "説明しないうちに"
+    ],
+    "cue": "A student walked out right in the middle of the teacher's explanation.",
+    "reason": "最中に can join two people's actions. ながら can't.",
+    "grammar": {
+      "level": "N3",
+      "pattern": "最中に",
+      "ordinal": 1
+    }
+  }
+]

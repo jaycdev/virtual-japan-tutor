@@ -6,7 +6,8 @@ import (
 )
 
 // confusableView adds the confusable fields; the expression, the reason and the
-// Item ref, which names the expression, only once done.
+// Item ref, which names the expression, only once done (Synonym Showdown and
+// Meanwhile).
 func confusableView(ex *api.PracticeExercise, e practice.Exercise, done bool, answer practice.Answer) {
 	optionsView(ex, e, done, answer)
 	ex.Cue = &e.Confusable.Cue

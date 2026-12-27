@@ -149,7 +149,7 @@ func selectScenes(pairs []VerbPair, scored []mastery.ScoredItem, size int, rng *
 }
 
 // spread shuffles the run until no group (a Verb Pair, a Confusable Set, a
-// particle) appears back to back. Groups are small (at most four), so enough
+// particle, a Grammar Point) appears back to back. Groups are small (at most four), so enough
 // tries find an order; the bound only matters for data too small to have any.
 func spread[T any](run []T, group func(T) string, rng *rand.Rand) {
 	for range 1000 {

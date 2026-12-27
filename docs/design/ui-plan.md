@@ -192,6 +192,12 @@ A typed answer uses one text box on the card. Enter (or the send key) submits, t
 - Then: the verdict, the full sentence, the reason and, when there are several, the other accepted particles.
 - The missed list is each particle in its sentence, with the reason.
 
+**Meanwhile.** A run of 18 sentences, three for each of 間, 間に, ながら, うちに, 中 and 最中に.
+
+- The card is Synonym Showdown's: the sentence with its blank, the English meaning and three expressions (keys 1 to 3 on web).
+- Then, right or wrong: the verdict, the full sentence and a one-line reason.
+- The missed list is each expression in its sentence, with the reason.
+
 ### 4.4 Today
 
 Top to bottom:

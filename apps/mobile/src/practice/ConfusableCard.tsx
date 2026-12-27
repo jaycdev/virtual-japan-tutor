@@ -1,4 +1,4 @@
-// One Synonym Showdown sentence on the phone (web twin:
+// One Synonym Showdown or Meanwhile sentence on the phone (web twin:
 // apps/web/src/practice/ConfusableCard.tsx).
 import {
   answerVerdictLine,

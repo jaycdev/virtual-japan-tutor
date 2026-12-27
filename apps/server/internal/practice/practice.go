@@ -254,6 +254,10 @@ type Session struct {
 	Attempts   []int    // parallel to Exercises; unrecognised typed tries
 	// ReadingSteps is parallel to Exercises; used by kanji_word.
 	ReadingSteps []ReadingStep
+	// RecordPerPoint marks a run that repeats Grammar Points and so writes one
+	// Practice Record for each, not one per Exercise (Particle Sprint and
+	// Meanwhile).
+	RecordPerPoint bool
 }
 
 func (s *Session) clone() *Session {
@@ -565,8 +569,8 @@ func hasOption(ex Exercise, id string) bool {
 	return slices.ContainsFunc(ex.Options, func(o Option) bool { return o.ID == id })
 }
 
-// finish closes exercise idx with its answer and records the result. A
-// particle's is recorded per Grammar Point (particlesprint.go).
+// finish closes exercise idx with its answer and records the result: per
+// Exercise, or per Grammar Point when the session says so (particlesprint.go).
 func (s *Service) finish(ctx context.Context, sess *Session, idx int, answer Answer) (AnswerResult, error) {
 	ex := sess.Exercises[idx]
 	answer.AnsweredAt = s.opts.Now()
@@ -582,7 +586,7 @@ func (s *Service) finish(ctx context.Context, sess *Session, idx int, answer Ans
 	// needs the same order (one transaction: record insert + session update)
 	// to keep the at-most-once rule idempotent.
 	record, correct := !answer.Skipped, answer.Correct
-	if ex.Kind == ExerciseParticle {
+	if sess.RecordPerPoint {
 		record, correct = grammarPointResult(sess, ex.Item)
 	}
 	if record {
